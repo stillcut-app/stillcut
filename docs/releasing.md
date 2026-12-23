@@ -1,5 +1,7 @@
 # Releasing Stillcut
 
+For official [signed updates](updates.md), include both `Stillcut-update.json` and the compatibility feed `latest.json` together with their detached signatures. Verify the feeds before promotion so installations from before the organization transfer can upgrade.
+
 Use the **Release** workflow on GitHub.com for standalone downloads. A run defaults to **stage**. Staging creates a review artifact and leaves GitHub Releases untouched. Publishing takes a separate manual run. Neither step needs a repository secret. For a release that will reach the in-app updater, follow the [signed release process](updates.md) before publishing. The workflow never holds a private signing key.
 
 ## Prepare the tag

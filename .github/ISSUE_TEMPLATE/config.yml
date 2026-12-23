@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Private security report
-    url: https://github.com/huntiezz/stillcut/security/advisories/new
+    url: https://github.com/stillcut-app/stillcut/security/advisories/new
     about: Report security concerns privately. Leave credentials and private media out of your report.
   - name: Hosting documentation
-    url: https://github.com/huntiezz/stillcut/blob/main/docs/self-hosting.md
+    url: https://github.com/stillcut-app/stillcut/blob/main/docs/self-hosting.md
     about: Configure a server, storage and public previews.

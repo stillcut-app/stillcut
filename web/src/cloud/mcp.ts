@@ -1,6 +1,6 @@
 // Safe to copy from either Settings or the public guide. Never interpolate
 // the connected origin, a real project ID, local path, or any secret.
-export const mcpGuide = 'https://github.com/huntiezz/stillcut/blob/main/docs/mcp.md'
+export const mcpGuide = 'https://github.com/stillcut-app/stillcut/blob/main/docs/mcp.md'
 export const mcpExample = `{
   "mcpServers": {
     "stillcut": {

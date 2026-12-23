@@ -71,7 +71,7 @@ jobs:
           }
           if ($env:LIVE_UPDATE -eq 'true' -and (
             -not $env:UPGRADE_FROM -or $env:REQUIRE_PRERELEASE -ne 'false' -or
-            $env:GITHUB_REPOSITORY -cne 'huntiezz/stillcut')) {
+            $env:GITHUB_REPOSITORY -cne 'stillcut-app/stillcut')) {
             throw 'The built-in update feed needs an earlier version and the official stable release.'
           }
       - name: Check out only the trusted smoke harness

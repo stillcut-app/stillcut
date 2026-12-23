@@ -1,7 +1,7 @@
 import { version } from '../version.ts'
 
 export { version }
-export const repository = 'https://github.com/huntiezz/stillcut'
+export const repository = 'https://github.com/stillcut-app/stillcut'
 export const release = repository + '/releases/tag/v' + version
 export const pages: Record<string, [string, string]> = {
   '/': [

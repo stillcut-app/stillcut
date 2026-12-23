@@ -1,6 +1,6 @@
 # Security and coordinated disclosure
 
-If you find a problem that could expose someone’s recording, let another person act on their behalf or put a self-hosted server at risk, [send a private report](https://github.com/huntiezz/stillcut/security/advisories/new). The repository’s Security tab also has a **Report a vulnerability** button. Keep sensitive details out of public issues and pull requests.
+If you find a problem that could expose someone’s recording, let another person act on their behalf or put a self-hosted server at risk, [send a private report](https://github.com/stillcut-app/stillcut/security/advisories/new). The repository’s Security tab also has a **Report a vulnerability** button. Keep sensitive details out of public issues and pull requests.
 
 Use the newest release or the main branch. Include the affected version, platform, impact and the behavior you observed. Describe the minimum conditions needed to observe it in an isolated installation, using synthetic media. Remove secrets, credentials, recording links, other people’s information and private files. We will follow up through the private advisory.
 
@@ -22,6 +22,6 @@ This is a coordinated disclosure program. Maintainers may offer public credit fo
 | A software security issue | A private GitHub advisory |
 | Illegal, harmful or unauthorized shared media | The **Report** link on the affected Stillcut server |
 | A recording or link you want removed | The library owner or that server’s operator |
-| Ordinary crashes, playback errors or interface issues | [A regular issue](https://github.com/huntiezz/stillcut/issues/new/choose) with sensitive details removed |
+| Ordinary crashes, playback errors or interface issues | [A regular issue](https://github.com/stillcut-app/stillcut/issues/new/choose) with sensitive details removed |
 
 Stillcut’s maintainers cannot access or delete material stored on independent installations. Operators should keep the host, FFmpeg and webview runtimes updated and subscribe to release notices.

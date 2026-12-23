@@ -49,7 +49,9 @@ npm run release:mac -- --linux --intel --windows --windows-arm --deb --deb-arm -
 unset TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 ```
 
-The [signer](../scripts/updates.mjs) creates a detached `.sig` for each of the six updater packages. It writes `latest.json` with `version`, `pub_date` and a `platforms` map of exact download URLs and signatures. It also signs the complete manifest as `latest.json.sig`. Keep the bytes unchanged after signing.
+The [signer](../scripts/updates.mjs) creates a detached `.sig` for each of the six updater packages. It writes `Stillcut-update.json` with `version`, `pub_date` and a `platforms` map of exact download URLs and signatures. It also signs the complete manifest as `Stillcut-update.json.sig`. Keep the bytes unchanged after signing.
+
+Versions 1.0.0 and 1.0.1 expect the original repository address for both the feed and the downloads. For official Stillcut releases, the signer also writes `latest.json` and `latest.json.sig` for those clients. Both manifests use the same release version, date, packages and package signatures. Only the repository prefix differs. Keep the [GitHub transfer redirect](https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository) active by leaving the original repository name unused. New installations contact the organization directly. Forks should set their own repository and verification key.
 
 | Platform entries | Update files |
 | --- | --- |
@@ -72,9 +74,9 @@ The offline Rust test verifies the manifest, target URLs, package signatures and
 
 ### Publish the feed
 
-Create a draft [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) for the verified tag. Attach the reviewed files listed in `SHA256SUMS` and the checksum file itself. Confirm that all six packages, their matching signatures and both manifest files are present. Publish the stable release and mark it **Latest** only after review. Use a new version if a published package needs replacement.
+Create a draft [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) for the verified tag. Attach the reviewed files listed in `SHA256SUMS` and the checksum file itself. Confirm that all six packages, their matching signatures and each signed manifest pair are present. Publish the stable release and mark it **Latest** only after review. Use a new version if a published package needs replacement.
 
-The app reads `/releases/latest/download/latest.json` and its sibling `.sig` from the configured public GitHub repository. Each package must be available at `/releases/download/vX.Y.Z/<filename>`. Until the first signed release is public and marked **Latest**, checks may report an unavailable release. The self-hosted sharing server cannot redirect the updater or supply executable packages.
+The app reads `/releases/latest/download/Stillcut-update.json` and its sibling `.sig` from the configured public GitHub repository. Each package must be available at `/releases/download/vX.Y.Z/<filename>`. Until the first signed release is public and marked **Latest**, checks may report an unavailable release. The self-hosted sharing server cannot redirect the updater or supply executable packages.
 
 ### Verify the live update feed
 

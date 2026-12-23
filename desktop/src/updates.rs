@@ -13,7 +13,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const REPO: &str = "https://github.com/huntiezz/stillcut";
+const REPO: &str = "https://github.com/stillcut-app/stillcut";
+const FEED: &str = "Stillcut-update.json";
 const KEY: &str = include_str!("../updater.pub");
 const MAX_PACKAGE: usize = 180 << 20;
 #[derive(Default)]
@@ -159,7 +160,7 @@ fn init_target(os: &str, arch: &str) -> Result<(String, String)> {
 }
 
 async fn latest(client: &Client) -> Result<Value> {
-    let endpoint = format!("{REPO}/releases/latest/download/latest.json");
+    let endpoint = format!("{REPO}/releases/latest/download/{FEED}");
     let bytes = get(client, &endpoint, 128 << 10, None).await?;
     let sig = get(client, &format!("{endpoint}.sig"), 4096, None).await?;
     manifest(&bytes, &sig)
@@ -265,8 +266,35 @@ async fn install(app: AppHandle, version: String, progress: Channel<u8>) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    const ORIGINAL: &str = "https://github.com/huntiezz/stillcut";
+
+    fn check_legacy(index: &Value, legacy: &Value) -> Result<()> {
+        let mut expected = index.clone();
+        for item in expected["platforms"]
+            .as_object_mut()
+            .context("Missing platforms")?
+            .values_mut()
+        {
+            let path = item["url"]
+                .as_str()
+                .and_then(|u| u.strip_prefix(REPO))
+                .context("Unexpected package URL")?;
+            item["url"] = Value::String(format!("{ORIGINAL}{path}"));
+        }
+        ensure!(
+            legacy == &expected,
+            "Older clients would receive a different release"
+        );
+        Ok(())
+    }
+
     #[test]
     fn supported_packages_and_hosts() {
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(
+            config["plugins"]["updater"]["endpoints"],
+            serde_json::json!([format!("{REPO}/releases/latest/download/{FEED}")])
+        );
         for arch in ["aarch64", "x86_64"] {
             for os in ["linux", "macos", "windows"] {
                 let (target, name) = init_target(os, arch).unwrap();
@@ -285,9 +313,25 @@ mod tests {
         ));
         assert_eq!(
             include_str!("../updater.pub").trim(),
-            serde_json::from_str::<Value>(include_str!("../tauri.conf.json")).unwrap()["plugins"]["updater"]
-                ["pubkey"]
+            config["plugins"]["updater"]["pubkey"]
         );
+    }
+
+    #[test]
+    fn both_update_channels_must_point_to_identical_signed_packages() {
+        let data = serde_json::json!({
+            "version": "1.0.2",
+            "platforms": {"darwin-aarch64": {
+                "url": format!("{REPO}/releases/download/v1.0.2/Stillcut-mac-arm64.app.tar.gz"),
+                "signature": "same"
+            }}
+        });
+        let mut legacy: Value =
+            serde_json::from_str(&data.to_string().replace(REPO, ORIGINAL)).unwrap();
+        assert!(check_legacy(&data, &legacy).is_ok());
+        assert!(check_legacy(&data, &data).is_err());
+        legacy["platforms"]["darwin-aarch64"]["signature"] = Value::String("different".into());
+        assert!(check_legacy(&data, &legacy).is_err());
     }
     // Explicit post-release check. Fetch through the app's own redirect policy
     // and trust root, then verify every delivered installer without running it.
@@ -296,6 +340,12 @@ mod tests {
     async fn published_feed() -> Result<()> {
         let client = client()?;
         let index = latest(&client).await?;
+        if REPO == "https://github.com/stillcut-app/stillcut" {
+            let endpoint = format!("{ORIGINAL}/releases/latest/download/latest.json");
+            let bytes = get(&client, &endpoint, 128 << 10, None).await?;
+            let sig = get(&client, &format!("{endpoint}.sig"), 4096, None).await?;
+            check_legacy(&index, &manifest(&bytes, &sig)?)?;
+        }
         let version = Version::parse(env!("CARGO_PKG_VERSION"))?;
         ensure!(
             index["version"] == version.to_string(),
@@ -325,10 +375,16 @@ mod tests {
             return Ok(());
         };
         let dir = PathBuf::from(dir);
-        let index = manifest(
-            &fs::read(dir.join("latest.json"))?,
-            &fs::read(dir.join("latest.json.sig"))?,
-        )?;
+        let read_manifest = |name: &str| {
+            manifest(
+                &fs::read(dir.join(name))?,
+                &fs::read(dir.join(format!("{name}.sig")))?,
+            )
+        };
+        let index = read_manifest(FEED)?;
+        if REPO == "https://github.com/stillcut-app/stillcut" {
+            check_legacy(&index, &read_manifest("latest.json")?)?;
+        }
         let expected = Version::parse(env!("CARGO_PKG_VERSION"))?;
         ensure!(index["version"] == expected.to_string(), "version mismatch");
         for arch in ["aarch64", "x86_64"] {

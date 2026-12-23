@@ -11,9 +11,10 @@ export function signUpdates(staged) {
     plugins: { updater },
   } = JSON.parse(readFileSync('desktop/tauri.conf.json'))
   const endpoint = updater.endpoints[0]
-  if (!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/releases\/latest\/download\/latest\.json$/.test(endpoint))
+  if (!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/releases\/latest\/download\/Stillcut-update\.json$/.test(endpoint))
     throw new Error('Expected the fixed release endpoint')
-  const base = endpoint.slice(0, -'latest/download/latest.json'.length) + 'download/v' + version + '/'
+  const repo = endpoint.slice(0, -'/releases/latest/download/Stillcut-update.json'.length)
+  const base = repo + '/releases/download/v' + version + '/'
   if (!/^\d+\.\d+\.\d+$/.test(version) || !updater.requireSignedVersion)
     throw new Error('Expected a stable, version-bound release')
   if (!process.env.TAURI_SIGNING_PRIVATE_KEY_PATH && !process.env.TAURI_SIGNING_PRIVATE_KEY)
@@ -53,9 +54,22 @@ export function signUpdates(staged) {
     }
   }
   const index = { version, pub_date: new Date().toISOString(), platforms }
-  writeFileSync(join(staged, 'latest.json'), JSON.stringify(index, null, 2) + '\n')
-  result.push('latest.json')
-  sign('latest.json')
+  const manifest = (name, data) => {
+    writeFileSync(join(staged, name), JSON.stringify(data, null, 2) + '\n')
+    result.push(name)
+    sign(name)
+  }
+  manifest('Stillcut-update.json', index)
+  // Versions 1.0.0–1.0.1 pin both the feed and the package paths to
+  // the previous owner. GitHub redirects those exact URLs after a transfer.
+  // Keep the new client and forks entirely independent of that redirect.
+  if (repo === 'https://github.com/stillcut-app/stillcut') {
+    const legacy = structuredClone(index)
+    for (const entry of Object.values(legacy.platforms)) {
+      entry.url = 'https://github.com/huntiezz/stillcut' + entry.url.slice(repo.length)
+    }
+    manifest('latest.json', legacy)
+  }
   return result
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

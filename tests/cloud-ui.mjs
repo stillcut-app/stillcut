@@ -22,7 +22,7 @@ try {
     assert.equal(stillcut.env.STILLCUT_MCP_KEY, undefined)
     assert.equal(stillcut.env.STILLCUT_MCP_ORIGIN, 'https://capture.example.org')
     assert(!example.includes(s.origin))
-    const guide = 'https://github.com/huntiezz/stillcut/blob/main/docs/mcp.md'
+    const guide = 'https://github.com/stillcut-app/stillcut/blob/main/docs/mcp.md'
     assert.equal(await setup.getByRole('link', { name: 'Setup guide' }).getAttribute('href'), guide)
     await shot('mcp-setup')
     await click('Copy MCP config', setup)

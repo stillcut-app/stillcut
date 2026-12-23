@@ -62,7 +62,7 @@ function Invoke-UpdateButton([Diagnostics.Process]$App, [string[]]$Names, [strin
 
 function Invoke-StillcutLiveUpdate {
     if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:STILLCUT_GUEST_SURFACE -cne 'disposable-chart' -or
-        $env:GH_TOKEN -or $env:GITHUB_REPOSITORY -cne 'huntiezz/stillcut' -or
+        $env:GH_TOKEN -or $env:GITHUB_REPOSITORY -cne 'stillcut-app/stillcut' -or
         $env:REQUIRE_PRERELEASE -ne 'false' -or -not $env:UPGRADE_FROM) {
         throw 'Live updates require an isolated official stable-release job.'
     }

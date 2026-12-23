@@ -2,7 +2,7 @@
 
 Take a screenshot, turn a recording into a short walkthrough, and share it from a server you control. The desktop app works locally. The browser editor, private project library and public links run on your own domain.
 
-[Get Stillcut](https://github.com/huntiezz/stillcut/releases/latest) · [Watch the launch film](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-launch.mp4) · [Self-host](docs/self-hosting.md) · [API](docs/api.md) · [Security](SECURITY.md)
+[Get Stillcut](https://github.com/stillcut-app/stillcut/releases/latest) · [Watch the launch film](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-launch.mp4) · [Self-host](docs/self-hosting.md) · [API](docs/api.md) · [Security](SECURITY.md)
 
 ![Stillcut motion editor with a live preview, a style inspector and separate tracks for text, camera moves and clips](web/public/social.png)
 
@@ -10,13 +10,13 @@ Take a screenshot, turn a recording into a short walkthrough, and share it from 
 
 | Platform | Download | Before recording |
 | --- | --- | --- |
-| macOS 15+ | [Apple silicon](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-mac-arm64.dmg) · [Intel](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-mac-x64.dmg) | Drag Stillcut to Applications. Use the system picker or enable screen access. |
-| Windows | [x64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-windows-x64.exe) · [ARM64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-windows-arm64.exe) | Check WebView2 and [set up FFmpeg](docs/encoder.md) in the app before recording. Portable ZIPs are also available. |
-| Debian 12+ | [x64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-linux-x64.deb) · [ARM64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-linux-arm64.deb) | Install with `sudo apt install ./Stillcut-linux-x64.deb` or the matching ARM file to resolve dependencies. Check [Wayland support](docs/desktop.md). |
-| Chrome and Edge | [Extension](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-extension.zip) | Follow the [setup guide](docs/extension.md) to capture full pages or preview responsive layouts. |
+| macOS 15+ | [Apple silicon](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-mac-arm64.dmg) · [Intel](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-mac-x64.dmg) | Drag Stillcut to Applications. Use the system picker or enable screen access. |
+| Windows | [x64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-windows-x64.exe) · [ARM64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-windows-arm64.exe) | Check WebView2 and [set up FFmpeg](docs/encoder.md) in the app before recording. Portable ZIPs are also available. |
+| Debian 12+ | [x64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-linux-x64.deb) · [ARM64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-linux-arm64.deb) | Install with `sudo apt install ./Stillcut-linux-x64.deb` or the matching ARM file to resolve dependencies. Check [Wayland support](docs/desktop.md). |
+| Chrome and Edge | [Extension](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-extension.zip) | Follow the [setup guide](docs/extension.md) to capture full pages or preview responsive layouts. |
 | Phone or tablet | Open `/app` on your HTTPS server | Import an image or system recording. Camera and browser screen sharing depend on device support. |
 
-Use the [checksums](https://github.com/huntiezz/stillcut/releases/latest/download/SHA256SUMS) to check your download. Mac builds use ad hoc signing without notarization. Windows builds lack Authenticode signatures. The OS may block a downloaded app. You can [build from source](docs/desktop.md) or sign your own distribution. Stillcut checks [release signatures](docs/updates.md) separately before installing an update.
+Use the [checksums](https://github.com/stillcut-app/stillcut/releases/latest/download/SHA256SUMS) to check your download. Mac builds use ad hoc signing without notarization. Windows builds lack Authenticode signatures. The OS may block a downloaded app. You can [build from source](docs/desktop.md) or sign your own distribution. Stillcut checks [release signatures](docs/updates.md) separately before installing an update.
 
 ## What you can do
 
@@ -60,7 +60,7 @@ Open `http://127.0.0.1:4123`. A loopback link works only on that computer. For l
 
 For a native Linux installation, extract the `amd64` or `arm64` Linux server archive and follow the [native Linux instructions](docs/self-hosting.md#native-linux-archives). These packages include the browser app and require an external FFmpeg installation. Point the desktop app at your server in **Settings → Server**.
 
-Use the [self-hosted archive](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-selfhost.zip) or the project source. On a server with Docker Compose and a domain pointing to it, run
+Use the [self-hosted archive](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-selfhost.zip) or the project source. On a server with Docker Compose and a domain pointing to it, run
 
 ```sh
 cp .env.example .env
