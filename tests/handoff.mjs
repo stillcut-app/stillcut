@@ -188,6 +188,7 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
           return { status: 200, body: JSON.stringify(args.path === '/api/config' ? config : library) }
         }
         if (cmd === 'plugin:event|listen') return 1
+        if (cmd === 'persist_work') window.samplePersisted = true
         if (['layout', 'plugin:event|unlisten', 'work_append'].includes(cmd)) return
         if (['work_new', 'persist_work'].includes(cmd)) return '/mock/sample.jpeg'
         throw Error('Unmocked desktop operation ' + cmd)
@@ -199,6 +200,9 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
   await click('Try sample project')
   await waitCanvas()
   await click('Static')
+  // The initial autosave independently stages the sample JPEG. Wait for
+  // that write before isolating the save and copy calls below.
+  await page.waitForFunction(() => window.samplePersisted)
   await click('Export')
   await page.evaluate(() => {
     window.nativeCalls.length = 0

@@ -113,20 +113,17 @@ fn persist(path: &Path, choice: &Approved) -> Result<()> {
 }
 
 fn local(path: &Path) -> bool {
-    if !path.is_absolute() {
-        return false;
-    }
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};
         let Some(Component::Prefix(root)) = path.components().next() else {
             return false;
         };
-        matches!(root.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+        path.is_absolute() && matches!(root.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
     }
     #[cfg(not(windows))]
     {
-        true
+        path.is_absolute()
     }
 }
 

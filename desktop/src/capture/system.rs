@@ -265,9 +265,9 @@ fn x11_display() -> Result<String> {
 fn direct_input(cmd: &mut Command, fps: u32, cursor: bool) {
     let cursor = if cursor { "1" } else { "0" };
     let input = if cfg!(windows) { "gdigrab" } else { "x11grab" };
+    // Let FFmpeg schedule the screen input. FFmpeg 9 accepts the old
+    // -thread_queue_size switch only on an output.
     cmd.args([
-        "-thread_queue_size",
-        "3",
         "-f",
         input,
         "-framerate",
@@ -463,7 +463,6 @@ fn audio(cmd: &mut Command, opts: &Options, loopback: bool) -> Result<u8> {
         if !enabled {
             continue;
         }
-        cmd.args(["-thread_queue_size", "64"]);
         if cfg!(windows) {
             let selected = if key == "STILLCUT_MIC_DEVICE" {
                 opts.mic_id.clone()
@@ -802,7 +801,7 @@ mod tests {
         let args: Vec<_> = cmd.get_args().filter_map(|s| s.to_str()).collect();
         assert!(args.windows(2).any(|p| p == ["-framerate", "120"]));
         assert!(args.windows(2).any(|p| p == ["-draw_mouse", "0"]));
-        assert!(args.windows(2).any(|p| p == ["-thread_queue_size", "3"]));
+        assert!(!args.contains(&"-thread_queue_size"));
         assert!(!args.contains(&"-r"));
     }
 

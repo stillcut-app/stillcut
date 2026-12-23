@@ -1,27 +1,29 @@
-import { useState,useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { CircleCheck } from 'lucide-react'
 import { api, message } from '../platform'
 import { ErrorText, Select, Spinner, useConfig } from '../ui'
 const valid = /^[\w-]{22}$/
 export default function Report() {
   const cfg = useConfig()
-  const [url, setUrl] = useState('')
-  useEffect(()=>{
+  const link = useRef<HTMLInputElement>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
     const id = new URLSearchParams(location.search).get('item') || ''
-    if(valid.test(id))setUrl(location.origin + '/s/' + id)
-  },[])
-  const [reason, choose] = useState('privacy'),
-    [detail, explain] = useState(''),
-    [email, contact] = useState('')
+    if (valid.test(id) && link.current && !link.current.value) link.current.value = location.origin + '/s/' + id
+    setReady(true)
+  }, [])
+  const [reason, choose] = useState('privacy')
   const [error, fail] = useState(''),
     [receipt, show] = useState('')
   const [busy, working] = useState(false)
-  async function submit() {
-    if (busy) return
+  async function submit(form: HTMLFormElement) {
+    if (!ready || busy) return
+    const fields = new FormData(form)
+    const read = (key: string) => String(fields.get(key) ?? '').trim()
     working(true)
     fail('')
     try {
-      let item = url.trim()
+      let item = read('item')
       if (!valid.test(item)) {
         let u: URL
         try {
@@ -39,8 +41,8 @@ export default function Report() {
       const answer = await api<{ receipt: string }>('/api/reports', 'POST', {
         item,
         reason,
-        detail: detail.trim(),
-        email: email.trim(),
+        detail: read('detail'),
+        email: read('email'),
       })
       show(answer.receipt)
     } catch (e) {
@@ -71,9 +73,10 @@ export default function Report() {
           </p>
           <form
             className="report-form"
+            method="post"
             onSubmit={e => {
               e.preventDefault()
-              void submit()
+              void submit(e.currentTarget)
             }}
           >
             <label className="field">
@@ -85,8 +88,8 @@ export default function Report() {
                 spellCheck={false}
                 required
                 className="textbox"
-                value={url}
-                onChange={e => setUrl(e.target.value)}
+                ref={link}
+                name="item"
                 placeholder={cfg.origin + '/s/…'}
               />
             </label>
@@ -116,8 +119,7 @@ export default function Report() {
                 required
                 minLength={5}
                 maxLength={2000}
-                value={detail}
-                onChange={e => explain(e.target.value)}
+                name="detail"
               />
             </label>
             <label className="field">
@@ -127,8 +129,7 @@ export default function Report() {
                 autoComplete="email"
                 maxLength={254}
                 className="textbox"
-                value={email}
-                onChange={e => contact(e.target.value)}
+                name="email"
               />
             </label>
             <small className="sub">
@@ -136,7 +137,7 @@ export default function Report() {
               <a href="/privacy">Privacy policy</a>
             </small>
             <ErrorText error={error} />
-            <button className="btn primary large" type="submit" disabled={busy}>
+            <button className="btn primary large" type="submit" disabled={!ready || busy}>
               {busy && <Spinner size={16} />}Send report
             </button>
           </form>

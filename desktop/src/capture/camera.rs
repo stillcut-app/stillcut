@@ -148,8 +148,9 @@ pub(super) async fn resolve(id: &str) -> Result<Camera> {
 
 #[cfg(any(not(target_os = "macos"), test))]
 pub(super) fn append_input(cmd: &mut Command, device: &Camera) -> Result<()> {
-    // Bound the decode queue and never include the webcam's microphone.
-    cmd.args(["-thread_queue_size", "2", "-threads:v", "1", "-an"]);
+    // Limit decoder threads and never include the webcam's microphone.
+    // FFmpeg 9 no longer accepts -thread_queue_size as an input option.
+    cmd.args(["-threads:v", "1", "-an"]);
     #[cfg(target_os = "linux")]
     {
         let current = device.input.strip_prefix("/dev/").and_then(v4l2_device);

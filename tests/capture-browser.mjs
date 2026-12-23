@@ -347,6 +347,7 @@ try {
 
   // Hold a synthetic PNG in the encoder. Repeated shortcuts, a second click
   // or Escape must not switch destinations or deliver the selection twice.
+  await page.setViewportSize({ width: 1280, height: 720 })
   await page.evaluate(() => window.testCapture.hotkey('screenshot'))
   await selection()
   await page.evaluate(() => {

@@ -14,6 +14,39 @@ const ID: Option<&str> = option_env!("STILLCUT_SMOKE_ID");
 
 pub(crate) struct Hidden;
 
+// WebView2 can complete a failed navigation on about:blank. Only the
+// isolated fixture logs these status codes. Never log page content.
+#[cfg(windows)]
+fn observe_navigation(view: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use webview2_com::{
+        Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_ERROR_STATUS,
+        NavigationCompletedEventHandler,
+    };
+    view.with_webview(|native| unsafe {
+        let browser = native.controller().CoreWebView2().expect("WebView2");
+        let mut token = 0;
+        browser
+            .add_NavigationCompleted(
+                &NavigationCompletedEventHandler::create(Box::new(|_, args| {
+                    if let Some(args) = args {
+                        let mut ok = windows::core::BOOL::default();
+                        let mut status = COREWEBVIEW2_WEB_ERROR_STATUS(0);
+                        args.IsSuccess(&mut ok)?;
+                        args.WebErrorStatus(&mut status)?;
+                        eprintln!(
+                            "WebView2 navigation successful={} status={}",
+                            ok.as_bool(),
+                            status.0
+                        );
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+            .expect("WebView2 status observer");
+    })
+}
+
 // WebKitGTK allocates a zero-sized page until a window is mapped. Only
 // the dedicated, disposable CI desktop may display this temporary fixture.
 // The same isolated identity and command allowlist apply in both modes.
@@ -166,11 +199,18 @@ pub(crate) fn run(context: Context<Wry>) {
         .plugin(
             tauri::plugin::Builder::<Wry>::new("test-local-content")
                 .on_navigation(|view, url| {
-                    if view.label() == "main" {
+                    let allowed = if view.label() == "main" {
                         local_page(url) && url.host_str() != Some("127.0.0.1")
                     } else {
                         pin::allowed(view.label(), url)
-                    }
+                    };
+                    eprintln!(
+                        "Test navigation {} {} {:?} (allowed={allowed})",
+                        view.label(),
+                        url.scheme(),
+                        url.host_str()
+                    );
+                    allowed
                 })
                 .build(),
         )
@@ -197,9 +237,10 @@ pub(crate) fn run(context: Context<Wry>) {
             ui::titlebar::install(app.handle())?;
             if virtual_display() {
                 eprintln!("Using the disposable GitHub runner's test desktop");
-                app.get_webview_window("main")
-                    .expect("main test webview")
-                    .show()?;
+                let window = app.get_webview_window("main").expect("main test webview");
+                #[cfg(windows)]
+                observe_navigation(&window)?;
+                window.show()?;
             }
             Ok(())
         })

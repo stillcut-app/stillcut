@@ -59,10 +59,9 @@ impl Format {
 
     fn input(self, cmd: &mut Command) {
         // Explicit format and tiny probe keep an idle endpoint from delaying
-        // device startup. pipe:0 is the child's inherited, private stdin.
+        // startup. Our PCM queue is bounded here in Rust. FFmpeg 9 accepts
+        // -thread_queue_size only on outputs, so never put it on pipe:0.
         cmd.args([
-            "-thread_queue_size",
-            "64",
             "-probesize",
             "32",
             "-analyzeduration",
@@ -643,6 +642,7 @@ mod tests {
             .get_args()
             .map(|arg| arg.to_str().unwrap())
             .collect::<Vec<_>>();
+        assert!(!args.contains(&"-thread_queue_size"));
         for pair in [
             ["-f", "f32le"],
             ["-ar", "96000"],
@@ -800,8 +800,10 @@ mod tests {
                 false,
                 encoding,
             )?;
-            encoder.input()?.write_all(&pcm)?;
+            // Report a child's option/codec error before a resulting EPIPE.
+            let write = encoder.input()?.write_all(&pcm);
             encoder.finish()?;
+            write?;
             let decoded = program()
                 .arg("-i")
                 .arg(&path)
@@ -811,10 +813,11 @@ mod tests {
                 .output()?;
             std::fs::remove_file(&path)?;
             assert!(decoded.status.success());
-            let samples = decoded
-                .stdout
-                .chunks_exact(2)
-                .map(|p| f64::from(i16::from_le_bytes([p[0], p[1]])))
+            let (words, tail) = decoded.stdout.as_chunks::<2>();
+            assert!(tail.is_empty(), "incomplete 16-bit audio frame");
+            let samples = words
+                .iter()
+                .map(|word| f64::from(i16::from_le_bytes(*word)))
                 .collect::<Vec<_>>();
             assert!(
                 (46000..=51000).contains(&samples.len()),

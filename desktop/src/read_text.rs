@@ -209,16 +209,44 @@ mod vision {
         start: Instant,
     ) -> Cmd<Reading> {
         let data = NSData::from_vec(png);
-        // Preserve automatic script detection for screenshots in any language.
-        // If Vision can't initialize or run its larger model, a single, lighter
-        // local attempt can still succeed. Keep no image or text cache.
-        match attempt(&data, boxes, dimensions, false) {
-            Ok(result) => Ok(result),
-            Err(_) if start.elapsed() < OCR_LIMIT - Duration::from_secs(2) => {
-                attempt(&data, boxes, dimensions, true)
-            }
-            Err(e) => Err(e),
+        // Loading all script models on first use can exceed the whole request
+        // deadline on a busy machine. Start with Vision's small recognizer.
+        // Use the accurate multilingual model if the first pass finds no
+        // useful text. Both passes stay on this worker and share the same PNG.
+        let fast = attempt(&data, boxes, dimensions, true);
+        if let Ok((reading, useful)) = &fast
+            && (*useful
+                || (reading.text.is_empty()
+                    && reading.words.is_empty()
+                    && uniform(&data, dimensions)))
+        {
+            return fast.map(|(reading, _)| reading);
         }
+        if start.elapsed() < OCR_LIMIT - Duration::from_secs(2)
+            && let Ok((reading, _)) = attempt(&data, boxes, dimensions, false)
+            && (!reading.text.is_empty() || !reading.words.is_empty() || fast.is_err())
+        {
+            return Ok(reading);
+        }
+        fast.map(|(reading, _)| reading)
+    }
+
+    fn uniform(data: &NSData, (width, height): (u32, u32)) -> bool {
+        // Empty results are ambiguous for scripts outside the fast model.
+        // Verify a small single-colour image before skipping the second pass.
+        // SAFETY: this worker owns the immutable NSData for the entire check.
+        if u64::from(width) * u64::from(height) > 1_048_576 {
+            return false;
+        }
+        let png = unsafe { data.as_bytes_unchecked() };
+        let Ok(decoder) = PngDecoder::new(Cursor::new(png)) else {
+            return false;
+        };
+        let step = usize::from(decoder.color_type().bytes_per_pixel());
+        let mut pixels = vec![0; decoder.total_bytes() as usize];
+        pixels.len() >= step
+            && decoder.read_image(&mut pixels).is_ok()
+            && pixels[step..] == pixels[..pixels.len() - step]
     }
 
     fn attempt(
@@ -226,7 +254,7 @@ mod vision {
         boxes: bool,
         (width, height): (u32, u32),
         fast: bool,
-    ) -> Cmd<Reading> {
+    ) -> Cmd<(Reading, bool)> {
         // SAFETY: These selectors and signatures match the macOS 15+ Vision
         // headers. The handler is synchronous and all objects stay on this
         // worker. The same NSData owns the complete PNG across both attempts.
@@ -239,10 +267,10 @@ mod vision {
             let _: () = msg_send![&*request, setAutomaticallyDetectsLanguage: !fast];
             // Avoid correcting literal addresses and digit groups as prose.
             let _: () = msg_send![&*request, setUsesLanguageCorrection: !boxes && !fast];
-            if u64::from(width) * u64::from(height) > 4_194_304 {
+            if fast || u64::from(width) * u64::from(height) > 4_194_304 {
                 // Bound the finest search scale on large Retina captures.
                 // A fixed relative cutoff could discard whole lines on tall pages.
-                let min_height = 5.0_f32 / height as f32;
+                let min_height = (5.0_f32 / height as f32).min(1.0);
                 let _: () = msg_send![&*request, setMinimumTextHeight: min_height];
             }
             let options: Retained<AnyObject> = msg_send![class!(NSDictionary), dictionary];
@@ -259,6 +287,7 @@ mod vision {
                 return Err(FAILED.into());
             }
             let mut out = Reading::new("vision");
+            let mut useful = false;
             let results: Option<Retained<AnyObject>> = msg_send![&*request, results];
             if let Some(results) = results {
                 let count: usize = msg_send![&*results, count];
@@ -273,6 +302,15 @@ mod vision {
                         if let Some(candidate) = candidate {
                             let string: Retained<NSString> = msg_send![&*candidate, string];
                             let text = string.to_string();
+                            if fast && !useful {
+                                let confidence: f32 = msg_send![&*candidate, confidence];
+                                let letters = text
+                                    .chars()
+                                    .filter(|ch| ch.is_alphanumeric())
+                                    .take(3)
+                                    .count();
+                                useful = letters >= 3 || (letters > 0 && confidence >= 0.5);
+                            }
                             if boxes {
                                 for (word, start, len) in utf16_words(&text) {
                                     let range = NSRange::new(start, len);
@@ -308,7 +346,7 @@ mod vision {
                     }
                 }
             }
-            Ok(out)
+            Ok((out, useful))
         })
     }
 }
