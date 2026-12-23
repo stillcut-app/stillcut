@@ -20,7 +20,7 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls","zip"] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "zip"] }
 minisign-verify = "0.3"
 semver = "1"
 serde = { version = "1", features = ["derive"] }

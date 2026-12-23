@@ -135,7 +135,8 @@ jobs:
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
             pkg-config libclang-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev \
             libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libwayland-dev \
-            xvfb xauth dbus-x11 ffmpeg gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+            xvfb xauth dbus-x11 ffmpeg gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            tesseract-ocr tesseract-ocr-eng
       - name: Check the native capture adapter and embedded frontend
         if: runner.os != 'macOS'
         run: cargo check --manifest-path desktop/Cargo.toml --locked --all-targets --features custom-protocol
@@ -151,6 +152,11 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == 'Linux' ]]; then export STILLCUT_TEST_FFMPEG=/usr/bin/ffmpeg; fi
           cargo test --manifest-path desktop/Cargo.toml --locked -- --test-threads=1
+      - name: Verify local text recognition and word bounds
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --manifest-path desktop/Cargo.toml --locked \
+            read_text::tests::tesseract_reads_a_synthetic_label -- --ignored --exact
       - name: Open the isolated native editor with the bundled sample
         env:
           MACOSX_DEPLOYMENT_TARGET: '15.0'

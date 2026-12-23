@@ -111,11 +111,10 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
   await waitCanvas()
   await done(page)
   const [clean] = await readAll()
-  assert(
-    await page.evaluate(() => window.testCommits === undefined || window.testCommits > 0),
-    'Close queues the entire project revision before requesting a commit',
-  )
+  // The initial document can autosave before the first reload. Closing a
+  // reopened project with no changes should not require an additional write.
   assert(clean.revision > 1, 'A saved project should get its first document revision.')
+  assert.equal(clean.stored, img.length)
   const newTab = await context.newPage()
   const errors = []
   newTab.on('pageerror', e => errors.push(e.message))
@@ -124,6 +123,7 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
     await newTab.goto(page.url())
     await open(newTab, 'Fresh')
     await open(page, 'Fresh')
+    const writes = await page.evaluate(() => window.testCommits)
     const hide = button('Hide permanently on export').first()
     if (!(await hide.isVisible())) await click('Annotate')
     await hide.click()
@@ -136,6 +136,11 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
     await done(page)
     const [protectedItem] = await readAll()
     assert(protectedItem.masked)
+    assert.equal(protectedItem.stored, img.length)
+    assert(protectedItem.revision > clean.revision)
+    if (writes !== undefined) {
+      assert((await page.evaluate(() => window.testCommits)) > writes, 'Redaction commits a new revision.')
+    }
     // An untouched stale editor must not overwrite edits just by closing.
     await done(newTab)
     assert.deepEqual((await readAll())[0], protectedItem)
