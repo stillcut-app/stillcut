@@ -83,6 +83,7 @@ public sealed class StillcutSurface {
     int w, h;
     bool flip;
     string phase = "chart";
+    string diagnostic;
 
     void Phase(string step) {
         phase = step;
@@ -234,8 +235,22 @@ public sealed class StillcutSurface {
         var timer = Stopwatch.StartNew();
         do {
             RequirePrivate();
-            if (app != null && app.HasExited) throw new Exception("Stillcut exited during " + phase +
-                " (exit code 0x" + app.ExitCode.ToString("X8") + ").");
+            if (app != null && app.HasExited) {
+                if (diagnostic != null && File.Exists(diagnostic)) {
+                    // This is the verified package's own stderr inside the
+                    // temporary, token-free profile. Never retain the file.
+                    using (var file = new FileStream(diagnostic, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (var reader = new StreamReader(file)) {
+                        for (int i = 0; i < 8; i++) {
+                            string line = reader.ReadLine();
+                            if (line == null) break;
+                            Console.WriteLine("Stillcut process: " + line.Substring(0, Math.Min(240, line.Length)));
+                        }
+                    }
+                }
+                throw new Exception("Stillcut exited during " + phase +
+                    " (exit code 0x" + app.ExitCode.ToString("X8") + ").");
+            }
             Application.DoEvents();
             if (test()) return true;
             Thread.Sleep(35);
@@ -355,10 +370,17 @@ public sealed class StillcutSurface {
 
     void Send(IntPtr target, Input[] input) {
         RequirePrivate();
+        // Verify the exact HWND is on our private desktop. An external
+        // process's thread desktop handle may not be readable here.
+        bool present = false;
+        if (!EnumDesktopWindows(desktop, delegate(IntPtr hwnd, IntPtr param) {
+            if (hwnd == target) present = true;
+            return true;
+        }, IntPtr.Zero) || !present)
+            throw new Exception("Target isn't on the fixture desktop during " + phase + ".");
         uint pid;
         uint thread = GetWindowThreadProcessId(target, out pid);
-        if (thread == 0 || ObjectName(GetThreadDesktop(thread)) != name ||
-            pid != (target == window ? app.Id : Process.GetCurrentProcess().Id))
+        if (thread == 0 || pid != (target == window ? app.Id : Process.GetCurrentProcess().Id))
             throw new Exception("Unexpected fixture owner during " + phase + ".");
         if (GetForegroundWindow() != target)
             throw new Exception("Fixture lost focus during " + phase + ".");
@@ -379,11 +401,38 @@ public sealed class StillcutSurface {
         IntPtr env = Marshal.StringToHGlobalUni(String.Join("\0", entries) + "\0");
         ProcessInfo pi;
         try {
-            // Explicit desktop, sanitized environment, no inherited handles,
-            // suspended until we own the entire child tree.
-            if (!CreateProcess(start.FileName, new StringBuilder("\"" + start.FileName + "\""),
-                IntPtr.Zero, IntPtr.Zero, false, 0x404, env, start.WorkingDirectory, ref si, out pi))
-                throw new Exception("Cannot launch the verified installed app on the private desktop.");
+            // Only the two fresh fixture files may be inherited. No terminal,
+            // workflow handles or standard streams from the runner.
+            string scratch = Path.GetDirectoryName(start.EnvironmentVariables["WEBVIEW2_USER_DATA_FOLDER"]);
+            diagnostic = Path.Combine(scratch, "startup.log");
+            using (var empty = File.Open(Path.Combine(scratch,"stdin"), FileMode.CreateNew,
+                FileAccess.ReadWrite, FileShare.Read | FileShare.Inheritable))
+            using (var log = File.Open(diagnostic, FileMode.CreateNew, FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Inheritable)) {
+                si.flags = 0x100; // STARTF_USESTDHANDLES
+                si.input = empty.SafeFileHandle.DangerousGetHandle();
+                si.output = si.error = log.SafeFileHandle.DangerousGetHandle();
+                IntPtr length = IntPtr.Zero;
+                InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref length);
+                si.attributes = Marshal.AllocHGlobal(length);
+                IntPtr files = Marshal.AllocHGlobal(2 * IntPtr.Size);
+                bool initialized = false;
+                try {
+                    Marshal.WriteIntPtr(files, si.input);
+                    Marshal.WriteIntPtr(files, IntPtr.Size, si.output);
+                    initialized = InitializeProcThreadAttributeList(si.attributes, 1, 0, ref length);
+                    if (!initialized || !UpdateProcThreadAttribute(si.attributes, 0, new IntPtr(0x20002),
+                        files, new IntPtr(2 * IntPtr.Size), IntPtr.Zero, IntPtr.Zero))
+                        throw new Exception("Could not isolate fixture streams.");
+                    if (!CreateProcess(start.FileName, new StringBuilder("\"" + start.FileName + "\""),
+                        IntPtr.Zero, IntPtr.Zero, true, 0x80404, env, start.WorkingDirectory, ref si, out pi))
+                        throw new Exception("Cannot launch Stillcut on the private desktop.");
+                } finally {
+                    if (initialized) DeleteProcThreadAttributeList(si.attributes);
+                    Marshal.FreeHGlobal(si.attributes);
+                    Marshal.FreeHGlobal(files);
+                }
+            }
         } finally { Marshal.FreeHGlobal(env); }
         try {
             if (!AssignProcessToJobObject(job, pi.process)) {
@@ -424,7 +473,7 @@ public sealed class StillcutSurface {
         public string reserved, desktop, title;
         public int x, y, width, height, cols, rows, fill, flags;
         public short show, reservedBytes;
-        public IntPtr reservedPtr, input, output, error;
+        public IntPtr reservedPtr, input, output, error, attributes;
     }
     [StructLayout(LayoutKind.Sequential)] public struct ProcessInfo {
         public IntPtr process, thread;
@@ -434,6 +483,8 @@ public sealed class StillcutSurface {
     [DllImport("user32")] static extern IntPtr OpenInputDesktop(int flags, bool inherit, int access);
     [DllImport("user32")] static extern bool CloseDesktop(IntPtr d);
     [DllImport("user32")] static extern bool SetThreadDesktop(IntPtr d);
+    delegate bool WindowVisitor(IntPtr hwnd, IntPtr param);
+    [DllImport("user32")] static extern bool EnumDesktopWindows(IntPtr d, WindowVisitor visitor, IntPtr param);
     [DllImport("user32")] static extern bool SwitchDesktop(IntPtr d);
     [DllImport("user32")] static extern IntPtr GetThreadDesktop(uint id);
     [DllImport("user32", CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr obj, int index, StringBuilder buf, int size, out int used);
@@ -461,6 +512,11 @@ public sealed class StillcutSurface {
     [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr process, int code);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32")] static extern uint ResumeThread(IntPtr thread);
+    [DllImport("kernel32")] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count,
+        int flags, ref IntPtr bytes);
+    [DllImport("kernel32")] static extern void DeleteProcThreadAttributeList(IntPtr list);
+    [DllImport("kernel32")] static extern bool UpdateProcThreadAttribute(IntPtr list, int flags,
+        IntPtr key, IntPtr value, IntPtr bytes, IntPtr previous, IntPtr returned);
     [DllImport("kernel32", CharSet=CharSet.Unicode)] static extern bool CreateProcess(string file, StringBuilder cmd,
         IntPtr pAttrs, IntPtr tAttrs, bool inherit, int flags, IntPtr env, string cwd, ref Startup si, out ProcessInfo pi);
 }
