@@ -16,6 +16,10 @@ on:
         type: string
         description: Optional earlier stable tag to install before testing the upgrade
         required: false
+      live_update:
+        type: boolean
+        description: Use Settings to upgrade from the earlier version to the current public release
+        default: false
       architecture:
         type: choice
         description: Run both for a release, or retest an individual installer
@@ -40,6 +44,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.tag }}
       UPGRADE_FROM: ${{ inputs.upgrade_from }}
+      LIVE_UPDATE: ${{ inputs.live_update }}
       REQUIRE_PRERELEASE: ${{ inputs.prerelease }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       PACKAGE_ARCH: ${{ matrix.arch }}
@@ -64,6 +69,11 @@ jobs:
             [version]($env:UPGRADE_FROM.Substring(1)) -ge [version]($env:RELEASE_TAG.Substring(1)))) {
             throw 'The upgrade must start from a lower stable version.'
           }
+          if ($env:LIVE_UPDATE -eq 'true' -and (
+            -not $env:UPGRADE_FROM -or $env:REQUIRE_PRERELEASE -ne 'false' -or
+            $env:GITHUB_REPOSITORY -cne 'huntiezz/stillcut')) {
+            throw 'The built-in update feed needs an earlier version and the official stable release.'
+          }
       - name: Check out only the trusted smoke harness
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,6 +81,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/scripts/windows-smoke.ps1
+            .github/scripts/windows-live-update.ps1
             .github/scripts/windows-capture.ps1
             .github/scripts/windows-surface.cs
           sparse-checkout-cone-mode: false
@@ -80,6 +91,12 @@ jobs:
           REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
         run: |
           $prerelease = [bool]::Parse($env:REQUIRE_PRERELEASE)
+          if ($env:LIVE_UPDATE -eq 'true') {
+            $latest = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
+            if ($LASTEXITCODE -ne 0 -or $env:REPOSITORY_VISIBILITY -cne 'public' -or $latest -cne $env:RELEASE_TAG) {
+              throw 'The requested version must be the current public release.'
+            }
+          }
           if ($prerelease -and $env:REPOSITORY_VISIBILITY -cne 'public') {
             throw 'Prerelease testing requires a public repository.'
           }

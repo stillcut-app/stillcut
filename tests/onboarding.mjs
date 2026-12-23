@@ -75,6 +75,11 @@ await session(async ({ load, waitCanvas, page, click, button, shot, size }) => {
       },
       convertFileSrc: source => source,
       invoke: async (cmd, args = {}) => {
+        if (cmd === 'update_check' && data.offer) return { version: data.offer }
+        if (cmd === 'update_install') {
+          data.calls.push('install-' + args.version)
+          throw new Error('Simulated update interrupted')
+        }
         if (cmd === 'replay_inbox') return []
         if (cmd === 'replay_status')
           return {
@@ -326,6 +331,22 @@ await session(async ({ load, waitCanvas, page, click, button, shot, size }) => {
         ['settings-microphone'],
         'Do not replay a registered native shortcut in the webview',
       )
+      // Check the review and cancellation paths without contacting a release
+      // service or starting a native installer on a developer machine.
+      await page.evaluate(() => (window.setupTest.offer = '2.0.5'))
+      await click('Settings')
+      await page.locator('.settings-news').click()
+      await click('Check now')
+      await click('Review update')
+      await page.getByText('Install 2.0.5 and restart?', { exact: true }).waitFor()
+      await click('Cancel')
+      assert.deepEqual(await calls(), ['settings-microphone'])
+      await click('Review update')
+      await click('Install and restart')
+      await page.getByText('Simulated update interrupted').waitFor()
+      await button('Review update').waitFor()
+      assert.deepEqual(await calls(), ['settings-microphone', 'install-2.0.5'])
+      assert.equal(await button('Install and restart').count(), 0)
     }
   }
 

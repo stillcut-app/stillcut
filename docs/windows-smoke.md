@@ -66,6 +66,16 @@ Both video checks use native static FFmpeg 8.1.3 and FFprobe from a fixed releas
 
 Set `upgrade_from` to a lower, published stable tag from this repository. The harness verifies both sets of files before running either installer. It launches the older app and places test data in its profile. It then installs the selected release using the same flags as the in-app updater, checks every installed file against that release’s ZIP, verifies that the application restarted and checks its data. A later fresh installation also tests setup without a previous version. Omit `upgrade_from` for a same-version reinstall.
 
+### Testing the live feed
+
+After promotion, select `live_update` with an earlier `upgrade_from` and the current stable `tag`. Leave `prerelease` off. This mode is limited to the public Stillcut repository. Both Windows jobs start the earlier installer on a clean runner, complete onboarding and open Settings. They check for an update, verify the version on the confirmation screen and choose **Install and restart**. The job waits for the updater to relaunch the app on its own. It checks the new files against the target portable ZIP, confirms that onboarding stayed complete and runs the same capture and uninstall checks.
+
+```sh
+gh workflow run windows-smoke.yml --ref main -f tag=v1.0.1 -f upgrade_from=v1.0.0 -f live_update=true
+```
+
+Use the current latest tag when repeating this check. A changed feed, mismatched confirmation or missing restart fails the test.
+
 ## Limits
 
-This installer test does not trigger a live update check. Use the [manual Windows checklist](windows-installer.md) for the in-app prompt, interactive setup and recording on physical hardware. The hosted runner account can have elevated privileges, so verify a standard user account separately. Checksums compare downloads to the selected release and cannot establish the publisher’s identity independently. Use the [signed desktop feed checks](updates.md) for updater verification.
+Use the [manual Windows checklist](windows-installer.md) for interactive setup and recording on physical hardware. The hosted runner account can have elevated privileges, so verify a standard user account separately. Checksums compare downloads to the selected release and cannot establish the publisher’s identity independently. Use the [signed desktop feed checks](updates.md) for independent package verification.

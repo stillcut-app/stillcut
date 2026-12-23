@@ -219,7 +219,7 @@ function Assert-StillcutInstall([string]$ExpectedVersion = $version, [hashtable]
 # window hides it in the tray, so ask only its verified UI thread to quit.
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName UIAutomationClient
-function Assert-StillcutWindow([Diagnostics.Process]$App, [string]$ExpectedVersion = $version) {
+function Assert-StillcutWindow([Diagnostics.Process]$App, [string]$ExpectedVersion = $version, [switch]$Onboarded) {
     # Keep a process handle for the exit status, including NSIS-launched apps.
     if (-not [StillcutWindow]::MatchesMachine($App.Handle, $machine, $true)) {
         throw "Stillcut did not start as a native $arch process."
@@ -227,7 +227,8 @@ function Assert-StillcutWindow([Diagnostics.Process]$App, [string]$ExpectedVersi
     $scope = [Windows.Automation.TreeScope]::Descendants
     $name = [Windows.Automation.AutomationElement]::NameProperty
     $heading = [Windows.Automation.PropertyCondition]::new($name, 'Welcome to Stillcut')
-    $button = [Windows.Automation.PropertyCondition]::new($name, 'Get started')
+    $label = if ($Onboarded) { 'Screenshot options' } else { 'Get started' }
+    $button = [Windows.Automation.PropertyCondition]::new($name, $label)
     $ready = $false
     $deadline = [DateTime]::UtcNow.AddSeconds(50)
     while ([DateTime]::UtcNow -lt $deadline) {
@@ -238,7 +239,7 @@ function Assert-StillcutWindow([Diagnostics.Process]$App, [string]$ExpectedVersi
             if ($App.MainModule.FileName -ne $exe) { throw 'Unexpected process path.' }
             try {
                 $root = [Windows.Automation.AutomationElement]::FromHandle($window)
-                $title = $root.FindFirst($scope, $heading)
+                $title = $Onboarded -or $root.FindFirst($scope, $heading)
                 $start = $root.FindFirst($scope, $button)
                 if ($title -and $start -and $start.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
                     -not $start.Current.IsOffscreen -and $start.Current.IsEnabled) {
@@ -251,7 +252,7 @@ function Assert-StillcutWindow([Diagnostics.Process]$App, [string]$ExpectedVersi
         }
         Start-Sleep -Milliseconds 400
     }
-    if (-not $ready) { throw 'The welcome heading and enabled Get started control did not render.' }
+    if (-not $ready) { throw "Stillcut did not render the expected screen with an enabled $label button." }
     $browser = Get-CimInstance -ClassName Win32_Process -Property ProcessId -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($App.Id)"
     if (-not $browser) { throw 'No WebView2 child belongs to the installed app.' }
     [uint32]$owner = 0
@@ -271,7 +272,7 @@ function Assert-StillcutWindow([Diagnostics.Process]$App, [string]$ExpectedVersi
             $null = $webview.WaitForExit(10000)
         }
     }
-    Write-Host "Native Stillcut $ExpectedVersion $arch rendered onboarding in WebView2 and exited normally."
+    Write-Host "Native Stillcut $ExpectedVersion $arch rendered $label in WebView2 and exited normally."
 }
 
 $null = Invoke-StillcutSetup $firstSetup '/S'
@@ -295,13 +296,20 @@ function Assert-StillcutData {
     }
 }
 
-# Exercise the exact passive NSIS updater flags on the verified starting release.
-$setupId = Invoke-StillcutSetup $setup '/P /UPDATE /R'
+$live = $env:LIVE_UPDATE -eq 'true'
+if ($live) {
+    . "$PSScriptRoot\windows-live-update.ps1"
+    $restarted = Invoke-StillcutLiveUpdate
+} else {
+    # Check the passive NSIS flags before the candidate is in the public feed.
+    $setupId = Invoke-StillcutSetup $setup '/P /UPDATE /R'
+    $child = Get-CimInstance -ClassName Win32_Process -Property ProcessId -Filter "Name='Stillcut.exe' AND ParentProcessId=$setupId"
+    if (@($child).Count -ne 1 -or -not $child) { throw 'The installer did not relaunch one Stillcut instance.' }
+    $restarted = [Diagnostics.Process]::GetProcessById($child.ProcessId)
+}
 Assert-StillcutInstall
 Assert-StillcutData
-$child = Get-CimInstance -ClassName Win32_Process -Property ProcessId -Filter "Name='Stillcut.exe' AND ParentProcessId=$setupId"
-if (@($child).Count -ne 1 -or -not $child) { throw 'The installer did not relaunch one Stillcut instance.' }
-Assert-StillcutWindow ([Diagnostics.Process]::GetProcessById($child.ProcessId))
+Assert-StillcutWindow $restarted -Onboarded:$live
 
 # Exercise the exact installed copy after reinstall. An unavailable interactive
 # session can skip the chart test, never a failed capture after it starts.
@@ -340,5 +348,6 @@ Remove-StillcutFixture
 if (-not (Test-Path -LiteralPath $shortcut) -or (Get-FileHash -LiteralPath $shortcut).Hash -ne $before) {
     throw 'Uninstall changed the user-replaced shortcut.'
 }
-Write-Host "Fresh install, passive update $firstVersion to $version, restart, uninstall, data and shortcut retention passed."
+$mode = if ($live) { 'in-app' } else { 'passive' }
+Write-Host "Fresh install, $mode update $firstVersion to $version, restart, uninstall, data and shortcut retention passed."
 if ($coverageFailure) { throw $coverageFailure }
