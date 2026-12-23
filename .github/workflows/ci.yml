@@ -86,6 +86,7 @@ jobs:
           node tests/replay.mjs
           node tests/qr.mjs
           node tests/guides.mjs
+          node tests/updates.mjs
           node tests/encoder.mjs
           npm run test:cloud
           npm run test:wallpapers

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './platform'
-import { version } from './version'
+import { version } from './version.ts'
 import './notes.css'
 
 interface Note {

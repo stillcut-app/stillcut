@@ -1,4 +1,4 @@
-import { version } from '../version'
+import { version } from '../version.ts'
 
 export { version }
 export const repository = 'https://github.com/huntiezz/stillcut'

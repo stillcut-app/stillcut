@@ -1,6 +1,6 @@
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { version } from './version'
+import { version } from './version.ts'
 
 const client = typeof window !== 'undefined'
 export const desktop = client && '__TAURI_INTERNALS__' in window

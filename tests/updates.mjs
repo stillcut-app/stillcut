@@ -1,8 +1,16 @@
 import { session } from './page.mjs'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 await session(async ({ load, click, page, s, shot, size }) => {
+  async function checkHistory() {
+    const labels = await page.locator('.rn-entry > div > b').allTextContents()
+    assert.equal(labels[0], 'From this server · 1.1.0')
+    assert.equal(labels[1], 'Stillcut · ' + version)
+    assert(labels.slice(2).includes('Stillcut · 1.0.0'))
+    assert.equal(new Set(labels).size, labels.length)
+  }
   const file = join(s.dir, 'announcements.json')
   const publish = title => {
     writeFileSync(
@@ -19,13 +27,14 @@ await session(async ({ load, click, page, s, shot, size }) => {
   const first = page.locator('.rn-entry').first()
   assert.equal(await first.locator('li b').count(), 0)
   assert.match(await first.innerText(), /Plain text/)
+  await checkHistory()
   await shot('changelog')
   publish('New local settings')
   await load('/app/settings', '.settings-modal')
   await page.locator('.settings-news').click()
   await page.getByText('New local settings').waitFor()
   await shot('app-updates')
-  assert.equal(await page.locator('.rn-entry').count(), 2)
+  await checkHistory()
   assert.equal(await page.getByText('Check now').count(), 0)
   await size(375, 720)
   await shot('updates-mobile')
