@@ -68,10 +68,12 @@ fn simulated_status(access: State<'_, SimulatedPermissions>) -> Report {
 #[tauri::command(rename = "screenshot")]
 async fn smoke_frame(work: State<'_, files::Work>) -> Cmd<std::path::PathBuf> {
     let path = crate::friendly(work.allocate("png"))?;
-    tauri::async_runtime::spawn_blocking(move || capture::fixture::own_window(path))
+    let path = tauri::async_runtime::spawn_blocking(move || capture::fixture::own_window(path))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| format!("{e:#}"))
+        .map_err(|e| format!("{e:#}"))?;
+    work.remember_screen_png(&path);
+    Ok(path)
 }
 
 #[tauri::command(rename = "update_check")]
@@ -261,6 +263,8 @@ pub(crate) fn run(context: Context<Wry>) {
             ui::frame_ready,
             #[cfg(stillcut_mac_fixture)]
             smoke_frame,
+            #[cfg(stillcut_mac_fixture)]
+            files::smoke_copy_png,
             smoke_library_action,
             smoke_close_editor,
             ui::closing::finish_close,

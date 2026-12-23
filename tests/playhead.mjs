@@ -110,7 +110,12 @@ await session(async ({ load, waitCanvas, page, s, runtime }) => {
           planeAnimation ||= plane.getAnimations()[0]
           composite ||= planeAnimation?.playState === 'running'
           const width = plane.getBoundingClientRect().width
-          const moving = t => (t > 1.085 && t < 1.46) || (t > 1.72 && t < 2.08)
+          // A manual zoom at Home spans 35% of this four-second movie (0–1.4 s).
+          // Skip the hold between its ramps, and sample the different ramps in the demo.
+          const moving = t =>
+            length < 4.5
+              ? (t > 0.17 && t < 0.33) || (t > 1.08 && t < 1.365)
+              : (t > 1.085 && t < 1.46) || (t > 1.72 && t < 2.08)
           if (lastWidth !== undefined && moving(current) && moving(previousMoment)) {
             planeFrames++
             if (Math.abs(width - lastWidth) > 0.0001) planeChanges++
@@ -155,13 +160,11 @@ await session(async ({ load, waitCanvas, page, s, runtime }) => {
       result.playback.hz > result.baseline.hz * 0.72,
       'Playback lost more than a quarter of display opportunities',
     )
-    if (route !== 'movie') {
-      assert.equal(result.headReplacements, 0)
-      assert(
-        result.planeFrames > 5 && result.planeChanges / result.planeFrames > 0.9,
-        'Camera skipped active animation frames',
-      )
-    }
+    if (route !== 'movie') assert.equal(result.headReplacements, 0)
+    assert(
+      result.planeFrames > 5 && result.planeChanges / result.planeFrames > 0.9,
+      'Camera skipped active animation frames',
+    )
     assert(result.frames > 5 && result.moved / result.frames > 0.9)
     assert(result.maxError < 0.13)
     assert.equal(result.remaining, 0)

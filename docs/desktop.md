@@ -102,7 +102,7 @@ For an existing custom setup, `STILLCUT_SYSTEM_AUDIO_DEVICE` explicitly selects 
 
 ## Develop and package
 
-Use Node.js 22.12 or later, a current stable Rust toolchain, and the [Tauri host prerequisites](https://v2.tauri.app/start/prerequisites/). macOS builds need Swift, Clang and an SDK with the macOS 15 ScreenCaptureKit APIs. Windows builds need MSVC and WebView2. Debian-based Linux builds also need `pkg-config libclang-dev libxcb1-dev libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libwayland-dev` for XCap.
+Use Node.js 22.12 or later, a current stable Rust toolchain, and the [Tauri host prerequisites](https://v2.tauri.app/start/prerequisites/). Mac builds need Swift, Clang and the macOS 26 SDK or newer. CI uses Xcode 26.3 and targets macOS 15. Windows builds need MSVC and WebView2. Debian-based Linux builds also need `pkg-config libclang-dev libxcb1-dev libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libwayland-dev` for XCap.
 
 Run `npm ci` in the project root. For development, start `npm run dev:web` and then run `npm run desktop` in a second terminal. The desktop client reads the Vite UI from `http://127.0.0.1:5135` and connects to the configured Stillcut server separately.
 

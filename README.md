@@ -96,7 +96,7 @@ npm run studio:build  # Static component workshop in workshop/dist
 npm run package       # Package the desktop app for the current host
 ```
 
-The production web app uses Base UI primitives, locally served Geist, Lucide icons and small CSS transitions with reduced-motion support. The [UI workshop](docs/design.md) is development only. Read [the release checks](docs/testing.md), [renderer notes](docs/engine.md) and [bridge contract](docs/bridge.md) for technical details.
+The website uses shadcn/ui with Base UI. Phosphor icons appear on the website and dashboard, and Lucide icons label the capture and editing tools. Fonts load locally and transitions respect reduced motion. The [UI workshop](docs/design.md) is development only. Read [the release checks](docs/testing.md), [renderer notes](docs/engine.md) and [bridge contract](docs/bridge.md) for technical details.
 
 ## Layout
 

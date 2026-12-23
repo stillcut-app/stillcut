@@ -437,6 +437,12 @@ async function revisit() {
     await wait(() => $('.cr-primary')?.textContent.includes('Select area'), 'ready for own-window test')
     await click('.cr-primary')
     await click('.sc-region button[aria-label="Select all"]')
+    await click('.sc-region button[aria-label="Copy image"]')
+    await wait(() => document.body.textContent.includes('Image copied'), 'private pasteboard verification')
+    await wait(() => $('.cr-primary')?.textContent.includes('Select area'), 'recorder after copying')
+    await step('Select all to private macOS pasteboard with exact PNG readback')
+    await click('.cr-primary')
+    await click('.sc-region button[aria-label="Select all"]')
     const edit = await wait(
       () =>
         $('.sc-region button[aria-label="Edit"]') ||

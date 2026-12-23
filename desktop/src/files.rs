@@ -768,13 +768,37 @@ fn paste_png(bytes: Vec<u8>) -> Result<()> {
         let prepared: bool = msg_send![&*item, setData: &*data, forType: &*kind];
         ensure!(prepared, CLIPBOARD_ERROR);
         let objects: Retained<AnyObject> = msg_send![class!(NSArray), arrayWithObject: &*item];
+        #[cfg(not(stillcut_mac_fixture))]
         let board: Option<Retained<AnyObject>> = msg_send![class!(NSPasteboard), generalPasteboard];
+        // The isolated harness can only address a new, private pasteboard.
+        // Never save, inspect or change the system clipboard during a test.
+        #[cfg(stillcut_mac_fixture)]
+        let board: Option<Retained<AnyObject>> =
+            msg_send![class!(NSPasteboard), pasteboardWithUniqueName];
         let board = board.context(CLIPBOARD_ERROR)?;
         let _: isize = msg_send![&*board, clearContents];
         let ok: bool = msg_send![&*board, writeObjects: &*objects];
+        #[cfg(stillcut_mac_fixture)]
+        {
+            let echo: Option<Retained<NSData>> = msg_send![&*board, dataForType: &*kind];
+            let _: () = msg_send![&*board, releaseGlobally];
+            ensure!(
+                echo.context(CLIPBOARD_ERROR)?.to_vec() == data.to_vec(),
+                CLIPBOARD_ERROR
+            );
+        }
         ensure!(ok, CLIPBOARD_ERROR);
         Ok(())
     })
+}
+
+#[cfg(stillcut_mac_fixture)]
+#[tauri::command(rename = "copy_image")]
+pub(crate) async fn smoke_copy_png(work: State<'_, Work>, path: PathBuf) -> Cmd<()> {
+    // Restrict the fixture to the single freshly generated frame. The plugin
+    // clipboard and the imported-file fallback are deliberately unreachable.
+    let bytes = work.take_screen_png(&path).ok_or("Missing fixture PNG")?;
+    friendly(paste_png(bytes))
 }
 
 #[tauri::command]
