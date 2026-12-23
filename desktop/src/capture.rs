@@ -54,7 +54,6 @@ use std::{
         mpsc,
     },
     thread,
-    time::Duration,
 };
 use tauri::{AppHandle, Manager, State};
 
@@ -432,7 +431,7 @@ pub(crate) async fn screenshot(
             let still = {
                 ui::hide(&app)?;
                 // Allow compositors to retire the app surface before taking the still.
-                thread::sleep(Duration::from_millis(150));
+                thread::sleep(std::time::Duration::from_millis(150));
                 os::screenshot(target, false)?
             };
             let Still {
@@ -697,11 +696,6 @@ pub(crate) async fn start_recording(
         let app = app.clone();
         move || -> Cmd<()> {
             friendly(ui::hide_for_video(&app))?;
-            thread::sleep(Duration::from_millis(if cfg!(target_os = "macos") {
-                35
-            } else {
-                160
-            }));
             let (control, rx) = mpsc::channel();
             let (ready, started) = mpsc::channel();
             let host = app.clone();

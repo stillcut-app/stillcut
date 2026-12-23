@@ -607,6 +607,22 @@ fn pipe_frames(
     }
 }
 
+// XCap converts portal responses to strings. Preserve cancellation and
+// monitor mismatch as distinct outcomes. Never retry a declined stream.
+fn stream_error(error: impl std::fmt::Display) -> anyhow::Error {
+    let reason = error.to_string().to_ascii_lowercase();
+    let message = if reason.contains("cancelled") || reason.contains("canceled") {
+        "Screen sharing was canceled."
+    } else if reason.contains("different monitor") || reason.contains("disconnected or moved") {
+        "The display changed. Select the same display in Stillcut and the screen picker."
+    } else if reason.contains("cannot verify the selected monitor") {
+        "The desktop did not identify the selected display. Try the web recorder or a local X11 session."
+    } else {
+        "Screen sharing could not start. Check PipeWire and your desktop’s screen sharing service, or use the web recorder."
+    };
+    anyhow::anyhow!(message)
+}
+
 impl Pump {
     fn start(opts: &Options, path: &Path, replay: bool) -> Result<(Encoder, Self, Anchor)> {
         if matches!(opts.target, Target::Window(_)) {
@@ -614,8 +630,8 @@ impl Pump {
         }
         let m = display(opts.target)?;
         opts.validate_display(screen_bounds(&m)?)?;
-        let (recorder, rx) = m.video_recorder()?;
-        recorder.start()?;
+        let (recorder, rx) = m.video_recorder().map_err(stream_error)?;
+        recorder.start().map_err(stream_error)?;
         let initial = rx
             .recv_timeout(Duration::from_secs(15))
             .context("The compositor didn't return a frame. Check screen sharing permission.")?;
@@ -863,6 +879,18 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wayland_stream_errors_distinguish_the_user_and_the_portal() {
+        let repair = stream_error("Portal request didn't succeed with no information");
+        assert!(repair.to_string().contains("PipeWire"));
+        let canceled = stream_error("Portal request was cancelled");
+        assert_eq!(canceled.to_string(), "Screen sharing was canceled.");
+        let changed = stream_error("Portal selected a different monitor");
+        assert!(changed.to_string().contains("same display"));
+        let unknown = stream_error("Cannot verify the selected monitor: missing position");
+        assert!(unknown.to_string().contains("did not identify"));
+    }
 
     #[test]
     fn wayland_never_assumes_the_first_of_several_displays() {

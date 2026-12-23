@@ -13,7 +13,9 @@ The permission guide opens before the recorder. You can try the sample or import
 
 By default, **⌘/Ctrl + Shift + 2** starts an area screenshot and **⌘/Ctrl + Shift + 6** starts or stops recording. Open **Settings → General → Keyboard shortcuts → Edit** to [change, clear or reset shortcuts](shortcuts.md). Closing the recorder during capture asks it to stop. See [capture controls](capture.md) for annotation shortcuts and area selection.
 
-On macOS and Windows, use the tray to stop a recording, reopen the controls, or choose **Quit Stillcut** after capture. On Linux, screen recording minimizes the window. Restore it from the taskbar or window switcher to pause or stop. Closing the idle Linux window exits the app. Shortcuts and tray menus depend on desktop support.
+On macOS and Windows, use the tray to stop a recording, reopen the controls, or choose **Quit Stillcut** after capture. On Linux X11, restore the minimized window from the taskbar or window switcher. On Wayland, Stillcut hides the launcher before recording so it stays out of the video. Open Stillcut again from Applications to pause or stop your current recording. You can also run `stillcut-desktop` or use the tray where supported. Closing the idle Linux window exits the app.
+
+On Linux you can finish a take without showing Stillcut in the last frames. Choose **Stop recording** from the app icon menu if your desktop supports quick actions, or assign `stillcut-desktop --stop-recording` to a keyboard shortcut in your desktop settings. This only stops an active take. If you have no recording in progress it opens Stillcut.
 
 ## Pin an image
 

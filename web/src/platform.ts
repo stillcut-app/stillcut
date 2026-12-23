@@ -1,5 +1,6 @@
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { version } from './version'
 
 const client = typeof window !== 'undefined'
 export const desktop = client && '__TAURI_INTERNALS__' in window
@@ -55,7 +56,7 @@ export const offlineConfig: Config = {
   libraryLimit: 2048 * 1024 * 1024,
   maxItems: 500,
   downloads: [],
-  version: '1.0.0',
+  version,
 }
 let base = offlineConfig.origin
 let publicSite = base

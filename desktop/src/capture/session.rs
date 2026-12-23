@@ -4,7 +4,7 @@ use super::{Click, Options, ResultFile, Target, os, pointer, stitch};
 use crate::{
     Cmd,
     files::{random_name, remove_if_present},
-    friendly,
+    friendly, ui,
 };
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -437,8 +437,18 @@ fn run(
             Ok(Control::Pause(paused, reply)) => {
                 let result = if paused {
                     timeline.pause()
-                } else {
+                } else if timeline.active.is_some() || ui::recording_bar(&app) {
+                    // The compact bar is already excluded from the stream.
                     timeline.resume()
+                } else {
+                    // The user brought the launcher back to reach Pause.
+                    // Keep it out of the next segment. A failed resume must
+                    // leave the controls reachable to save the previous one.
+                    let result = ui::hide_for_video(&app).and_then(|_| timeline.resume());
+                    if result.is_err() {
+                        let _ = ui::restore(&app);
+                    }
+                    result
                 };
                 let status = friendly(result);
                 let _ = reply.send(status.clone());

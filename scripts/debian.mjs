@@ -56,6 +56,15 @@ Terminal=false
 StartupNotify=true
 Categories=Graphics;AudioVideo;Recorder;
 Keywords=capture;screenshot;video;recording;editor;
+Actions=RecordingControls;StopRecording;
+
+[Desktop Action RecordingControls]
+Name=Show recording controls
+Exec=stillcut-desktop
+
+[Desktop Action StopRecording]
+Name=Stop recording
+Exec=stillcut-desktop --stop-recording
 `),
   )
   for (const [px, source] of [

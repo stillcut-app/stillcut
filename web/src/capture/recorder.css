@@ -211,6 +211,16 @@
   position: relative;
   min-width: 0;
 }
+.sc-recorder .cr-preview.cr-reopen {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.sc-recorder .cr-reopen-hint {
+  text-align: center;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--cr-detail);
+}
 .sc-recorder .cr-choose-source {
   display: grid;
   height: 100%;

@@ -151,6 +151,8 @@ try {
 
   await load('desktop&ffmpeg&wayland&video', 420, 536)
   await page.locator('.cr-primary', { hasText: 'Choose a display' }).waitFor()
+  await page.getByText('Reopen Stillcut to pause or stop recording.').waitFor()
+  assert.equal(await page.locator('.cr-primary').getAttribute('aria-describedby'), 'recording-controls-hint')
   assert.equal(await btn('Window').isDisabled(), true)
   await page.locator('.cr-primary').click()
   await page.getByText(/single window on Wayland/).waitFor()
@@ -178,6 +180,7 @@ try {
   )
   await click('Screenshot')
   await click('Window')
+  assert.equal(await page.locator('#recording-controls-hint').count(), 0)
   await page.getByText('Photos').waitFor()
   assert.equal((await callsFor('capture_sources')).at(-1).args.includeWindows, true)
   console.log('Wayland display choice, window stills and explicit preview verified.')

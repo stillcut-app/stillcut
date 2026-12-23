@@ -81,7 +81,19 @@ fn main() {
                 playback::close_all();
             }
         })
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _| {
+            // The Linux desktop action can finish a take without bringing
+            // the controls into the last frames. Never start a capture from
+            // command-line input. An ordinary launch still shows the controls.
+            #[cfg(target_os = "linux")]
+            if matches!(_args.as_slice(), [_, flag] if flag == "--stop-recording")
+                && app
+                    .try_state::<capture::Recorder>()
+                    .is_some_and(|r| r.recording())
+            {
+                ui::action(app, "stop");
+                return;
+            }
             ui::action(app, "show")
         }))
         .plugin(

@@ -18,7 +18,7 @@ import {
   Video,
   ListVideo,
 } from '../icons'
-import { docs, pages, release, repository } from './catalog'
+import { docs, pages, release, repository, version } from './catalog'
 import { copy } from '../platform'
 import { mcpExample, mcpGuide } from '../cloud/mcp'
 import { useConfig, useToast } from '../ui'
@@ -239,8 +239,8 @@ function Recording() {
         </li>
         <li>
           <strong>Linux.</strong> Install FFmpeg and your distribution’s GStreamer playback plugins. On X11
-          choose a display, window or area. Wayland relies on the compositor’s sharing controls. Try a browser
-          window picker if your compositor limits window recording.
+          choose a display, window or area. On Wayland the launcher hides during screen recording. Open
+          Stillcut again to pause or stop. Try the browser’s window picker for single-window recordings.
         </li>
         <li>
           <strong>Browser.</strong> Open the site over HTTPS or localhost. Choose a tab, window or screen each
@@ -368,7 +368,7 @@ function ServerGuide() {
         On a host with Git, Docker and Compose, download the source. Use the same version for the web app,
         desktop client and server.
       </p>
-      <Snippet>{`git clone --branch v1.0.0 ${repository}.git
+      <Snippet>{`git clone --branch v${version} ${repository}.git
 cd stillcut
 cp .env.example .env
 openssl rand -hex 32`}</Snippet>

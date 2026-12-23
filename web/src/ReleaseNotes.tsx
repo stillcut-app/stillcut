@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './platform'
-import { version } from './site/catalog'
+import { version } from './version'
 import './notes.css'
 
 interface Note {
@@ -9,8 +9,18 @@ interface Note {
   version: string
   changes: string[]
 }
-const release: Note = {
+const patch: Note = {
   version,
+  date: '2026-12-23',
+  title: 'Cleaner recordings on Linux',
+  changes: [
+    'On Wayland, the launcher hides before the first frame. Open Stillcut again to pause or stop.',
+    'Use Stop recording from the Linux app icon menu or bind stillcut-desktop --stop-recording to finish without showing the controls.',
+    'If screen sharing fails, Stillcut explains whether you canceled, the selected display changed or the desktop could not start a stream.',
+  ],
+}
+const initial: Note = {
+  version: '1.0.0',
   date: '2026-12-23',
   title: 'Capture, edit and share',
   changes: [
@@ -72,7 +82,8 @@ export function ReleaseNotes() {
       {extra.map((note, index) => (
         <Entry key={index} note={note} operator />
       ))}
-      <Entry note={release} />
+      <Entry note={patch} />
+      <Entry note={initial} />
     </div>
   )
 }

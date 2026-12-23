@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Stillcut • Web capture",
   "description": "Capture this tab at any breakpoint. Save a PNG or send it to the editor on your own Stillcut server.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimum_chrome_version": "120",
   "icons": {"32":"32.png","128":"128.png"},
   "action": {

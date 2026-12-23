@@ -113,7 +113,14 @@ xdotool mousemove 800 600
 xsetroot -solid '#8649dc'
 xmessage -geometry 200x80+60+35 -timeout 2 'Synthetic movement' >/dev/null 2>&1 &
 sleep 2
-xdotool key ctrl+shift+6
+# Check both ways of finishing. Older releases do not advertise the
+# separate desktop action. Keep testing their original shortcut.
+if [ "${CPU:-}" = arm64 ] && grep -qx 'Exec=stillcut-desktop --stop-recording' /usr/share/applications/app.stillcut.desktop.desktop; then
+  timeout 10s stillcut-desktop --stop-recording
+  echo "Sent the desktop Stop recording action"
+else
+  xdotool key ctrl+shift+6
+fi
 sleep 3
 xsetroot -solid '#303030'
 snap playback

@@ -124,6 +124,10 @@ pub fn selecting(app: &AppHandle) -> bool {
     *app.state::<Shell>().mode.lock().unwrap() == Mode::Selection
 }
 
+pub fn recording_bar(app: &AppHandle) -> bool {
+    *app.state::<Shell>().mode.lock().unwrap() == Mode::Recording
+}
+
 pub fn regular_window(app: &AppHandle) -> bool {
     app.state::<Shell>()
         .mode
@@ -131,19 +135,25 @@ pub fn regular_window(app: &AppHandle) -> bool {
         .is_ok_and(|mode| mode.placement().is_some())
 }
 
+/// Run on the capture worker, never on the event loop. Wait for the
+/// compositor before opening a stream, including when resuming a take.
 pub fn hide_for_video(app: &AppHandle) -> Result<()> {
-    if can_hide_to_tray(app) {
+    // Wayland compositors may ignore set_minimized, even after reporting a
+    // loss of keyboard focus. Unmap before PipeWire opens. Another launch
+    // routes to action("show") on this instance and restores the controls.
+    if can_hide_to_tray(app) || crate::capture::wayland() {
         hide(app)?;
         if !cfg!(target_os = "macos") && selecting(app) {
             normal(app, Mode::Launcher, false)?;
         }
-        Ok(())
     } else {
         // Keep the controls reachable from the taskbar or window switcher.
         normal(app, Mode::Launcher, true)?;
         main(app)?.minimize()?;
-        Ok(())
     }
+    let delay = if cfg!(target_os = "macos") { 35 } else { 160 };
+    std::thread::sleep(std::time::Duration::from_millis(delay));
+    Ok(())
 }
 
 pub fn restore(app: &AppHandle) -> Result<()> {

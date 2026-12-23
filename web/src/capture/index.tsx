@@ -239,8 +239,9 @@ function Preview({ state }: { state: RecorderState }) {
       : title
   const image = native && thumb && thumb.id === screenSource?.id ? thumb.data : ''
   const hasPreview = Boolean(preview || image)
+  const reopen = native && state.caps?.wayland && options.mode === 'video'
   return (
-    <div className={'cr-preview' + (hasPreview ? ' cr-has-preview' : '')}>
+    <div className={'cr-preview' + (hasPreview ? ' cr-has-preview' : '') + (reopen ? ' cr-reopen' : '')}>
       <button
         className="cr-choose-source"
         type="button"
@@ -281,6 +282,11 @@ function Preview({ state }: { state: RecorderState }) {
         >
           <RotateCw />
         </button>
+      )}
+      {reopen && (
+        <span id="recording-controls-hint" className="cr-reopen-hint">
+          Reopen Stillcut to pause or stop recording.
+        </span>
       )}
     </div>
   )
@@ -597,6 +603,9 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
             type="button"
             title={shortcutHint}
             aria-description={shortcutHint}
+            aria-describedby={
+              state.native && state.caps?.wayland && video ? 'recording-controls-hint' : undefined
+            }
             onClick={() =>
               unsupported
                 ? props.onImport()

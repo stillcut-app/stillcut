@@ -5,7 +5,7 @@ Use the **Release** workflow on GitHub.com for standalone downloads. A run defau
 ## Prepare the tag
 
 1. Review the release commit and its dependencies. Use a protected default branch and [tag rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) so only trusted maintainers can create or change release tags. Staging executes the tagged build scripts.
-2. Set the same version in `package.json`, `package-lock.json` (both root entries), `server/Cargo.toml`, `desktop/Cargo.toml`, `desktop/tauri.conf.json` and `extension/manifest.json`. Refresh both Cargo lockfiles after changing crate versions.
+2. Set the same version in `package.json`, `package-lock.json` (both root entries), `server/Cargo.toml`, `desktop/Cargo.toml`, `desktop/tauri.conf.json`, `extension/manifest.json`, `web/src/version.ts` and `tools/mcp/server.mjs`. Refresh both Cargo lockfiles after changing crate versions. The release test checks that the packaged website points to the same tag.
 3. Check that [CI](../.github/workflows/ci.yml) passed for that commit. CI runs on pushes and pull requests with read-only repository access. It checks the web app, Rust server, API and a browser workflow, compiles the desktop app on Windows and Linux, and lints and tests the desktop bridge on macOS.
 4. Create and push a release tag such as `v1.0.0` on that commit. The workflow only accepts an existing `vX.Y.Z` tag, including the leading `v`.
 

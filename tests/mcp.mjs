@@ -68,6 +68,10 @@ function open(env) {
       clientInfo: { name: 'stillcut-test', version: '1' },
     })
     assert.equal(result.protocolVersion, '2025-11-25')
+    assert.deepEqual(result.serverInfo, {
+      name: 'stillcut',
+      version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version,
+    })
     assert.deepEqual(result.capabilities, { tools: {} })
     write({ method: 'notifications/initialized' })
     return (await rpc('tools/list')).result.tools

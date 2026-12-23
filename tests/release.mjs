@@ -48,10 +48,14 @@ try {
     'Only source files belong in the source archive',
   )
   const mcp = ['server', 'tools', 'schema', 'editing'].map(file => 'tools/mcp/' + file + '.mjs')
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
   assert(!source.some(f => f.includes('/local-wallpapers/')))
   function verifyServerTools(path) {
     for (const file of mcp) assert.deepEqual(readFileSync(join(path, file)), readFileSync(file))
     assert(!existsSync(join(path, 'web', 'dist', 'local-wallpapers')))
+    const page = name => readFileSync(join(path, 'web', 'dist', 'pages', name + '.html'), 'utf8')
+    assert(page('download').includes(`/releases/download/v${version}/Stillcut-windows-x64.exe`))
+    assert(page('docs-self-hosting').includes(`git clone --branch v${version} `))
   }
   for (const name of [
     'LICENSE',
@@ -77,7 +81,9 @@ try {
     assert(source.includes('Stillcut/' + name), name + ' missing')
   }
   extract('Stillcut-extension.zip', 'extension')
-  assert.equal(JSON.parse(readFileSync(join(temp, 'extension', 'manifest.json'))).manifest_version, 3)
+  const extension = JSON.parse(readFileSync(join(temp, 'extension', 'manifest.json'), 'utf8'))
+  assert.equal(extension.manifest_version, 3)
+  assert.equal(extension.version, version)
   extract('Stillcut-selfhost.zip', 'host')
   const host = join(temp, 'host', 'Stillcut')
   const downloads = join(host, 'release')
@@ -174,11 +180,10 @@ try {
     assert(!bin.includes('__TAURI_BUNDLE_TYPE_VAR_UNK'))
     assert(statSync(exe).mode & 0o100)
     assert(existsSync(join(dir, 'usr/share/icons/hicolor/512x512/apps/stillcut.png')))
-    assert(
-      readFileSync(join(dir, 'usr/share/applications/app.stillcut.desktop.desktop'), 'utf8').includes(
-        'Exec=stillcut-desktop',
-      ),
-    )
+    const app = readFileSync(join(dir, 'usr/share/applications/app.stillcut.desktop.desktop'), 'utf8')
+    assert(app.includes('Actions=RecordingControls;StopRecording;'))
+    assert(app.includes('Exec=stillcut-desktop --stop-recording'))
+    assert.equal(app.match(/^Exec=stillcut-desktop$/gm)?.length, 2)
     const hashes = execFileSync('tar', ['-xOzf', '-', './md5sums'], {
       input: component('control.tar.gz'),
     }).toString()
