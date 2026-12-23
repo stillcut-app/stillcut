@@ -9,8 +9,24 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
     const commit = IDBTransaction.prototype.commit
     if (!commit) return
     window.testCommits = 0
+    // WebKit can reject a File asynchronously after put() returns. An explicit
+    // commit while that request is pending can persist the other stores alone.
+    const pending = new WeakSet()
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value, ...keys) {
+      const request = put.call(this, value, ...keys)
+      if (this.name === 'source' && value instanceof Blob) {
+        const tx = this.transaction
+        pending.add(tx)
+        const clear = () => pending.delete(tx)
+        request.addEventListener('success', clear)
+        request.addEventListener('error', clear)
+      }
+      return request
+    }
     IDBTransaction.prototype.commit = function () {
       if (this.db.name === 'stillcut-projects' && this.mode === 'readwrite') window.testCommits++
+      if (pending.has(this)) window.prematureCommit = true
       return commit.call(this)
     }
   })
@@ -88,6 +104,7 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
   await page.locator('.crop-box').waitFor()
   const before = await readAll()
   assert.equal(before.length, 1)
+  assert.equal(await page.evaluate(() => !!window.prematureCommit), false)
   assert.equal(before[0].stored, img.length)
   await page.reload()
   await open(page, 'Fresh')

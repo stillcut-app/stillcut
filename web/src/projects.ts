@@ -163,10 +163,12 @@ async function change(
         try {
           if (existing ? !row || (row.revision ?? 0) !== expected : !!row) throw new ProjectChanged()
           update(tx, revision)
-          // All requests are queued synchronously in update. Start the commit
-          // now, even when WebKit defers request callbacks in a hidden window.
-          // write() still waits for the complete event or an actual rollback.
-          tx.commit?.()
+          // In WebKit a new browser source can be a File whose bytes are
+          // prepared asynchronously. Let that transaction finish naturally
+          // so a failed Blob write rolls back metadata and can retry in chunks.
+          // Edits and native paths contain no Blob. Promptly flush those even
+          // when the app is hidden. write() always waits for the result.
+          if (existing || desktop) tx.commit?.()
         } catch (e) {
           failure = e
           tx.abort()

@@ -68,7 +68,7 @@ npm run test:studio
 | Automatic upload | A saved image and recording create links after explicit opt-in. Failed uploads remain recoverable. An imported file stays local. |
 | Consent | Verify that changing a session, pairing, revoking a device or switching off sharing elsewhere stops stale automatic uploads. |
 | Offline | Install an update in another tab, keep an existing editor running, disconnect it and export from the previous cached app. |
-| Projects | Test two concurrent editors, loss of a decoder, reload during Crop, protection of newer edits and independent saved versions. |
+| Projects | Test two concurrent editors, loss of a decoder, reload during Crop, protection of newer edits and independent saved versions. Verify file data and metadata together, including the fallback when private WebKit storage rejects a File. |
 | Recorder | Synthetic screen, camera, microphone and system mix. Cancelled pickers, selection, annotation, delayed recording and stop controls. |
 | Renderer | Compare frames before and after redaction, check zoom, perspective and audio, cancel a render and decode the exported media. |
 | Frame timing | Sample the playhead at the browser’s animation cadence on the site and in the editor. Verify single-frame stepping and count frames in a re-encoded 120 fps fixture. |
@@ -86,6 +86,7 @@ Use `STILLCUT_SCREENSHOTS` for a local output directory with the visual, UI and 
 
 ```sh
 STILLCUT_BROWSER=webkit npm run test:ui
+STILLCUT_BROWSER=webkit npm run test:projects
 STILLCUT_BROWSER=webkit npm run test:auto
 STILLCUT_CAPTURE_BROWSER=webkit npm run test:recorder
 STILLCUT_ENGINE_BROWSER=webkit npm run test:render
