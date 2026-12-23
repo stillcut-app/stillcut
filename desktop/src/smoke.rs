@@ -110,6 +110,23 @@ fn smoke_library_action(app: AppHandle) -> Cmd<()> {
 }
 
 #[tauri::command]
+async fn smoke_close_editor(app: AppHandle) -> Cmd<()> {
+    smoke_status(app.clone())?;
+    if !ui::closing::defer(&app, ui::closing::Intent::Close) {
+        return Err("The editor was not open.".into());
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(12), async {
+        while ui::closing::pending(&app) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .map_err(|_| "The editor did not acknowledge close.".to_string())?;
+    smoke_status(app)?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn smoke_titlebar(app: AppHandle, probes: Vec<[f64; 2]>) -> Cmd<serde_json::Value> {
     smoke_status(app.clone())?;
     if probes.len() > 48 || !probes.iter().flatten().all(|v| v.is_finite()) {
@@ -216,6 +233,8 @@ pub(crate) fn run(context: Context<Wry>) {
             crate::playback::close_video,
             smoke_status,
             smoke_library_action,
+            smoke_close_editor,
+            ui::closing::finish_close,
             smoke_titlebar,
             smoke_pin,
             simulated_status,

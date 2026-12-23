@@ -104,6 +104,9 @@ export async function connect(origin: string) {
 export function onAction(fn: (v: string) => void) {
   return listen<string>('stillcut-action', ev => fn(ev.payload))
 }
+export function finishWindowClose(ticket: number, saved: boolean) {
+  return invoke<void>('finish_close', { ticket, saved })
+}
 export function openBrowser(url: string) {
   if (desktop) return invoke('open_link', { url })
   window.open(url, '_blank', 'noopener,noreferrer')

@@ -3,6 +3,7 @@ import { Upload } from 'lucide-react'
 import {
   copyImage,
   desktop,
+  finishWindowClose,
   forgetFile,
   href,
   layout,
@@ -24,6 +25,7 @@ import {
   grantConsent,
   listProjects,
   makeThumb,
+  pendingOriginal,
   persist,
   projectById,
   readConsent,
@@ -110,13 +112,33 @@ export default function Workspace({
   )
   const shared = section === 'remote' || section === 'cloud'
   const input = useRef<HTMLInputElement>(null)
-  const beforeSwitch = useRef<(() => Promise<boolean>) | null>(null)
+  const beforeSwitch = useRef<((localOnly?: boolean) => Promise<boolean>) | null>(null)
   const switching = useRef(false)
-  const coordinator = useRef({ recording, screen, settings, setup, migration, publisher, open, importing })
+  const coordinator = useRef({
+    recording,
+    screen,
+    settings,
+    setup,
+    migration,
+    publisher,
+    open,
+    importing,
+    selected,
+  })
   const update = useUpdateChecks(
     !!prefs.updates && !recording && !setup && !publisher && screen !== 'editor' && !settings,
   )
-  coordinator.current = { recording, screen, settings, setup, migration, publisher, open, importing }
+  coordinator.current = {
+    recording,
+    screen,
+    settings,
+    setup,
+    migration,
+    publisher,
+    open,
+    importing,
+    selected,
+  }
   const recordingRef = useRef(false)
   const captureConsent = useRef<Consent | undefined>(undefined)
   const libraryRequest = useRef(0)
@@ -295,6 +317,30 @@ export default function Workspace({
     if (!desktop) return
     const off = onAction(async action => {
       const state = coordinator.current
+      if (/^close\/\d+$/.test(action)) {
+        const ticket = Number(action.slice(6))
+        let saved = false
+        try {
+          if (switching.current || deliveringRef.current || state.screen !== 'editor') return
+          if (document.querySelector('dialog[open]') || state.publisher || state.settings) {
+            toast('Close the open dialog first.', 'info')
+            return
+          }
+          // A native close may arrive during decoding, before the editing
+          // controls are mounted. Keep the original in that case as well.
+          if (beforeSwitch.current) {
+            saved = await beforeSwitch.current(true)
+          } else if (state.selected) {
+            await pendingOriginal(state.selected)
+            saved = !!state.selected.stored
+          }
+        } catch {
+          toast('The original couldn’t be saved. Export a copy before closing.', true)
+        } finally {
+          await finishWindowClose(ticket, saved).catch(e => toast(message(e), true))
+        }
+        return
+      }
       if (deliveringRef.current && action !== 'show') return
       // Shortcuts must not capture a screen behind the permission guide.
       if (state.setup) {

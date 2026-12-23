@@ -14,6 +14,7 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
+pub(crate) mod closing;
 #[cfg(target_os = "macos")]
 pub(crate) mod titlebar;
 
@@ -34,6 +35,7 @@ enum Mode {
 #[derive(Default)]
 pub(crate) struct Shell {
     mode: Mutex<Mode>,
+    close: Mutex<closing::Gate>,
     placements: Mutex<[Option<Placement>; 3]>,
     #[cfg(target_os = "macos")]
     controls: titlebar::Controls,
@@ -152,6 +154,7 @@ fn normal(app: &AppHandle, mode: Mode, show: bool) -> Result<()> {
     let shell = app.state::<Shell>();
     let prev = *shell.mode.lock().unwrap();
     if prev != mode {
+        shell.close.lock().unwrap().cancel();
         shell.remember(&win, prev);
         if matches!(prev, Mode::Recording | Mode::Selection) {
             if prev == Mode::Selection {
@@ -258,6 +261,7 @@ pub(crate) async fn layout(app: AppHandle, mode: String) -> Cmd<()> {
 }
 
 fn frameless(app: &AppHandle, mode: Mode) -> Result<WebviewWindow> {
+    app.state::<Shell>().close.lock().unwrap().cancel();
     let win = main(app)?;
     let shell = app.state::<Shell>();
     let prev = *shell.mode.lock().unwrap();

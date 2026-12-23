@@ -115,7 +115,7 @@ const FindTool = lazy(() => import('./FindTool'))
 interface EditorProps {
   work: Work
   settings?: () => void
-  beforeSwitch?: Ref<() => Promise<boolean>>
+  beforeSwitch?: Ref<(localOnly?: boolean) => Promise<boolean>>
   done: (saved?: Work) => void
   destroy: () => void | Promise<void>
   share: (source: Work['source'], title: string, video: boolean, guide?: GuideSeed) => void
@@ -458,12 +458,25 @@ function Editor({
     preview.current?.pause()
     openCloudSheet({ error: '' })
   }
-  async function commit() {
-    if (!canEdit || drag.current || directAction.current || embedded) return false
+  async function commit(localOnly = false) {
+    if (!canEdit || drag.current || directAction.current || embedded || (localOnly && value)) {
+      if (localOnly)
+        toast(
+          cropping ? 'Apply or cancel the crop first.' : 'Finish the current edit before closing.',
+          'info',
+        )
+      return false
+    }
     preview.current?.pause()
     leave(true)
     try {
       const data = await preparePrivate()
+      // The window controls save to this device. Only Done or switching
+      // projects initiates a sync for an existing cloud project.
+      if (localOnly) {
+        leave(false)
+        return true
+      }
       if (data.cloud && data.updated > data.cloud.syncedAt) {
         try {
           const current = await syncProject(data, false, href(), new AbortController().signal, () => {})

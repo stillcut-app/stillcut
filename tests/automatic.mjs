@@ -121,15 +121,30 @@ await session(async ({ load, waitCanvas, page, s, click, context, shot, runtime 
   await click('Settings')
   await dialog.getByRole('switch', { name: 'Keep a local project' }).click()
   await click('Close', dialog)
-  await capture('video')
-  const video = await checkLink('video/mp4')
+  const canRecord = await page.evaluate(() => typeof MediaRecorder !== 'undefined')
+  if (!canRecord) {
+    // The Linux Playwright WebKit build can capture a canvas without exposing
+    // a video recorder. Exercise its real import fallback and cancellation.
+    await load('/app?new=video', '.cr-launch')
+    const pending = page.waitForEvent('filechooser')
+    await click('Choose a file')
+    const chooser = await pending
+    assert.match(await chooser.element().getAttribute('accept'), /video\/mp4/)
+    await chooser.setFiles([])
+    assert.equal(uploads.length, 1)
+    console.log('MediaRecorder unavailable. Verified import and cancellation without an upload.')
+  }
+  await capture(canRecord ? 'video' : 'image')
+  const next = await checkLink(canRecord ? 'video/mp4' : 'image/png')
   assert.equal(await page.locator('.file').count(), 0)
   assert.equal(uploads.length, 2)
   assert(uploads.every(url => url.includes('ttl=86400')))
-  const id = video.split('/').at(-2)
+  const id = next.split('/').at(-2)
   const item = await (await context.request.get(s.origin + '/api/public/' + id)).json()
-  assert(item.video && item.duration > 0.3 && item.expires - item.created === 86400)
-  console.log('Auto-uploaded a real recording with a 24h expiry and no local copy.')
+  assert.equal(item.video, canRecord)
+  if (canRecord) assert(item.duration > 0.3)
+  assert.equal(item.expires - item.created, 86400)
+  console.log('Verified a 24h expiry and no local copy for', canRecord ? 'a recording.' : 'a screenshot.')
   // Truncate only the next outbound binary, leaving the original in memory.
   // The actual server should reject it even with a service worker installed.
   await page.addInitScript(() => {

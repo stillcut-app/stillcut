@@ -349,6 +349,11 @@ async function firstVisit() {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 0))
   assert(input.value === title, 'The edited title was not accepted')
+  // Send the same close event as the OS immediately, before the 660 ms
+  // autosave. The isolated host acknowledges without hiding its test surface.
+  await invoke('smoke_close_editor')
+  await checkDatabase()
+  await step('native close saved the last edit before acknowledgement')
   await closeEditor()
   await checkDatabase()
   await step('renamed and saved with Done')

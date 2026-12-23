@@ -118,6 +118,7 @@ fn main() {
             playback::close_video,
             pin::pin_image,
             ui::layout,
+            ui::closing::finish_close,
             encoder::encoder_status,
             encoder::encoder_check,
             encoder::encoder_choose,
@@ -177,7 +178,9 @@ fn main() {
                 {
                     api.prevent_close();
                     ui::action(window.app_handle(), "stop");
-                } else if window.state::<capture::Recorder>().active() {
+                } else if window.state::<capture::Recorder>().active()
+                    || ui::closing::defer(window.app_handle(), ui::closing::Intent::Close)
+                {
                     api.prevent_close();
                 } else if ui::can_hide_to_tray(window.app_handle()) {
                     api.prevent_close();
@@ -205,6 +208,11 @@ fn main() {
             RunEvent::ExitRequested { api, .. } if app.state::<capture::Recorder>().active() => {
                 api.prevent_exit();
                 ui::action(app, "stop");
+            }
+            RunEvent::ExitRequested { api, .. }
+                if ui::closing::defer(app, ui::closing::Intent::Quit) =>
+            {
+                api.prevent_exit();
             }
             _ => {}
         });

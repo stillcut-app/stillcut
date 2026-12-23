@@ -93,6 +93,8 @@ STILLCUT_ENGINE_BROWSER=webkit npm run test:render
 STILLCUT_BROWSER=firefox npm run test:visual
 ```
 
+The automatic upload check uses a synthetic recording where the browser has `MediaRecorder`. In builds without a recorder, including some Linux WebKit builds, it opens and cancels the import picker, checks that nothing was uploaded, then verifies expiry and local retention with a screenshot. The native Linux recording test runs separately under Xvfb.
+
 For the optional HTTPS check, put Caddy and OpenSSL on PATH or set `CADDY_BIN`. Run `npm run test:https`. A short-lived certificate is confined to the test process. The test fetches real HTTPS responses with a Discordbot user agent, checks the preview tags, fetches the media, verifies seeking and then removes the links. It never posts to Discord.
 
 ## Object storage and processing
