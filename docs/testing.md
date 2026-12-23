@@ -124,7 +124,9 @@ npm run test:desktop
 npm run test:desktop:share
 ```
 
-The last two commands use the debug-only hidden app harness. They exercise the real webview, asset URLs, streamed upload bridge, local source files, preferences, editing and reopening. The sharing check renders and sends a PNG and an MP4 to the Rust server, opens their previews, seeks in the hosted MP4 and counts the decoded output frames. The [desktop guide](desktop.md) covers the optional large-file fixture, the platform adapters and the permissions to check on hardware.
+The last two commands use the debug-only hidden app harness. They exercise the real webview, asset URLs, streamed upload bridge, local source files, preferences, editing and reopening. The sharing check renders a PNG and an MP4, sends them to a temporary Rust server on the same computer, opens their previews, seeks in the MP4 and counts decoded frames.
+
+On macOS, the sharing check also enables auto-upload in a disposable profile. It records the test panel, stops from the menu and splits the clip in the Motion editor. The test waits for the inline share link, checks that the split is intact, undoes it and verifies that the server received exactly one new capture. It fetches the published clip as a preview crawler would and checks the metadata, byte ranges and decoded H.264 frames. No message goes to Discord. The [desktop guide](desktop.md) covers the optional large-file fixture, the platform adapters and the permissions to check on hardware.
 
 ## Package
 

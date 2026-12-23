@@ -91,6 +91,45 @@ async function share(motion) {
   await click('dialog[open] button', 'Done')
   await wait(() => !$('dialog[open]'), 'dismissed sharing')
 }
+// The isolated Mac build substitutes an animated window owned by this
+// process for the picker. It cannot record a display or write to the system
+// clipboard. This opt-in belongs to an ephemeral profile and local server.
+async function recordAndShare() {
+  const origin = await invoke('server')
+  if (!/^http:\/\/127\.0\.0\.1:[0-9]+\/?$/.test(origin)) fail('Expected a local test service')
+  await click('.lib-top button[title="Open recorder"]')
+  await click('.cr-segment button', 'Record')
+  await wait(() => $('.cr-primary')?.textContent.includes('Record '), 'record tab')
+  if (!$('.cr-sources [aria-pressed="true"]')?.textContent.includes('Display')) {
+    await click('.cr-sources button', 'Display')
+  }
+  const enabled = () => $('.cr-launch [aria-label="Auto-upload"]')?.getAttribute('aria-checked')
+  if (enabled() !== 'false') fail('Unexpected auto-upload consent')
+  await click('.cr-launch [aria-label="Auto-upload"]')
+  await click('dialog[open] button', 'Enable auto-upload')
+  await wait(() => !$('dialog[open]') && enabled() === 'true', 'local auto-upload consent')
+  await click('.cr-primary')
+  await wait(
+    () => Number($('.cr-native-timer [aria-label="Recording time"]')?.textContent.split(':').pop()) >= 2,
+    'recording the test panel',
+  )
+  await invoke('smoke_recording_action', { pause: false })
+  const clips = () => document.querySelectorAll('.tl-video-lane [data-track="clips"]').length
+  await wait(() => $('.sc-studio.motion .sc-timeline') && clips() === 1, 'editor after Stop')
+  await click('.tl-video-lane [data-track="clips"]')
+  await click('.tl-tools [aria-label="Split clip (S)"]')
+  await wait(() => clips() === 2, 'split auto-uploaded recording')
+  const link = await wait(() => $('.sc-recording-link input')?.value, 'inline recording link')
+  if ($('dialog[open]') || clips() !== 2) fail('Upload interrupted editing')
+  uploads.push(link)
+  await click('.sc-recording-link button[aria-label="Dismiss recording link"]')
+  await click('.tl-tools [aria-label="Undo"]')
+  await wait(() => clips() === 1, 'undo after upload')
+  await click('.st-actions button[title="Save and close"]')
+  await click('.lib-top [aria-label="Library section"] button', 'Shared')
+  await wait(() => document.querySelectorAll('.files .file').length === 3, 'exactly one new upload')
+  await step('Recorded the test window, split the clip and undid the edit after automatic upload')
+}
 try {
   await invoke('smoke_status')
   await click('.sc-onboarding button', 'Skip')
@@ -105,6 +144,7 @@ try {
   await click('.lib-top [aria-label="Library section"] button', 'Shared')
   await wait(() => document.querySelectorAll('.files .file').length === 2, 'two uploaded captures')
   await step('Reopened real server library with two captures')
+  if (/Mac/.test(navigator.platform)) await recordAndShare()
   await request('/api/result', { ok: true, steps, uploads })
 } catch (e) {
   await request('/api/result', {
