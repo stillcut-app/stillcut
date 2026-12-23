@@ -18,7 +18,6 @@ $machine = if ($arch -ceq 'x64') { 0x8664 } else { 0xaa64 }
 $version = $env:RELEASE_TAG.Substring(1)
 $assets = Join-Path $env:RUNNER_TEMP 'stillcut-release'
 $setup = Join-Path $assets "Stillcut-windows-$arch.exe"
-$portable = Join-Path $assets "Stillcut-windows-$arch.zip"
 $install = Join-Path $env:LOCALAPPDATA 'Programs\Stillcut'
 $exe = Join-Path $install 'Stillcut.exe'
 $uninstall = Join-Path $install 'Uninstall.exe'
@@ -82,41 +81,55 @@ function Assert-StillcutPE([IO.Stream]$Stream, [int]$MachineType, [string]$Label
     } finally { $reader.Dispose() }
 }
 
-$manifest = Get-Content -LiteralPath (Join-Path $assets 'SHA256SUMS')
-foreach ($file in @($setup, $portable)) {
-    $pattern = '\A[0-9a-f]{64}  ' + [regex]::Escape([IO.Path]::GetFileName($file)) + '\z'
-    $lines = @($manifest | Where-Object { $_ -cmatch $pattern })
-    if ($lines.Count -ne 1 -or $lines[0].Substring(0, 64) -ne (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash) {
-        throw 'Missing, duplicate or incorrect release checksum.'
-    }
-}
-# Both installers use the same x86 NSIS bootstrap. The payload must be native.
-Assert-StillcutPE ([IO.File]::OpenRead($setup)) 0x014c 'NSIS bootstrap'
-$setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
-if ($setupInfo.ProductName -cne 'Stillcut' -or $setupInfo.ProductVersion -cne $version -or
-    $setupInfo.FileDescription -cne "Stillcut Setup ($arch)") {
-    throw 'Incorrect NSIS product identity or version.'
-}
-
-# Hash ZIP entries in place. Never extract paths supplied by the release.
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$hashes = @{}
-$zip = [IO.Compression.ZipFile]::OpenRead($portable)
-try {
-    foreach ($entry in $zip.Entries) {
-        if ([Array]::IndexOf($payload, $entry.FullName) -lt 0 -or $hashes.ContainsKey($entry.FullName) -or
-            $entry.Length -le 0 -or $entry.Length -gt (180 * 1024 * 1024)) { throw 'Unexpected portable ZIP contents.' }
-        if ($entry.FullName -cin @('Stillcut.exe', 'WebView2Loader.dll')) {
-            Assert-StillcutPE ($entry.Open()) $machine $entry.FullName
+function Get-StillcutPayload([string]$Assets, [string]$Version, [string]$Setup) {
+    $portable = Join-Path $Assets "Stillcut-windows-$arch.zip"
+    $manifest = Get-Content -LiteralPath (Join-Path $assets 'SHA256SUMS')
+    foreach ($file in @($setup, $portable)) {
+        $pattern = '\A[0-9a-f]{64}  ' + [regex]::Escape([IO.Path]::GetFileName($file)) + '\z'
+        $lines = @($manifest | Where-Object { $_ -cmatch $pattern })
+        if ($lines.Count -ne 1 -or $lines[0].Substring(0, 64) -ne (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash) {
+            throw 'Missing, duplicate or incorrect release checksum.'
         }
-        $stream = $entry.Open()
-        try { $hashes[$entry.FullName] = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
-        finally { $stream.Dispose() }
     }
-} finally { $zip.Dispose() }
-if ($hashes.Count -ne $payload.Count) { throw 'Incomplete portable ZIP.' }
-Write-Host "Verified the Stillcut $version $arch setup and portable ZIP."
+    # Both installers use the same x86 NSIS bootstrap. The payload must be native.
+    Assert-StillcutPE ([IO.File]::OpenRead($setup)) 0x014c 'NSIS bootstrap'
+    $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
+    if ($setupInfo.ProductName -cne 'Stillcut' -or $setupInfo.ProductVersion -cne $version -or
+        $setupInfo.FileDescription -cne "Stillcut Setup ($arch)") {
+        throw 'Incorrect NSIS product identity or version.'
+    }
+
+    # Hash ZIP entries in place. Never extract paths supplied by the release.
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $hashes = @{}
+    $zip = [IO.Compression.ZipFile]::OpenRead($portable)
+    try {
+        foreach ($entry in $zip.Entries) {
+            if ([Array]::IndexOf($payload, $entry.FullName) -lt 0 -or $hashes.ContainsKey($entry.FullName) -or
+                $entry.Length -le 0 -or $entry.Length -gt (180 * 1024 * 1024)) { throw 'Unexpected portable ZIP contents.' }
+            if ($entry.FullName -cin @('Stillcut.exe', 'WebView2Loader.dll')) {
+                Assert-StillcutPE ($entry.Open()) $machine $entry.FullName
+            }
+            $stream = $entry.Open()
+            try { $hashes[$entry.FullName] = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+        }
+    } finally { $zip.Dispose() }
+    if ($hashes.Count -ne $payload.Count) { throw 'Incomplete portable ZIP.' }
+    Write-Host "Verified the Stillcut $version $arch setup and portable ZIP."
+    return $hashes
+}
+$hashes = Get-StillcutPayload $assets $version $setup
+$firstSetup = $setup
+$firstVersion = $version
+$firstHashes = $hashes
+if ($env:UPGRADE_FROM) {
+    $previous = Join-Path $assets 'previous'
+    $firstVersion = $env:UPGRADE_FROM.Substring(1)
+    $firstSetup = Join-Path $previous "Stillcut-windows-$arch.exe"
+    $firstHashes = Get-StillcutPayload $previous $firstVersion $firstSetup
+}
 
 function New-StillcutStartInfo([string]$File, [string]$Arguments = '') {
     $info = [Diagnostics.ProcessStartInfo]::new()
@@ -181,10 +194,10 @@ if (-not (Test-StillcutWebViewRuntime)) {
     if (-not (Test-StillcutWebViewRuntime)) { throw 'The WebView2 Runtime is unavailable.' }
 }
 
-function Assert-StillcutInstall {
+function Assert-StillcutInstall([string]$ExpectedVersion = $version, [hashtable]$ExpectedHashes = $hashes) {
     $record = Get-ItemProperty -LiteralPath $registration
     if ($record.ManagedBy -cne 'app.stillcut.desktop' -or $record.InstallLocation -ne $install -or
-        $record.DisplayVersion -cne $version -or $record.DisplayName -cne 'Stillcut' -or
+        $record.DisplayVersion -cne $ExpectedVersion -or $record.DisplayName -cne 'Stillcut' -or
         $record.QuietUninstallString -ne ('"' + $uninstall + '" /S')) { throw 'Incorrect HKCU registration.' }
     if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf) -or
         -not (Test-Path -LiteralPath $uninstall -PathType Leaf)) { throw 'Missing shortcut or uninstaller.' }
@@ -192,10 +205,10 @@ function Assert-StillcutInstall {
     if ($shell.CreateShortcut($shortcut).TargetPath -ne $exe) { throw 'Incorrect Start menu shortcut.' }
     foreach ($name in $payload) {
         $hash = (Get-FileHash -LiteralPath (Join-Path $install $name) -Algorithm SHA256).Hash
-        if ($hash -ne $hashes[$name]) { throw "Installer and ZIP disagree on $name." }
+        if ($hash -ne $ExpectedHashes[$name]) { throw "Installer and ZIP disagree on $name." }
     }
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-    if ($info.ProductName -cne 'Stillcut' -or $info.ProductVersion -cne $version) {
+    if ($info.ProductName -cne 'Stillcut' -or $info.ProductVersion -cne $ExpectedVersion) {
         throw 'Installed application version differs from the selected release.'
     }
     Assert-StillcutPE ([IO.File]::OpenRead($exe)) $machine 'installed app'
@@ -206,7 +219,7 @@ function Assert-StillcutInstall {
 # window hides it in the tray, so ask only its verified UI thread to quit.
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName UIAutomationClient
-function Assert-StillcutWindow([Diagnostics.Process]$App) {
+function Assert-StillcutWindow([Diagnostics.Process]$App, [string]$ExpectedVersion = $version) {
     # Keep a process handle for the exit status, including NSIS-launched apps.
     if (-not [StillcutWindow]::MatchesMachine($App.Handle, $machine, $true)) {
         throw "Stillcut did not start as a native $arch process."
@@ -258,12 +271,12 @@ function Assert-StillcutWindow([Diagnostics.Process]$App) {
             $null = $webview.WaitForExit(10000)
         }
     }
-    Write-Host "Native Stillcut $version $arch rendered onboarding in WebView2 and exited normally."
+    Write-Host "Native Stillcut $ExpectedVersion $arch rendered onboarding in WebView2 and exited normally."
 }
 
-$null = Invoke-StillcutSetup $setup '/S'
-Assert-StillcutInstall
-Assert-StillcutWindow (Start-StillcutFixture $exe)
+$null = Invoke-StillcutSetup $firstSetup '/S'
+Assert-StillcutInstall $firstVersion $firstHashes
+Assert-StillcutWindow (Start-StillcutFixture $exe) $firstVersion
 
 $marker = [guid]::NewGuid().ToString()
 $preserve = @(
@@ -282,7 +295,7 @@ function Assert-StillcutData {
     }
 }
 
-# Exercise the exact passive NSIS updater flags using the same verified release.
+# Exercise the exact passive NSIS updater flags on the verified starting release.
 $setupId = Invoke-StillcutSetup $setup '/P /UPDATE /R'
 Assert-StillcutInstall
 Assert-StillcutData
@@ -327,5 +340,5 @@ Remove-StillcutFixture
 if (-not (Test-Path -LiteralPath $shortcut) -or (Get-FileHash -LiteralPath $shortcut).Hash -ne $before) {
     throw 'Uninstall changed the user-replaced shortcut.'
 }
-Write-Host 'Fresh install, passive reinstall, restart, uninstall, data and shortcut retention passed.'
+Write-Host "Fresh install, passive update $firstVersion to $version, restart, uninstall, data and shortcut retention passed."
 if ($coverageFailure) { throw $coverageFailure }

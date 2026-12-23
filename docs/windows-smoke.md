@@ -22,6 +22,9 @@ gh workflow run windows-smoke.yml --field tag=v1.0.0
 # Public prerelease with the final version tag
 gh workflow run windows-smoke.yml --field tag=v1.0.0 --field prerelease=true
 
+# Test a new prerelease starting with a stable installation
+gh workflow run windows-smoke.yml --field tag=v1.0.1 --field prerelease=true --field upgrade_from=v1.0.0
+
 # Retry only one architecture after a runner issue
 gh workflow run windows-smoke.yml --field tag=v1.0.0 --field prerelease=true --field architecture=arm64
 ```
@@ -29,12 +32,12 @@ gh workflow run windows-smoke.yml --field tag=v1.0.0 --field prerelease=true --f
 ## What it checks
 
 - The [PowerShell harness](../.github/scripts/windows-smoke.ps1) refuses local and self-hosted execution. It also refuses existing Stillcut files, registration, a Start menu shortcut or a running instance in the test profile.
-- Each job downloads only its two packages and the checksum file. It checks release asset sizes, GitHub digests when available and exactly one matching checksum per package. The harness hashes all eight portable files directly from the ZIP without extracting it.
+- For each requested tag the job downloads the matching EXE, portable ZIP and checksum file. It checks release asset sizes, GitHub digests when available and exactly one matching checksum per package. The harness hashes all eight portable files directly from the ZIP without extracting it.
 - The installer must identify the target architecture and version. Both installers use an x86 NSIS bootstrap. The [PE headers](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#machine-types) of `Stillcut.exe` and `WebView2Loader.dll` must match the target in both the ZIP and the installation. [IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2) checks the host architecture and confirms both app launches run natively.
 - The shipped installer runs silently with `/S`. The app must have a matching product version, all eight payload hashes, the per-user registry entry, shortcut and uninstaller.
 - The first launch and the installer’s automatic restart must each show a visible main window with **Welcome to Stillcut** and an enabled **Get started** control. Windows UI Automation reads only this app’s window. A WebView2 child must belong to the app. Neither launch advances past setup.
 - The fixture asks the verified Stillcut UI thread to quit and requires a successful exit. It leaves unrelated processes alone. It adds harmless marker files to the app folder, local projects and roaming profile.
-- A second installation of the same version uses `/P /UPDATE /R`. It must preserve the markers, replace the managed files correctly and relaunch into the same usable setup view. Silent uninstall must remove every managed file, shortcut and registry entry while preserving all markers.
+- A second installation uses `/P /UPDATE /R`. It must preserve the markers, replace the managed files correctly and relaunch into the same usable setup view. Silent uninstall must remove every managed file, shortcut and registry entry while preserving all markers.
 
 If the hosted image lacks the [Microsoft WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution), the harness verifies Microsoft’s signature on the official Evergreen bootstrapper before installing it on that VM. Checkout disables credential persistence. Only the download step sets `GH_TOKEN`. The installer and app inherit selected Windows environment settings and an isolated WebView2 profile.
 
@@ -59,6 +62,10 @@ If a locked, headless or unsuitable runner cannot establish the guest display, t
 
 Both video checks use native static FFmpeg 8.1.3 and FFprobe from a fixed release archive. The harness fetches it anonymously and checks its SHA-256 against the [Microsoft WinGet manifest](https://github.com/microsoft/winget-pkgs/blob/master/manifests/b/BtbN/FFmpeg/GPL/8/1/8.1.3-20261130/BtbN.FFmpeg.GPL.8.1.installer.yaml) before extracting the two executables to runner temporary storage. An unavailable download or missing `gdigrab` or `libx264` skips video. A digest or architecture mismatch fails the job. When refreshing the archive, update both hashes and the exact archive paths together. The release packages remain unchanged.
 
+## Testing an upgrade
+
+Set `upgrade_from` to a lower, published stable tag from this repository. The harness verifies both sets of files before running either installer. It launches the older app and places test data in its profile. It then installs the selected release using the same flags as the in-app updater, checks every installed file against that release’s ZIP, verifies that the application restarted and checks its data. A later fresh installation also tests setup without a previous version. Omit `upgrade_from` for a same-version reinstall.
+
 ## Limits
 
-The test exercises the same-version installer path. Use the [manual Windows checklist](windows-installer.md) for upgrades from an older version, interactive setup and recording on physical hardware. The hosted runner account can have elevated privileges, so verify a standard user account separately. Checksums compare downloads to the selected release and cannot establish the publisher’s identity independently. Use the [signed desktop feed checks](updates.md) for updater verification.
+This installer test does not trigger a live update check. Use the [manual Windows checklist](windows-installer.md) for the in-app prompt, interactive setup and recording on physical hardware. The hosted runner account can have elevated privileges, so verify a standard user account separately. Checksums compare downloads to the selected release and cannot establish the publisher’s identity independently. Use the [signed desktop feed checks](updates.md) for updater verification.
