@@ -45,7 +45,7 @@ fn screen_access(granted: bool, requested: bool) -> Access {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use mac::{authorize_microphone, screen_granted};
+pub(crate) use mac::{authorize_microphone, screen_granted, use_screen_picker};
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -75,23 +75,53 @@ mod mac {
     }
 
     // A negative preflight alone cannot distinguish the first visit from a
-    // denial. Keep only the attempt in memory and always recheck the OS.
+    // denial. Keep the explicit request attempt only in process memory.
     static SCREEN_REQUESTED: AtomicBool = AtomicBool::new(false);
+    // A positive preflight can outlive a working broad grant (e.g. after
+    // replacing a build). Keep subsequent actions on the scoped picker until
+    // the user explicitly rechecks access or relaunches. Never modify TCC.
+    static USE_SCREEN_PICKER: AtomicBool = AtomicBool::new(false);
     static REQUEST: Mutex<()> = Mutex::new(());
+
+    pub(crate) fn use_screen_picker() {
+        USE_SCREEN_PICKER.store(true, Ordering::Release);
+    }
 
     pub(crate) fn screen_granted() -> bool {
         // Check the running bundle's identity without prompting or recording.
-        unsafe { preflight() }
+        !USE_SCREEN_PICKER.load(Ordering::Acquire) && unsafe { preflight() }
     }
 
     fn screen(ask: bool) -> Access {
-        // SAFETY: the two no-argument functions use the current app identity.
-        let mut granted = screen_granted();
-        if ask && !granted && !SCREEN_REQUESTED.load(Ordering::Acquire) {
-            granted = unsafe { request_screen() || preflight() };
-            SCREEN_REQUESTED.store(true, Ordering::Release);
+        screen_report(
+            ask,
+            &USE_SCREEN_PICKER,
+            &SCREEN_REQUESTED,
+            // SAFETY: both calls use the identity of this running bundle.
+            || unsafe { preflight() },
+            || unsafe { request_screen() },
+        )
+    }
+
+    fn screen_report(
+        ask: bool,
+        prefer_picker: &AtomicBool,
+        requested: &AtomicBool,
+        check: impl Fn() -> bool,
+        request: impl FnOnce() -> bool,
+    ) -> Access {
+        if ask {
+            prefer_picker.store(false, Ordering::Release);
+        } else if prefer_picker.load(Ordering::Acquire) {
+            // ScreenCaptureKit doesn't distinguish a stale grant from a
+            // temporary service failure here. Don't report a definite denial.
+            return Access::Unknown;
         }
-        screen_access(granted, SCREEN_REQUESTED.load(Ordering::Acquire))
+        let mut granted = check();
+        if ask && !granted && !requested.swap(true, Ordering::AcqRel) {
+            granted = request() || check();
+        }
+        screen_access(granted, requested.load(Ordering::Acquire))
     }
 
     fn access(status: AVAuthorizationStatus) -> Access {
@@ -168,6 +198,26 @@ mod mac {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn screen_status_never_prompts_and_explicit_requests_do_not_repeat() {
+            let picker = AtomicBool::new(false);
+            let requested = AtomicBool::new(false);
+            let status =
+                |ask, check, prompt| screen_report(ask, &picker, &requested, check, prompt);
+            let off: fn() -> bool = || false;
+            let on: fn() -> bool = || true;
+            let never: fn() -> bool = || panic!("unexpected screen access");
+            assert_eq!(status(false, off, never), Access::Unknown);
+            assert_eq!(status(true, off, off), Access::Denied);
+            assert_eq!(status(true, off, never), Access::Denied);
+            assert_eq!(status(false, on, never), Access::Granted);
+            picker.store(true, Ordering::Release);
+            assert_eq!(status(false, never, never), Access::Unknown);
+            assert!(picker.load(Ordering::Acquire));
+            assert_eq!(status(true, on, never), Access::Granted);
+            assert!(!picker.load(Ordering::Acquire));
+        }
 
         #[test]
         fn maps_media_authorization_without_opening_a_device() {

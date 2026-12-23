@@ -346,9 +346,16 @@ async function mixAudio(scope: Session, tracks: MediaStreamTrack[]) {
 
 function newRecorder(stream: MediaStream, budget: ReturnType<typeof recordingBudget>) {
   const hasAudio = stream.getAudioTracks().length > 0
-  const options = hasAudio
-    ? ['video/mp4;codecs=avc1.42003E,mp4a.40.2', 'video/webm;codecs=vp8,opus', 'video/mp4', 'video/webm']
-    : ['video/mp4;codecs=avc1.42003E', 'video/webm;codecs=vp8', 'video/mp4', 'video/webm']
+  // A maximized window or rotated device can change dimensions mid-take.
+  // AVC3 can carry updated H.264 parameter sets in-band when supported.
+  const aac = hasAudio ? ',mp4a.40.2' : ''
+  const options = [
+    'video/mp4;codecs=avc3.42003E' + aac,
+    'video/mp4;codecs=avc1.42003E' + aac,
+    hasAudio ? 'video/webm;codecs=vp8,opus' : 'video/webm;codecs=vp8',
+    'video/mp4',
+    'video/webm',
+  ]
   const bits = {
     videoBitsPerSecond: budget.video,
     ...(hasAudio ? { audioBitsPerSecond: budget.audio } : {}),

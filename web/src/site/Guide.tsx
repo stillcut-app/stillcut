@@ -17,14 +17,17 @@ import {
   ScanLine,
   Video,
   ListVideo,
-} from 'lucide-react'
+} from '../icons'
 import { docs, pages, release, repository } from './catalog'
 import { copy } from '../platform'
+import { mcpExample, mcpGuide } from '../cloud/mcp'
 import { useConfig, useToast } from '../ui'
 import './guide.css'
 import { ReleaseNotes } from '../ReleaseNotes'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 
-function Snippet({ children }: { children: string }) {
+function Snippet({ children, label = 'Copy example' }: { children: string; label?: string }) {
   const [done, set] = useState(false)
   const toast = useToast()
   return (
@@ -32,8 +35,10 @@ function Snippet({ children }: { children: string }) {
       <pre>
         <code>{children}</code>
       </pre>
-      <button
-        aria-label="Copy example"
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={label}
         onClick={() =>
           void copy(children)
             .then(() => {
@@ -44,7 +49,7 @@ function Snippet({ children }: { children: string }) {
         }
       >
         {done ? <Check size={16} /> : <Copy size={16} />}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -54,7 +59,7 @@ function Directory() {
     .map(([path, title, description], i) => ({
       path,
       title,
-      description,
+      description: path === '/docs/api' ? 'Connect an MCP client or script your own tools.' : description,
       Icon: [
         Keyboard,
         ScanLine,
@@ -76,7 +81,7 @@ function Directory() {
       <h1>Documentation</h1>
       <div className="guide-search">
         <Search size={18} />
-        <input
+        <Input
           aria-label="Search guides"
           type="search"
           value={term}
@@ -130,9 +135,10 @@ function Screenshots() {
       <h2>Select just the part you need</h2>
       <ol>
         <li>
-          In the desktop app, press <kbd>⌘ Shift 2</kbd> on Mac or <kbd>Ctrl Shift 2</kbd> on Windows or
-          Linux. In the <a href="/app?new=image">web recorder</a>, choose Screenshot and Area, then pick a
-          source in your browser.
+          The desktop default is <kbd>⌘ Shift 2</kbd> on Mac or <kbd>Ctrl Shift 2</kbd> on Windows or Linux.
+          To change it, open Settings → General → Keyboard shortcuts and edit Select an area. In the{' '}
+          <a href="/app?new=image">web recorder</a>, choose Screenshot and Area, then pick a source in your
+          browser.
         </li>
         <li>
           Drag a box. Move it by dragging inside or pull a corner to resize. Use the toolbar to add an arrow,
@@ -143,6 +149,21 @@ function Screenshots() {
           browser refuses clipboard access, save the image instead.
         </li>
       </ol>
+      <p>
+        On Mac, use <strong>Choose with macOS</strong> to pick a screen for this capture. No permanent screen
+        permission is needed for the picker. If the screen recording switch is already on and an old copy of
+        Stillcut is listed, use the picker or approve the current copy. See{' '}
+        <a href="/docs/recording">screen recording permissions</a>.
+      </p>
+      <h2>Capture the same area again</h2>
+      <p>
+        Press <kbd>L</kbd> before drawing to restore your last rectangle on a fresh image of the same size.
+        Hold Space during a drag to move the box. Toggle the pixel magnifier with <kbd>M</kbd>.
+      </p>
+      <p>
+        For one-drag copies, turn off auto-upload and choose <strong>Area → Options → Copy on release</strong>
+        . Hold Shift while dragging to mark up the image first.
+      </p>
       <h2>Check details before posting</h2>
       <p>
         In Static mode, click the dimensions next to the eyedropper. Inspect pixels to sample a color or
@@ -174,6 +195,12 @@ function Screenshots() {
         In the editor, choose Background for an installed wallpaper or your own photo. Save a look to apply
         the same treatment to another project. In project details, Find similar compares previews in your
         local library.
+      </p>
+      <p>
+        Choose <strong>Window frame → Browser</strong> to frame a screenshot as a browser window. Pick the
+        browser, choose light or dark controls, and type the address you want people to see. The address is a
+        label. Stillcut never visits it. Save the result as a look, or start with an{' '}
+        <a href="/app?templates">editable template</a>.
       </p>
       <h2>Capture a long webpage</h2>
       <p>
@@ -221,6 +248,18 @@ function Recording() {
           import an existing recording or use Camera.
         </li>
       </ul>
+      <h2>Save the last few seconds</h2>
+      <p>
+        On desktop, open <strong>Replay</strong>, choose the display and length, review the sound inputs and
+        select <strong>Turn on replay</strong>. It starts with sound off and keeps up to five minutes of
+        recent activity in a temporary local buffer. The 512 MiB limit can shorten the clip.
+      </p>
+      <p>
+        Use <kbd>⌘ Shift 7</kbd> on Mac or <kbd>Ctrl Shift 7</kbd> on Windows or Linux to save a clip without
+        stopping. Open Clips to edit or share it. Replay skips auto-upload.
+        <strong> Turn off replay</strong> clears unsaved footage. You can{' '}
+        <a href={repository + '/blob/main/docs/shortcuts.md'}>change the shortcuts</a> in Settings.
+      </p>
       <h2>Follow clicks without covering the page</h2>
       <p>
         On macOS, Windows or local X11, choose Display or Area. Turn on <strong>Zoom on click</strong> for
@@ -450,6 +489,9 @@ function ApiGuide() {
           Full API guide
           <ArrowUpRight size={15} />
         </a>
+        <a className="btn" href="#mcp">
+          MCP setup
+        </a>
       </div>
       <h2>Create a scoped key</h2>
       <p>
@@ -469,6 +511,33 @@ function ApiGuide() {
           deletion.
         </li>
       </ul>
+      <h2 id="mcp">Edit projects with MCP</h2>
+      <p>
+        Connect a local Model Context Protocol client to preview cuts, style screenshots and add solid
+        redactions. The client sees timings, dimensions and edit summaries. The original, private text and
+        thumbnails stay out of the tool results.
+      </p>
+      <ol>
+        <li>
+          Keep the files in <a href={repository + '/tree/main/tools/mcp'}>tools/mcp</a> together and use
+          Node.js 22.12 or later. Set the script path and your Stillcut API origin in the example below.
+        </li>
+        <li>
+          In Cloud projects, choose <b>Copy project ID</b>. Replace the example ID, separating multiple
+          private project IDs with commas.
+        </li>
+        <li>
+          Create a dedicated <b>Manage private projects</b> key. Inject it as <code>STILLCUT_MCP_KEY</code>{' '}
+          through your client’s secret settings. Keep the key out of chat and configuration files.
+        </li>
+      </ol>
+      <Snippet label="Copy MCP config">{mcpExample}</Snippet>
+      <p>
+        The key can manage the whole library. The local MCP server limits access to listed projects and starts
+        read-only. To enable apply and undo, set <code>STILLCUT_MCP_WRITE</code> to <code>1</code> and restart
+        the connection. Require approval for every change. If a cloud revision changes, preview again before
+        saving. <a href={mcpGuide}>Read the MCP setup and editing guide</a>.
+      </p>
       <h2>Publish an image</h2>
       <p>
         Set <code>STILLCUT_TOKEN</code> to a publishing key in your shell. Send the reviewed PNG as the raw
@@ -519,6 +588,22 @@ function DeviceGuide() {
       <p>
         Your library belongs to your connected devices. There is no email or password reset. Pair a second
         device before clearing app data or browser storage.
+      </p>
+      <h2 id="workspace">Organize your workspace</h2>
+      <p>
+        Open the <a href="/app">dashboard</a> and press <kbd>⌘ K</kbd> or <kbd>Ctrl K</kbd>. Search by title,
+        tag or collection. You can also start a capture, create a blank canvas or browse templates from Quick
+        find. Select a template to open a copy, or use its image button to start with a screenshot of your
+        own.
+      </p>
+      <p>
+        Choose <strong>Select projects</strong> to tag, favorite or group several projects. Collections hold
+        references, so the same project can sit in two folders without duplicating the file. Removing a
+        collection keeps your projects. These folders stay on this device.
+      </p>
+      <p>
+        In Settings → General, change the theme, card density, counts and tags. Check available local space in
+        Storage. Saving a project to the cloud and sharing a public link are separate actions.
       </p>
       <h2>Connect your first device</h2>
       <p>

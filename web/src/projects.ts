@@ -1,4 +1,5 @@
 import type { Project, Media } from './engine/model'
+import { appearance, changeAppearance, type Appearance } from './theme'
 import {
   desktop,
   duplicateFile,
@@ -186,6 +187,40 @@ export async function updateInfo(meta: Saved) {
   })
 }
 
+/** Apply one library action atomically. If a single source changed in another
+ * window, leave the entire selection untouched and let the user review it. */
+export async function organizeProjects(items: Saved[], action: { star: boolean } | { tags: string[] }) {
+  const unique = new Map(items.map(item => [item.id, item]))
+  if (!unique.size) return
+  let issue: Error | undefined
+  try {
+    await write(tx => {
+      const store = tx.objectStore('list')
+      for (const [key, expected] of unique) {
+        const request = store.get(key)
+        request.onsuccess = () => {
+          const current: Saved | undefined = request.result
+          if (!current || (current.revision ?? 0) !== (expected.revision ?? 0)) {
+            issue = new ProjectChanged()
+            return tx.abort()
+          }
+          const patch = 'tags' in action ? { tags: [...new Set([...current.tags, ...action.tags])] } : action
+          if (
+            'tags' in patch &&
+            (patch.tags.length > 14 || patch.tags.some(t => !t.trim() || t.length > 40))
+          ) {
+            issue = new Error('Each project supports 14 tags of up to 40 characters each.')
+            return tx.abort()
+          }
+          store.put({ ...current, ...patch, revision: (current.revision ?? 0) + 1 }, key)
+        }
+      }
+    })
+  } catch (e) {
+    throw issue ?? e
+  }
+}
+
 // Start retaining an incoming recording before decoding. The editor can show
 // the first frame while a large source is still being written. Never pin it twice.
 const originals = new WeakMap<Work, Promise<void>>()
@@ -356,7 +391,7 @@ export type Preferences = {
   auto: boolean
   ttl: number
   direct: boolean
-  theme: 'light' | 'system' | 'dark'
+  theme: Appearance
   saveLocal: boolean
 }
 
@@ -413,25 +448,24 @@ export function grantConsent(origin: string, device: string): Consent | undefine
 }
 
 export function readPrefs(): Preferences {
-  const defaults: Preferences = { auto: false, ttl: 0, direct: false, theme: 'light', saveLocal: true }
+  const defaults: Preferences = { auto: false, ttl: 0, direct: false, theme: appearance(), saveLocal: true }
   try {
     // Legacy profiles stored only a boolean. They need fresh, scoped consent.
-    return { ...defaults, ...JSON.parse(localStorage.getItem('sc-prefs') || '{}'), auto: false }
+    return {
+      ...defaults,
+      ...JSON.parse(localStorage.getItem('sc-prefs') || '{}'),
+      theme: appearance(),
+      auto: false,
+    }
   } catch {
     return defaults
   }
 }
 export function savePrefs(pref: Preferences) {
-  document.documentElement.dataset.theme =
-    pref.theme === 'system'
-      ? matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light'
-      : pref.theme
+  const savedTheme = changeAppearance(pref.theme)
   try {
     localStorage.setItem('sc-prefs', JSON.stringify({ ...pref, auto: false }))
-    localStorage.setItem('sc-theme', pref.theme)
-    return true
+    return savedTheme
   } catch {
     return false
   }

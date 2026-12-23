@@ -47,6 +47,12 @@ try {
     ),
     'Only source files belong in the source archive',
   )
+  const mcp = ['server', 'tools', 'schema', 'editing'].map(file => 'tools/mcp/' + file + '.mjs')
+  assert(!source.some(f => f.includes('/local-wallpapers/')))
+  function verifyServerTools(path) {
+    for (const file of mcp) assert.deepEqual(readFileSync(join(path, file)), readFileSync(file))
+    assert(!existsSync(join(path, 'web', 'dist', 'local-wallpapers')))
+  }
   for (const name of [
     'LICENSE',
     'NOTICE',
@@ -61,6 +67,9 @@ try {
     'tests/automatic.mjs',
     'docs/testing.md',
     'docs/self-hosting.md',
+    'docs/mcp.md',
+    'docs/replay.md',
+    ...mcp,
     '.env.example',
     'scripts/release.mjs',
     'workshop/Studio.stories.tsx',
@@ -196,6 +205,7 @@ try {
     linux.push(filename)
     execFileSync('tar', ['-xzf', join(root, filename), '-C', temp])
     const dir = join(temp, 'stillcut-linux-' + arch)
+    verifyServerTools(dir)
     const binary = readFileSync(join(dir, 'stillcut'))
     assert.equal(binary.readUInt32BE(0), 0x7f454c46)
     assert.equal(binary.readUInt16LE(18), machine)
@@ -229,6 +239,7 @@ try {
   if (existsSync(join(root, 'Stillcut-server-mac-arm64.zip'))) {
     extract('Stillcut-server-mac-arm64.zip', 'server')
     const dir = join(temp, 'server', 'Stillcut Server')
+    verifyServerTools(dir)
     const app = join(root, 'Stillcut.app')
     const dmg = join(root, 'Stillcut-mac-arm64.dmg')
     execFileSync('codesign', ['--verify', '--deep', '--strict', app])

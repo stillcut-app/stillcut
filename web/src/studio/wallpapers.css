@@ -106,6 +106,41 @@
 .wp-search {
   padding: 0 11px;
 }
+.wp-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.wp-filters .wp-search {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+}
+.wp-filters button[aria-pressed='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+.wp-grid .wp-tile small svg {
+  vertical-align: -2px;
+  margin-right: 2px;
+}
+.wp-confirm.wp-sheet {
+  max-width: 374px;
+}
+.wp-confirm .wp-tile {
+  margin-top: 5px;
+}
+.wp-confirm .wp-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 18px;
+  gap: 8px;
+}
+.wp-confirm .primary {
+  min-width: 150px;
+}
 .wp-search input {
   flex: 1;
   border: 0;

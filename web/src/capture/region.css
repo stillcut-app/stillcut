@@ -166,8 +166,7 @@ html[data-theme='dark'] .sc-region {
 }
 .sc-region-aim {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0;
   pointer-events: none;
 }
 .sc-region-stage:focus-visible {
@@ -179,16 +178,19 @@ html[data-theme='dark'] .sc-region {
   content: '';
   position: absolute;
   background: #fff7;
+  top: 0;
+  left: 0;
+  will-change: transform;
 }
 .sc-region-aim::before {
   width: 1px;
-  height: 200vh;
-  top: -100vh;
+  height: 100%;
+  transform: translateX(var(--aim-x, 0));
 }
 .sc-region-aim::after {
-  width: 200vw;
+  width: 100%;
   height: 1px;
-  left: -100vw;
+  transform: translateY(var(--aim-y, 0));
 }
 .sc-region-size,
 .sc-region-hint,
@@ -325,10 +327,17 @@ html[data-theme='dark'] .sc-region {
 .sc-region-spin {
   animation: sc-region-spin 0.89s linear infinite;
 }
-.sc-region > .sc-region-spin {
+.sc-region-loading {
   position: absolute;
-  left: calc(50% - 12px);
-  top: calc(50% - 12px);
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.sc-region-loading button:hover:enabled {
+  background: #ffffff20;
 }
 @keyframes sc-region-spin {
   to {
@@ -345,4 +354,79 @@ html[data-theme='dark'] .sc-region {
   .sc-region-spin {
     animation: none;
   }
+}
+.sc-region-hint button[aria-pressed='true'] {
+  background: #299cff45;
+  color: #90d3ff;
+}
+.sc-loupe {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  width: 105px;
+  will-change: transform;
+  text-align: center;
+}
+.sc-loupe > div {
+  position: relative;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow:
+    0 3px 14px #0005,
+    0 0 0 1px #0007;
+}
+.sc-loupe canvas {
+  width: 105px;
+  height: 105px;
+  display: block;
+  image-rendering: pixelated;
+}
+.sc-loupe > div::before,
+.sc-loupe > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.sc-loupe > div::before {
+  background-image:
+    linear-gradient(to right, #20202b22 1px, transparent 1px),
+    linear-gradient(to bottom, #20202b22 1px, transparent 1px);
+  background-size: 7px 7px;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.sc-loupe > div::after {
+  margin: auto;
+  width: 7px;
+  height: 7px;
+  box-shadow:
+    0 0 0 1.5px white,
+    0 0 0 3px #111c;
+}
+.sc-loupe span {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  font:
+    550 11px/1.2 ui-monospace,
+    monospace;
+  letter-spacing: -0.02em;
+  color: white;
+  background: #191c26e8;
+}
+.sc-region-hint {
+  max-width: calc(100vw - 16px);
+}
+.sc-region-hint span {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.28;
+}
+.sc-region-hint button {
+  flex: none;
 }

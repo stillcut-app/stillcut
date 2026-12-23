@@ -11,6 +11,7 @@ import {
   type Point,
 } from './model'
 import { Renderer } from './renderer'
+import { liveScene } from './live-scene'
 
 type AudioTrack = { enabled: boolean }
 type VideoWithTracks = HTMLVideoElement & { audioTracks?: ArrayLike<AudioTrack> }
@@ -33,17 +34,23 @@ export class Preview {
   private videoCallback?: number
   private presentedAt = -Infinity
   private frameDirty = true
+  private decodedFrame = 0
+  private lastFrameCount = -1
+  private waiting = false
   private resize?: ResizeObserver
   private destroyed = false
   private imageTask?: Promise<void>
   private movieIndex = 0
   private errorReported = false
+  private scene?: ReturnType<typeof liveScene>
+  private triedScene = false
 
   constructor(
     private canvas: HTMLCanvasElement,
     private media: Media,
     private onTime: (time: number, playing: boolean, advancing?: boolean) => void = () => {},
     private onError: (error: Error) => void = () => {},
+    private layers?: HTMLElement | null,
   ) {
     this.project = createProject(media)
     this.renderer = new Renderer(canvas, false, true)
@@ -51,6 +58,8 @@ export class Preview {
       const video: VideoWithTracks = (this.video = media.element)
       video.addEventListener('seeked', this.decoded)
       video.addEventListener('loadeddata', this.decoded)
+      video.addEventListener('waiting', this.buffering)
+      video.addEventListener('playing', this.resumed)
       // Some ScreenCaptureKit recordings keep mic and computer sound separate.
       if (video.audioTracks) {
         for (const track of Array.from(video.audioTracks)) track.enabled = true
@@ -74,6 +83,7 @@ export class Preview {
 
   update(project: Project) {
     if (this.destroyed) return
+    this.clearScene()
     const before = locate(this.project, this.time)
     this.project = project
     const end = duration(project)
@@ -104,6 +114,7 @@ export class Preview {
 
   seek(time: number) {
     if (this.destroyed || !Number.isFinite(time)) return
+    this.clearScene()
     this.positionSec = clamp(time, 0, duration(this.project))
     this.movieIndex = locate(this.project, this.time).index
     this.clock = performance.now() - this.time * 1000
@@ -125,6 +136,7 @@ export class Preview {
   pause() {
     if (!this.active) return
     this.active = false
+    this.clearScene()
     // A compositor animation may already be between the last two JS ticks.
     // Stop on the actual clock, including when a long frame delayed the UI.
     if (!this.video && !this.pendingSeek && this.time < duration(this.project)) {
@@ -148,7 +160,7 @@ export class Preview {
   flush(project: Project) {
     if (this.destroyed || project !== this.project) return false
     if (this.video && (this.pendingSeek || this.video.seeking || this.video.readyState < 2)) return false
-    if (this.lastDraw === this.time) return true
+    if (!this.scene && this.lastDraw === this.time && !this.frameDirty) return true
     try {
       this.renderer.draw(this.media, this.media.element, project, this.time)
       this.lastDraw = this.time
@@ -184,6 +196,7 @@ export class Preview {
 
   dispose() {
     this.destroyed = true
+    this.clearScene()
     this.active = false
     cancelAnimationFrame(this.frameId)
     if (this.videoCallback !== undefined) this.video?.cancelVideoFrameCallback(this.videoCallback)
@@ -192,7 +205,18 @@ export class Preview {
     silence(this.video)
     this.video?.removeEventListener('seeked', this.decoded)
     this.video?.removeEventListener('loadeddata', this.decoded)
+    this.video?.removeEventListener('waiting', this.buffering)
+    this.video?.removeEventListener('playing', this.resumed)
     this.renderer.dispose()
+  }
+
+  private clearScene() {
+    this.triedScene = false
+    if (!this.scene) return
+    this.scene.dispose()
+    this.scene = undefined
+    this.lastDraw = -1
+    this.frameDirty = true
   }
 
   private resizeCanvas = () => {
@@ -207,10 +231,11 @@ export class Preview {
     const w = Math.max(1, Math.round(width * k)),
       h = Math.max(1, Math.round(height * k))
     if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.clearScene()
       this.canvas.width = w
       this.canvas.height = h
       this.decoded()
-    }
+    } else this.scene?.fit()
   }
 
   private setLevels() {
@@ -233,21 +258,39 @@ export class Preview {
     if (this.pendingSeek) this.applySeek()
     this.setLevels()
     this.watchVideoFrame()
-    this.video.play().catch(error => {
-      if (!this.destroyed && this.active && error.name !== 'AbortError') {
-        this.pause()
-        this.onError(new Error('Playback couldn’t start on this device.'))
-      }
-    })
+    this.waiting = this.video.paused || this.video.readyState < 3
+    this.video
+      .play()
+      .then(this.resumed)
+      .catch(error => {
+        if (!this.destroyed && this.active && error.name !== 'AbortError') {
+          this.pause()
+          this.onError(new Error('Playback couldn’t start on this device.'))
+        }
+      })
+  }
+
+  private buffering = () => {
+    this.waiting = true
+    if (this.active) {
+      this.clearScene()
+      this.onTime(this.time, true, false)
+    }
+  }
+  private resumed = () => {
+    if (!this.active || this.video?.paused) return
+    this.waiting = false
+    this.schedule()
   }
 
   // Avoid repainting a 15 or 30 fps recording on every display refresh.
   // WebViews that do not report presentations keep using the media clock.
   private watchVideoFrame() {
     if (!this.video?.requestVideoFrameCallback || this.videoCallback !== undefined) return
-    this.videoCallback = this.video.requestVideoFrameCallback(now => {
+    this.videoCallback = this.video.requestVideoFrameCallback((now, frame) => {
       this.videoCallback = undefined
       this.presentedAt = now
+      this.lastFrameCount = frame.presentedFrames
       this.frameDirty = true
       if (this.active) this.watchVideoFrame()
     })
@@ -257,7 +300,9 @@ export class Preview {
     const v = this.video
     // A still has no decoder. Its playhead can start immediately, even
     // when the first canvas paint after opening or scrubbing is pending.
-    return !v || (!this.pendingSeek && !v.seeking && !v.paused && !v.ended && v.readyState >= 3)
+    return (
+      !v || (!this.pendingSeek && !this.waiting && !v.seeking && !v.paused && !v.ended && v.readyState >= 2)
+    )
   }
 
   private advance(now: number) {
@@ -298,8 +343,25 @@ export class Preview {
   }
 
   private decoded = () => {
+    this.clearScene()
     this.lastDraw = -1
+    this.frameDirty = true
     this.schedule()
+  }
+
+  private freshVideo(now: number) {
+    const video = this.video
+    if (!video) return false
+    if (this.frameDirty || !this.active) return true
+    if (now - this.presentedAt <= 150) return false
+    // Some WebViews suspend presentation callbacks for offscreen players.
+    // A held frame on a quiet desktop should not trigger fresh texture
+    // uploads at the display rate just because the audio clock is running.
+    const count = video.getVideoPlaybackQuality?.().totalVideoFrames
+    if (!count) return true
+    if (count === this.lastFrameCount) return false
+    this.lastFrameCount = count
+    return true
   }
 
   private schedule() {
@@ -312,15 +374,39 @@ export class Preview {
     try {
       if (this.pendingSeek) this.applySeek()
       else if (this.active) this.advance(now)
+      const live = !!this.layers && this.active && this.advancing()
+      if (!live && this.scene) this.clearScene()
       // New decoder frames and animated layers can use the full refresh
       // rate. Static content and repeated frames skip rasterization entirely.
       if (
-        this.lastDraw !== this.time &&
+        (this.lastDraw !== this.time || this.frameDirty) &&
         (!this.video || (!this.video.seeking && this.video.readyState >= 2))
       ) {
-        const fresh = this.video && (this.frameDirty || !this.active || now - this.presentedAt > 150)
-        if (fresh || stillChanged(this.project, this.lastDraw, this.time)) {
-          this.renderer.draw(this.media, this.media.element, this.project, this.time)
+        const fresh = this.freshVideo(now)
+        if (fresh) this.decodedFrame++
+        if (live && !this.triedScene) {
+          this.triedScene = true
+          this.scene = liveScene(
+            this.layers!,
+            this.canvas,
+            this.renderer,
+            this.media,
+            this.project,
+            this.time,
+            this.decodedFrame,
+          )
+        }
+        if (this.scene) {
+          this.scene.update(this.time, this.decodedFrame)
+          this.frameDirty = false
+        } else if (fresh || stillChanged(this.project, this.lastDraw, this.time)) {
+          this.renderer.draw(
+            this.media,
+            this.media.element,
+            this.project,
+            this.time,
+            this.active ? this.decodedFrame : undefined,
+          )
           this.frameDirty = false
         }
         this.lastDraw = this.time

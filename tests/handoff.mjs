@@ -99,6 +99,25 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
   await page.waitForFunction(() => !!window.finishCopy)
   assert.deepEqual(await snapshots(), [{ gesture: true, pending: true }])
   await page.locator('.sc-delivery').waitFor()
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'))
+  await page.evaluate(() => {
+    window.importClicks = 0
+    // Intercept the hidden file input before a real chooser can open.
+    document.addEventListener(
+      'click',
+      event => {
+        if (event.target instanceof HTMLInputElement && event.target.type === 'file') {
+          event.preventDefault()
+          window.importClicks++
+        }
+      },
+      true,
+    )
+  })
+  await page.keyboard.press('Control+i')
+  await page.keyboard.press('n')
+  assert.equal(await page.evaluate(() => window.importClicks), 0, 'Import interrupted a pending copy')
+  assert.equal(await page.locator('.launcher-popup').count(), 0, 'New capture interrupted a pending copy')
   await shot('copy-pending')
   const image = await page.evaluate(() => window.copiedPixels)
   assert.equal(image.width, 640)
@@ -108,6 +127,54 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
   await page.locator('.sc-delivery').waitFor({ state: 'hidden' })
   assert.equal(await page.locator('.sc-studio').count(), 0)
   assert.equal(await page.locator('.files .file').count(), 0)
+  await page.keyboard.press('Control+i')
+  assert.equal(await page.evaluate(() => window.importClicks), 1, 'Import stayed locked after copy')
+  await page.keyboard.press('n')
+  await page.locator('.launcher-popup').waitFor()
+
+  // Fail just the selected PNG after clipboard.write has been issued. Keep
+  // the frozen frame and the privacy mask, then retry from the same picker.
+  await area('allow')
+  await click('Hide permanently', region)
+  const stage = await region.locator('.sc-region-stage').boundingBox()
+  await page.mouse.move(stage.x + stage.width * 0.35, stage.y + stage.height * 0.3)
+  await page.mouse.down()
+  await page.mouse.move(stage.x + stage.width * 0.65, stage.y + stage.height * 0.7)
+  await page.mouse.up()
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      if (args[0] !== 'image/png' || this.width !== 640 || this.height !== 360)
+        return encode.call(this, callback, ...args)
+      HTMLCanvasElement.prototype.toBlob = encode
+      window.failSelection = () => callback(null)
+    }
+  })
+  await pressCopy(region)
+  await page.waitForFunction(() => !!window.failSelection)
+  assert(await button('Copy image', region).isDisabled())
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => window.failSelection())
+  const failed = region.getByRole('alert')
+  await failed.waitFor()
+  assert.match(await failed.innerText(), /smaller region/i)
+  assert.equal(await page.getByText(/smaller region/i).count(), 1, 'Duplicate crop error')
+  assert.equal(await page.locator('.sc-delivery').count(), 0)
+  assert(await button('Undo', region).isEnabled(), 'Mask was discarded after a failed crop')
+  assert.deepEqual(await snapshots(), [{ gesture: true, pending: true }])
+  assert.equal(await page.evaluate(() => window.copiedPixels), undefined)
+  await pressCopy(region)
+  await page.waitForFunction(() => !!window.copiedPixels)
+  await page.locator('.sc-delivery').waitFor({ state: 'hidden' })
+  const retry = await page.evaluate(() => window.copiedPixels)
+  assert(retry.height > 360 && retry.corner[0] > 100, 'Retry bypassed the selected look')
+  assert.deepEqual(retry.center, [17, 19, 24, 255], 'Retry lost the privacy mask')
+  assert.deepEqual(await snapshots(), [
+    { gesture: true, pending: true },
+    { gesture: true, pending: true },
+  ])
+  assert.equal(await region.count(), 0)
+  assert.equal(await page.locator('.sc-studio').count(), 0)
 
   await area('early')
   await pressCopy(region)
@@ -158,6 +225,27 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
       transformCallback: () => 1,
       convertFileSrc: src => src,
       invoke: async (cmd, args = {}, options = {}) => {
+        if (cmd === 'replay_inbox') return []
+        if (cmd === 'replay_status')
+          return {
+            active: false,
+            starting: false,
+            stopping: false,
+            saving: false,
+            seconds: 0,
+            available: 0,
+            bytes: 0,
+            mic: false,
+            systemAudio: false,
+          }
+        if (cmd === 'active_shortcuts')
+          return {
+            screenshot: { binding: 'CmdOrCtrl+Shift+2', global: true },
+            display: { binding: null, global: false },
+            record: { binding: 'CmdOrCtrl+Shift+6', global: true },
+            replay: { binding: 'CmdOrCtrl+Shift+7', global: true },
+            'toggle-replay': { binding: null, global: false },
+          }
         if (['work_new', 'work_append', 'work_remove', 'save_file', 'copy_image'].includes(cmd))
           window.nativeCalls.push(cmd)
         if (cmd === 'copy_image' || cmd === 'save_file') {

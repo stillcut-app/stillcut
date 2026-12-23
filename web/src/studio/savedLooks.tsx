@@ -1,4 +1,4 @@
-import { createProject, type Background, type Project } from '../engine/model'
+import { browserBrands, createProject, type Background, type Project } from '../engine/model'
 import { loadImage } from '../engine/media'
 import { Renderer } from '../engine/renderer'
 
@@ -6,7 +6,15 @@ import { Renderer } from '../engine/renderer'
 // watermark, timing, layout or transforms should travel with a look.
 export type Appearance = Pick<
   Project,
-  'background' | 'padding' | 'radius' | 'border' | 'borderColor' | 'frame' | 'shadow'
+  | 'background'
+  | 'padding'
+  | 'radius'
+  | 'border'
+  | 'borderColor'
+  | 'frame'
+  | 'browserBrand'
+  | 'browserDark'
+  | 'shadow'
 >
 export type Look = { id: string; name: string; appearance: Appearance }
 export type SavedLook = Look & { preview: string; revision: number; updated: number; custom: boolean }
@@ -88,6 +96,8 @@ export function appearance(p: Appearance, walls: string[][]): Appearance {
   }
   if (
     !['none', 'mac', 'browser'].includes(p.frame) ||
+    (p.browserBrand !== undefined && !browserBrands.includes(p.browserBrand)) ||
+    (p.browserDark !== undefined && typeof p.browserDark !== 'boolean') ||
     !['none', 'image', 'color', 'gradient'].includes(b.type)
   )
     throw new Error('This look has an unsupported background or frame.')
@@ -111,6 +121,9 @@ export function appearance(p: Appearance, walls: string[][]): Appearance {
     border: number(p.border, 100),
     borderColor: p.border > 0 ? color(p.borderColor) : defaults.borderColor,
     frame: p.frame,
+    ...(p.frame === 'browser' && p.browserBrand
+      ? { browserBrand: p.browserBrand, browserDark: p.browserDark ?? false }
+      : {}),
     shadow: number(p.shadow, 150),
   }
 }
@@ -125,6 +138,7 @@ export function matches(a: Appearance | undefined, b: Appearance) {
     a.border === b.border &&
     a.borderColor === b.borderColor &&
     a.frame === b.frame &&
+    (a.frame !== 'browser' || (a.browserBrand === b.browserBrand && !!a.browserDark === !!b.browserDark)) &&
     a.shadow === b.shadow &&
     bg.type === other.type &&
     bg.color === other.color &&

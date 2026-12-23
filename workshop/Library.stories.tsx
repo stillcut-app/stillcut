@@ -25,6 +25,7 @@ function Example({ locked = false }) {
         refreshLocal={async () => {}}
         refreshServer={async () => {}}
         sample={note('Sample project')}
+        start={v => tell('New project · ' + v.id)}
         settings={note('Settings')}
         upload={note('Import')}
         capture={v => tell('Capture ' + v)}

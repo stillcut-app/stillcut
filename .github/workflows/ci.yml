@@ -70,19 +70,25 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
       - name: Run Rust, API and TypeScript tests
         run: npm test
+      - name: Verify the local MCP editor against private projects
+        run: npm run test:mcp
       - name: Exercise capture, editing and sharing with synthetic media
         env:
           STILLCUT_BROWSER: chrome
           STILLCUT_CAPTURE_BROWSER: chrome
         run: |
           npm run test:ui
+          npm run test:dashboard
+          npm run test:frames
           npm run test:projects
           node tests/find-tool.mjs
           node tests/handoff.mjs
+          node tests/replay.mjs
           node tests/qr.mjs
           node tests/guides.mjs
           node tests/encoder.mjs
           npm run test:cloud
+          npm run test:wallpapers
           npm run test:recorder
           npm run test:imports
       - name: Verify the original and edits survive a private WebKit session
@@ -110,7 +116,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, windows-2025, macos-26]
+        # Exercise the minimum macOS release on Intel. The package checks
+        # also run the installed application on Apple silicon.
+        runner: [ubuntu-24.04, windows-2025, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:

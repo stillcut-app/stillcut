@@ -1,6 +1,6 @@
 use crate::{
     Cmd,
-    capture::{Bounds, Recorder},
+    capture::{Bounds, Recorder, replay},
     friendly,
 };
 use anyhow::{Context, Result, bail};
@@ -12,14 +12,11 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub(crate) mod closing;
+pub(crate) mod shortcuts;
 #[cfg(target_os = "macos")]
 pub(crate) mod titlebar;
-
-const PHOTO: &str = "CmdOrCtrl+Shift+2";
-const VIDEO: &str = "CmdOrCtrl+Shift+6";
 
 #[derive(Clone, Copy, PartialEq, Default)]
 enum Mode {
@@ -39,6 +36,8 @@ pub(crate) struct Shell {
     placements: Mutex<[Option<Placement>; 3]>,
     #[cfg(target_os = "macos")]
     controls: titlebar::Controls,
+    #[cfg(target_os = "macos")]
+    pending_frame: Mutex<Option<std::path::PathBuf>>,
 }
 
 #[derive(Clone, Copy)]
@@ -82,6 +81,8 @@ impl Shell {
 
 struct TrayControls {
     record: MenuItem<Wry>,
+    replay: MenuItem<Wry>,
+    toggle_replay: MenuItem<Wry>,
     shot: MenuItem<Wry>,
     library: MenuItem<Wry>,
     settings: MenuItem<Wry>,
@@ -152,10 +153,17 @@ pub fn restore(app: &AppHandle) -> Result<()> {
 fn normal(app: &AppHandle, mode: Mode, show: bool) -> Result<()> {
     let win = main(app)?;
     let shell = app.state::<Shell>();
+    #[cfg(target_os = "macos")]
+    shell.pending_frame.lock().unwrap().take();
     let prev = *shell.mode.lock().unwrap();
     if prev != mode {
         shell.close.lock().unwrap().cancel();
         shell.remember(&win, prev);
+        // Wayland owns top-level window placement. Resizing a floating
+        // launcher in place can leave half the editor beyond the output.
+        // Remap the sized surface so the compositor places it afresh.
+        #[cfg(target_os = "linux")]
+        let remap = show && crate::capture::wayland() && win.is_visible()?;
         if matches!(prev, Mode::Recording | Mode::Selection) {
             if prev == Mode::Selection {
                 #[cfg(target_os = "macos")]
@@ -215,8 +223,18 @@ fn normal(app: &AppHandle, mode: Mode, show: bool) -> Result<()> {
             win.unmaximize()?;
         }
         win.set_min_size(Some(LogicalSize::new(min_w.min(w), min_h.min(h))))?;
-        win.set_size(LogicalSize::new(w, h))?;
-        if let Some((saved, monitor)) = previous {
+        #[cfg(target_os = "linux")]
+        if remap {
+            win.hide()?;
+        }
+        let resize = win.set_size(LogicalSize::new(w, h));
+        #[cfg(target_os = "linux")]
+        if remap {
+            win.show()?;
+        }
+        resize?;
+        let can_place = !crate::capture::wayland();
+        if let Some((saved, monitor)) = previous.filter(|_| can_place) {
             let area = monitor.work_area();
             let extent: PhysicalSize<u32> =
                 LogicalSize::new(w, h).to_physical(monitor.scale_factor());
@@ -229,7 +247,7 @@ fn normal(app: &AppHandle, mode: Mode, show: bool) -> Result<()> {
                 .y
                 .min(area.position.y + area.size.height.saturating_sub(extent.height) as i32);
             win.set_position(PhysicalPosition::new(x, y))?;
-        } else {
+        } else if can_place {
             win.center()?;
         }
         *shell.mode.lock().unwrap() = mode;
@@ -281,21 +299,54 @@ fn frameless(app: &AppHandle, mode: Mode) -> Result<WebviewWindow> {
         win.unmaximize()?;
     }
     win.set_min_size(None::<LogicalSize<f64>>)?;
-    win.set_resizable(false)?;
+    // GTK pins a non-resizable Wayland surface to the old launcher size
+    // even after the compositor grants a fullscreen configure event.
+    // Let GTK accept that event so the picker covers the whole display.
+    win.set_resizable(mode == Mode::Selection && crate::capture::wayland())?;
     win.set_decorations(false)?;
     win.set_always_on_top(true)?;
     let _ = win.set_shadow(mode == Mode::Recording);
     Ok(win)
 }
 
-pub(crate) fn select(app: &AppHandle, display: Bounds) -> Result<()> {
+// A hidden Mac webview can decode the PNG while its new frame is laid out.
+// Reveal the picker once that image is ready, not a full-screen flash of the
+// launcher. A late decode from an earlier capture must not reveal a new one.
+#[cfg(target_os = "macos")]
+fn present_frame(app: &AppHandle, path: &std::path::Path) -> Result<()> {
+    let shell = app.state::<Shell>();
+    let pending = shell.pending_frame.lock().unwrap().take_if(|p| p == path);
+    if pending.is_some() && selecting(app) {
+        let win = main(app)?;
+        focus(&win)?;
+        win.set_simple_fullscreen(true)?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub(crate) async fn frame_ready(app: AppHandle, path: std::path::PathBuf) -> Cmd<()> {
+    friendly(present_frame(&app, &path))
+}
+
+pub(crate) fn select(app: &AppHandle, display: Bounds, _frame: &std::path::Path) -> Result<()> {
     let win = frameless(app, Mode::Selection)?;
     #[cfg(target_os = "macos")]
     {
         win.set_size(LogicalSize::new(display.width, display.height))?;
         win.set_position(LogicalPosition::new(display.x, display.y))?;
-        focus(&win)?;
-        win.set_simple_fullscreen(true)?;
+        let frame = _frame.to_owned();
+        *app.state::<Shell>().pending_frame.lock().unwrap() = Some(frame.clone());
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // Do not strand an invisible app if the webview is throttled by
+            // macOS. The normal decoded-image path has no fixed wait.
+            tokio::time::sleep(std::time::Duration::from_millis(650)).await;
+            if present_frame(&app, &frame).is_err() {
+                let _ = restore(&app);
+            }
+        });
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -335,6 +386,7 @@ pub(crate) fn recording(app: &AppHandle, active: bool, bar: bool) -> Result<()> 
         for entry in [&items.shot, &items.library, &items.settings, &items.quit] {
             let _ = entry.set_enabled(!active);
         }
+        let _ = items.toggle_replay.set_enabled(!active);
     }
     if let Some(tray) = app.tray_by_id("stillcut") {
         let _ = tray.set_tooltip(Some(if active {
@@ -351,11 +403,51 @@ pub(crate) fn recording(app: &AppHandle, active: bool, bar: bool) -> Result<()> 
     Ok(())
 }
 
+pub(crate) fn replaying(app: &AppHandle, seconds: Option<u32>) -> Result<()> {
+    let active = seconds.is_some();
+    if let Some(items) = app.try_state::<TrayControls>() {
+        items.toggle_replay.set_text(if active {
+            "Turn off Instant replay"
+        } else {
+            "Instant replay…"
+        })?;
+        items.replay.set_enabled(active)?;
+        items.record.set_enabled(!active)?;
+        if let Some(length) = seconds {
+            items
+                .replay
+                .set_text(format!("Save last {length} seconds"))?;
+        } else {
+            items.replay.set_text("Save replay")?;
+        }
+    }
+    if let Some(tray) = app.tray_by_id("stillcut") {
+        let _ = tray.set_tooltip(Some(if active {
+            "Stillcut · Instant replay is on"
+        } else {
+            "Stillcut"
+        }));
+        #[cfg(target_os = "macos")]
+        let _ = tray.set_title(Some(if active { "↺" } else { "" }));
+    }
+    Ok(())
+}
+
 pub(crate) fn action(app: &AppHandle, requested: &str) {
     let Some(recorder) = app.try_state::<Recorder>() else {
         return;
     };
     let recording = recorder.recording();
+    if replay::active(app) {
+        match requested {
+            "replay" => return replay::shortcut(app),
+            "toggle-replay" => {
+                replay::stop(app, false);
+                return;
+            }
+            _ => {}
+        }
+    }
     let action = match requested {
         "record" | "stop" if recording => "stop",
         "show" if recording || selecting(app) => {
@@ -369,13 +461,14 @@ pub(crate) fn action(app: &AppHandle, requested: &str) {
             app.exit(0);
             return;
         }
-        "show" | "record" | "stop" | "screenshot" | "library" | "settings" => requested,
+        "show" | "record" | "stop" | "screenshot" | "display" | "replay" | "toggle-replay"
+        | "library" | "settings" => requested,
         _ => return,
     };
     // A global area shortcut can capture the foreground app without first
     // stealing focus or briefly flashing the hidden launcher.
-    let quick_shot =
-        action == "screenshot" && *app.state::<Shell>().mode.lock().unwrap() == Mode::Launcher;
+    let quick_shot = matches!(action, "screenshot" | "display")
+        && *app.state::<Shell>().mode.lock().unwrap() == Mode::Launcher;
     if action != "stop"
         && !quick_shot
         && let Ok(win) = main(app)
@@ -388,22 +481,14 @@ pub(crate) fn action(app: &AppHandle, requested: &str) {
 pub(crate) fn install(app: &AppHandle) -> Result<()> {
     #[cfg(target_os = "macos")]
     titlebar::install(app)?;
-    for (shortcut, requested) in [(PHOTO, "screenshot"), (VIDEO, "record")] {
-        if let Err(e) = app
-            .global_shortcut()
-            .on_shortcut(shortcut, move |host, _, event| {
-                if event.state() == ShortcutState::Pressed {
-                    action(host, requested);
-                }
-            })
-        {
-            eprintln!("Shortcut unavailable ({shortcut}). Use the tray menu. {e}");
-        }
-    }
+    shortcuts::install(app);
     let label = |id: &str, title: &str| MenuItem::with_id(app, id, title, true, None::<&str>);
     let show = label("show", "Open Stillcut")?;
     let shot = label("screenshot", "Take screenshot")?;
     let record = label("record", "Record screen")?;
+    let replay = label("replay", "Save replay")?;
+    replay.set_enabled(false)?;
+    let toggle_replay = label("toggle-replay", "Instant replay…")?;
     let library = label("library", "Library")?;
     let settings = label("settings", "Settings")?;
     let quit = label("quit", "Quit Stillcut")?;
@@ -412,7 +497,16 @@ pub(crate) fn install(app: &AppHandle) -> Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &show, &first, &shot, &record, &library, &settings, &second, &quit,
+            &show,
+            &first,
+            &shot,
+            &record,
+            &toggle_replay,
+            &replay,
+            &library,
+            &settings,
+            &second,
+            &quit,
         ],
     )?;
     #[cfg(target_os = "macos")]
@@ -439,6 +533,8 @@ pub(crate) fn install(app: &AppHandle) -> Result<()> {
     }
     app.manage(TrayControls {
         record,
+        replay,
+        toggle_replay,
         shot,
         library,
         settings,

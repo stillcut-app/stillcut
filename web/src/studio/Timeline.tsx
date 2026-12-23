@@ -182,13 +182,17 @@ function Transport({ clock, stepFrame, toggle, total }: Player) {
   const playing = useSyncExternalStore(clock.subscribe, () => clock.read().playing)
   const readout = useRef<HTMLTimeElement>(null)
   useLayoutEffect(() => {
+    const text = document.createTextNode('')
+    readout.current?.replaceChildren(text)
     let last = -1
     const paint = () => {
-      const { time, playing } = clock.read()
-      // Keep the text column stable without relaying render work to the editor.
-      if (playing && Math.abs(time - last) < 1 / 30) return
-      last = time
-      if (readout.current) readout.current.textContent = timecode(time)
+      const { time } = clock.read()
+      // Reuse a single text node. The hundredths field can change every
+      // display refresh, independently of the source video's frame rate.
+      const label = Math.round(time * 100)
+      if (label === last) return
+      last = label
+      text.data = timecode(time)
     }
     paint()
     return clock.subscribe(paint)
@@ -222,13 +226,22 @@ function Playhead({
     const at = (x: number) => `translate3d(${x}px,0,0)`
     let motion: Animation | undefined
     let available = typeof node.animate === 'function'
+    let origin = 0,
+      lastLabel = -Infinity,
+      nextCheck = 0
     // Run the line and handle on the compositor, so the display can keep
     // moving between 24/30 fps frames or while the canvas is processing a zoom.
     const paint = () => {
       const { time, advancing } = clock.read()
       const ms = clamp(time * 1000, 0, span)
-      node.setAttribute('aria-valuenow', String(tidy(time)))
-      node.setAttribute('aria-valuetext', timecode(time))
+      // Exposing every sample through the OS accessibility tree can make
+      // a 120 Hz animation do 240 separate accessibility writes per second.
+      // Always expose exact keyboard, pointer, cut and pause positions.
+      if (!advancing || Math.abs(ms - lastLabel) >= 48 || ms >= span) {
+        node.setAttribute('aria-valuenow', String(tidy(time)))
+        node.setAttribute('aria-valuetext', timecode(time))
+        lastLabel = ms
+      }
       if (available && advancing && span > 0 && ms < span) {
         try {
           if (!motion) {
@@ -238,12 +251,22 @@ function Playhead({
               fill: 'both',
             })
             const now = document.timeline.currentTime
-            if (typeof now === 'number') motion.startTime = now - ms
-            else motion.currentTime = ms
-          } else if (Math.abs(Number(motion.currentTime) - ms) > 32) {
-            // Correct a decoder discontinuity without restarting animation
-            // on each small quantization of HTMLVideoElement.currentTime.
-            motion.currentTime = ms
+            if (typeof now === 'number') {
+              origin = now - ms
+              motion.startTime = origin
+              nextCheck = ms + 250
+            } else motion.currentTime = ms
+          } else if (ms >= nextCheck) {
+            // Never poll or seek the animated layer on each JS callback.
+            // A 24 fps decoder can repeat a sample across five refreshes.
+            // Let the compositor interpolate through that, even on WebKit
+            // with a slower main-thread clock. Only resync a real drift.
+            const now = document.timeline.currentTime
+            if (typeof now === 'number' && Math.abs(now - origin - ms) > 115) {
+              origin = now - ms
+              motion.startTime = origin
+            }
+            nextCheck = ms + 250
           }
           return
         } catch {
@@ -303,7 +326,7 @@ export function Timeline({
   selectedTool,
 }: TimelineProps) {
   const total = duration(doc)
-  const peaks = usePeaks(media)
+  const peaks = usePeaks(media, clock)
   const poster = useMemo(
     () =>
       stillPoster(

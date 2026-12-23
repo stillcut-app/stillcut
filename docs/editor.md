@@ -9,6 +9,12 @@ Open a project from **Library**, import a file, or choose **Try the sample proje
 3. Use **Hide permanently on export** to cover sensitive details. Check the exported image at full size. The original, editable project and any private backup still contain the underlying pixels. Share the rendered version when you need the original to stay private.
 4. Choose **Copy** or use the save shortcut for a PNG. The desktop app can also pin an image above other windows from **Export options**. Choose **Share** to review a link before publishing.
 
+## Frame and background
+
+In the inspector, choose **Window frame → Browser**. Pick a [browser style](browser-frames.md), enter an address and select light or dark controls. The address is display text. Stillcut never loads the displayed site. **Minimal** returns to the plain address bar. The frame, title, padding, corner radius and theme are editable. A narrow source crop uses compact controls, even in a large preview. A small preview preserves the controls of a wide source.
+
+Use **Background → Wallpaper** for the [installed system gallery](native-wallpapers.md) or choose **Image** for a personal picture. To quickly apply a design to a screenshot, see [Templates](library.md).
+
 ## A recording or animated screenshot
 
 Use **Motion** to animate a still or edit a recording. The bottom track contains the source clips. The other tracks control zooms and timed text.

@@ -249,6 +249,10 @@ async fn install(app: AppHandle, version: String, progress: Channel<u8>) -> Resu
     .await?;
     let recorder = app.state::<Recorder>();
     let _pause = recorder.begin()?;
+    ensure!(
+        !crate::capture::replay::active(&app),
+        "Turn off Instant replay before updating."
+    );
     ensure!(!ui::selecting(&app), "Finish your current capture first.");
     // install() verifies the payload and its signed version again before
     // touching the application bundle or invoking the system installer.

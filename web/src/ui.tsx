@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   createContext,
   useContext,
 } from 'react'
@@ -13,7 +14,21 @@ import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Toggle as Segment } from '@base-ui/react/toggle'
 import { AlertCircle, Check, ChevronDown, Copy, ExternalLink, Info, LoaderCircle, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { copy, desktop, href, message, openBrowser, type Config, offlineConfig } from './platform'
+import {
+  shortcutSnapshot,
+  watchShortcuts,
+  copy,
+  desktop,
+  href,
+  message,
+  openBrowser,
+  type Config,
+  offlineConfig,
+} from './platform'
+
+export function useShortcuts() {
+  return useSyncExternalStore(watchShortcuts, shortcutSnapshot, shortcutSnapshot)
+}
 
 export const ConfigContext = createContext<Config>(offlineConfig)
 export function useConfig() {
@@ -350,11 +365,19 @@ export function Options<T extends string>({
     const selected = buttons[active]
     if (!selected) return
     function align() {
-      group.style.setProperty('--segment-x', selected.offsetLeft + 'px')
-      group.style.setProperty('--segment-width', selected.offsetWidth + 'px')
+      // Keep the underlying pill size stable during a switch. Translation
+      // and scale then share a compositor transition even for unequal tabs.
+      const base = group.clientWidth / buttons.length
+      const width = selected.offsetWidth
+      const left = selected.offsetLeft
+      if (!base || !width) return
+      group.style.setProperty('--segment-x', left + 'px')
+      group.style.setProperty('--segment-base', base + 'px')
+      group.style.setProperty('--segment-scale', String(width / base))
     }
     align()
     const resize = new ResizeObserver(align)
+    resize.observe(group)
     buttons.forEach(el => resize.observe(el))
     return () => resize.disconnect()
   }, [active, options.length])

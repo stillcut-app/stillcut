@@ -1,5 +1,7 @@
 /* Keep the transport steady as the time changes. */
 .sc-timeline .tl-play time {
+  contain: layout paint;
+  line-height: 1.6;
   min-width: 62px;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;

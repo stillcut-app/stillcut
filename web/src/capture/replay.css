@@ -1,0 +1,215 @@
+.sc-recorder .cr-segment.cr-modes {
+  width: min(358px, 100%);
+}
+.sc-recorder .cr-modes .cr-slide {
+  width: calc((100% - 6px) / 3);
+}
+.sc-recorder .cr-modes button {
+  min-width: 0;
+  flex: 1 1 0;
+}
+.sc-recorder .cr-primary kbd.cr-long-key {
+  position: static;
+  font-size: 11px;
+  padding-left: 4px;
+}
+.sc-recorder .cr-launch.cr-with-replay {
+  grid-template-rows: 40px 36px minmax(0, 1fr);
+}
+.rp-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16ae73;
+  box-shadow: 0 0 0 4px #21bb871d;
+}
+.rp-panel {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(105px, 1fr) 35px 41px 36px 45px 45px;
+  gap: 10px;
+  overflow: auto;
+  padding: 0 5px 5px;
+  margin: 2px -5px -5px;
+}
+/* Keep the launcher's edge offsets outside this scrollable panel so the
+   microphone and options focus rings both have the full 5px of clearance. */
+.sc-recorder .rp-panel .cr-inputs,
+.sc-recorder .rp-panel .cr-more {
+  margin-inline: 0;
+}
+.rp-hero {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-radius: 17px;
+  padding: 12px 22px;
+  background: linear-gradient(112deg, color-mix(in srgb, var(--cr-lit) 8%, var(--cr-canvas)), var(--cr-tint));
+}
+.rp-clock {
+  position: relative;
+  flex: none;
+  height: min(112px, 100%);
+  max-width: 32%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: var(--cr-lit);
+  font-size: clamp(16px, 5.8vw, 23px);
+  font-variant-numeric: tabular-nums;
+}
+.rp-clock > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.rp-clock strong {
+  color: var(--cr-ink);
+  font-weight: 620;
+  letter-spacing: -0.04em;
+}
+.rp-ticking {
+  color: #13ac79;
+}
+.rp-ticking circle {
+  transition: stroke-dashoffset 0.36s ease;
+}
+.rp-hero h3 {
+  margin: 0 0 5px;
+  font-weight: 630;
+  letter-spacing: -0.035em;
+  font-size: 19px;
+}
+.rp-hero p,
+.rp-about {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 440;
+  line-height: 1.45;
+  color: var(--cr-detail);
+}
+.rp-about {
+  padding: 10px 4px;
+}
+.rp-lengths {
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  background: var(--cr-tint);
+}
+.sc-recorder .rp-lengths > button {
+  flex: 1;
+  border-radius: 8px;
+  height: 100%;
+  color: var(--cr-detail);
+  font-size: 13px;
+}
+.sc-recorder .rp-lengths button:hover {
+  color: var(--cr-ink);
+}
+.sc-recorder .rp-lengths button[aria-pressed='true'] {
+  background: var(--cr-canvas);
+  box-shadow:
+    0 1px 3px #11192217,
+    0 0 0 0.5px #1119220a;
+  color: var(--cr-blue);
+  font-weight: 630;
+}
+.sc-recorder .rp-panel .rp-source {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  background: var(--cr-tint);
+  gap: 10px;
+  border-radius: 11px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.sc-recorder .rp-source strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 535;
+  margin-right: auto;
+}
+.sc-recorder .rp-source svg,
+.sc-recorder .rp-details svg {
+  color: var(--cr-detail);
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.sc-recorder button.rp-source:hover {
+  background: var(--cr-line);
+}
+.rp-details {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 2px;
+}
+.rp-details strong,
+.rp-details small {
+  display: block;
+}
+.rp-details strong {
+  font-size: 13px;
+  font-weight: 570;
+  line-height: 1.6;
+}
+.rp-details small {
+  font-size: 11.8px;
+  font-weight: 430;
+  color: var(--cr-detail);
+}
+.rp-meter,
+.rp-audio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  color: var(--cr-detail);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rp-meter span:first-child {
+  color: var(--cr-ink);
+  font-weight: 580;
+}
+.sc-recorder button.rp-stop {
+  font-size: 13px;
+  color: var(--red, #d74548);
+}
+.sc-recorder button.rp-stop:hover:enabled {
+  background: #f4415210;
+}
+@media (max-width: 370px) {
+  .sc-recorder .cr-modes button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .rp-hero {
+    gap: 12px;
+    padding: 10px 14px;
+  }
+  .rp-panel {
+    grid-template-rows: minmax(108px, 1fr) 35px 40px 36px 56px 45px;
+    gap: 7px;
+  }
+}
+@media (max-width: 335px) {
+  .sc-recorder .cr-modes button svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-ticking circle {
+    transition: none;
+  }
+}

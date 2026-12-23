@@ -2,6 +2,7 @@
  * Isolated recorder tests. No user media is opened, only synthetic MediaStreams
  * and a local fake of the Tauri IPC boundary. Set STILLCUT_CAPTURE_PREVIEWS for
  * optional screenshot artifacts or STILLCUT_CAPTURE_BROWSER=webkit for Safari UI.
+ * STILLCUT_SCREENSHOTS and STILLCUT_BROWSER are suite-wide fallbacks.
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -11,11 +12,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { chromium, webkit } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 const runtime =
   process.env.STILLCUT_CAPTURE_BROWSER ||
+  process.env.STILLCUT_BROWSER ||
   (existsSync('/Applications/Google Chrome.app') ? 'chrome' : 'chromium')
-const previews = process.env.STILLCUT_CAPTURE_PREVIEWS
+const previews = process.env.STILLCUT_CAPTURE_PREVIEWS || process.env.STILLCUT_SCREENSHOTS
 const dir = await mkdtemp(join(tmpdir(), 'stillcut-recorder-'))
 const root = fileURLToPath(new URL('../web', import.meta.url))
 const fixture = '/@fs/' + fileURLToPath(new URL('./capture-scaffold.tsx', import.meta.url))
@@ -64,8 +66,8 @@ async function serve() {
 try {
   const base = await serve()
   browser =
-    runtime === 'webkit'
-      ? await webkit.launch()
+    runtime === 'webkit' || runtime === 'firefox'
+      ? await (runtime === 'firefox' ? firefox : webkit).launch()
       : await chromium.launch({
           channel: runtime === 'chrome' ? 'chrome' : undefined,
           args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'],
@@ -73,6 +75,14 @@ try {
   const page = await browser.newPage()
   const errors = []
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }))
+  // Give each case its own stable document. Replacing a text/plain response
+  // with document.write can leave a navigation pending on the first import.
+  await page.route('**/capture-fixture?*', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><meta charset="utf-8"><body><div id="root"></div>',
+    }),
+  )
   page.setDefaultTimeout(7500)
   page.on('pageerror', e => {
     errors.push(e.message)
@@ -100,8 +110,9 @@ try {
   }
   async function load(query = '', width = 1280, height = 720) {
     await page.setViewportSize({ width, height })
-    await page.goto(base + '/robots.txt?' + query)
-    await page.setContent('<!doctype html><meta charset="utf-8"><body><div id="root"></div>')
+    await page.goto(base + '/capture-fixture?' + query)
+    if (query.includes('holdCaps'))
+      await page.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
     if (!vite)
       await page.evaluate(async () => {
         const { default: refresh } = await import('/@react-refresh')
@@ -137,6 +148,39 @@ try {
     await page.waitForFunction(count => window.testCapture.result.length === count, n)
     assert.deepEqual(await status(), { busy: false, live: 0, results: n })
   }
+
+  await load('desktop&ffmpeg&wayland&video', 420, 536)
+  await page.locator('.cr-primary', { hasText: 'Choose a display' }).waitFor()
+  assert.equal(await btn('Window').isDisabled(), true)
+  await page.locator('.cr-primary').click()
+  await page.getByText(/single window on Wayland/).waitFor()
+  assert.equal(await btn('Windows').count(), 0)
+  assert.equal(await page.locator('.cr-source-list button[aria-pressed="true"]').count(), 0)
+  assert.equal(
+    await page.evaluate(
+      () => window.testCapture.calls.find(c => c.cmd === 'capture_sources').args.includeWindows,
+    ),
+    false,
+  )
+  await page.getByText('External', { exact: true }).click()
+  await btn('Show preview').waitFor()
+  await click(/^Recording options/)
+  await click('Done')
+  await btn('Show preview').waitFor()
+  const callsFor = name => page.evaluate(name => window.testCapture.calls.filter(c => c.cmd === name), name)
+  for (const name of ['capture_preview', 'start_recording', 'encoder_check'])
+    assert.equal((await callsFor(name)).length, 0)
+  await click('Show preview')
+  await btn('Refresh preview').waitFor()
+  assert.deepEqual(
+    (await callsFor('capture_preview')).map(c => c.args.id),
+    ['display:4'],
+  )
+  await click('Screenshot')
+  await click('Window')
+  await page.getByText('Photos').waitFor()
+  assert.equal((await callsFor('capture_sources')).at(-1).args.includeWindows, true)
+  console.log('Wayland display choice, window stills and explicit preview verified.')
 
   await load('desktop', 420, 536)
   await capture('native-image')
@@ -191,6 +235,15 @@ try {
   await capture('native-options')
   await click('Done')
   await click('Window')
+  await btn(/^Choose with macOS/).waitFor()
+  assert.equal(
+    (await callsFor('capture_sources')).length,
+    0,
+    'Opening a source panel must not enumerate windows on macOS',
+  )
+  await click(/^List windows/)
+  await page.getByText('Photos').waitFor()
+  assert.equal((await callsFor('capture_sources'))[0].args.includeWindows, true)
   await page.getByLabel('Find a window').fill('No such window')
   await page.getByText('No matching windows.').waitFor()
   await page.keyboard.press('Escape')
@@ -202,9 +255,17 @@ try {
     'Back must keep the previous source',
   )
   await click('Window')
+  await click(/^List windows/)
   await page.getByText('Photos').waitFor()
   await capture('native-choose')
   await page.getByText('Photos').click()
+  await btn('Show preview').waitFor()
+  assert.equal(
+    (await callsFor('capture_preview')).length,
+    0,
+    'Selecting a window should not capture its contents',
+  )
+  await click('Show preview')
   await page.locator('.cr-has-preview').waitFor()
   await btn('Recording options, 1080p Up to 60 fps').waitFor()
   await click('Record window')
@@ -221,6 +282,12 @@ try {
     [true, false],
   )
   await waitCount(1)
+  await btn('Show preview').waitFor()
+  assert.equal(
+    (await callsFor('capture_preview')).length,
+    1,
+    'Returning to the launcher must not take another preview',
+  )
   const request = await page.evaluate(
     () => window.testCapture.calls.find(c => c.cmd === 'start_recording').args,
   )
@@ -410,6 +477,182 @@ try {
   })
   assert.deepEqual(handoff, ['editor'], 'Opening the editor must skip the intermediate launcher resize')
 
+  // All "macOS" choices below use the local IPC stub and a generated PNG.
+  // Still capture must start while video refresh-rate metadata is pending.
+  await load('desktop&holdCaps')
+  await page.waitForFunction(() => !!window.releaseCaps)
+  await page.evaluate(() => window.testCapture.hotkey('screenshot'))
+  await btn('Select all').waitFor()
+  assert.equal((await callsFor('capture_caps')).length, 1)
+  assert.deepEqual(
+    (await callsFor('screenshot')).map(c => c.args),
+    [{ id: 'primary', overlay: true, recording: false }],
+  )
+  await page.evaluate(() => window.releaseCaps())
+  await click('Cancel')
+  await btn('Select area').waitFor()
+  assert.deepEqual(await status(), { busy: false, live: 0, results: 0 })
+
+  // Reject a stale broad grant, then exercise the one-click scoped retry.
+  await load('desktop')
+  await click('Main display, choose display')
+  await btn(/^List displays/).waitFor()
+  assert.equal((await callsFor('capture_sources')).length, 0)
+  await click(/^List displays/)
+  await page.getByText('Built-in Retina Display').click()
+  assert.equal((await callsFor('capture_sources'))[0].args.includeWindows, false)
+  await btn('Show preview').waitFor()
+  await page.evaluate(() => {
+    const api = window.__TAURI_INTERNALS__
+    const invoke = api.invoke
+    const encode = HTMLCanvasElement.prototype.toBlob
+    window.pngExports = 0
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      window.pngExports++
+      return encode.apply(this, args)
+    }
+    let shots = 0
+    api.invoke = async (cmd, args) => {
+      const response = await invoke(cmd, args)
+      if (cmd === 'screenshot') {
+        shots++
+        if (shots === 1) throw new Error('Use the macOS picker or enable Screen & System Audio Recording.')
+        if (shots === 3) throw new Error('Capture cancelled')
+        if (shots === 4) await new Promise(resolve => (window.resumeStill = resolve))
+      }
+      if (cmd === 'layout' && shots === 4) await new Promise(resolve => (window.resumeLayout = resolve))
+      return response
+    }
+  })
+  await click('Select area')
+  await btn('Open Settings').waitFor()
+  await click('Retry with macOS picker')
+  await btn('Select all').waitFor()
+  await page.waitForFunction(() => document.querySelector('.sc-region-stage img')?.naturalWidth > 0)
+  assert.deepEqual(
+    (await callsFor('frame_ready')).map(c => c.args),
+    [{ path: '/cache/frozen.png' }],
+    'Only reveal the successfully loaded frame',
+  )
+  assert.deepEqual(
+    (await callsFor('screenshot')).map(c => c.args),
+    [
+      { id: 'display:1', overlay: true, recording: false },
+      { id: 'picker:display', overlay: true, recording: false },
+    ],
+  )
+  await click('Select all')
+  await click('Copy image')
+  await waitCount(1)
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const r = window.testCapture.result[0]
+      return [r.source, r.sourceKind, r.action, window.pngExports]
+    }),
+    ['/cache/frozen.png', 'area', 'copy', 0],
+    'Select all should transfer a pristine work file without re-encoding',
+  )
+  assert.equal((await callsFor('work_remove')).length, 0)
+
+  await click('Select area')
+  await btn('Select area').waitFor()
+  assert.equal(await page.getByRole('alert').count(), 0, 'Dismissing the OS picker should return quietly')
+  await click('Select area')
+  await page.waitForFunction(() => !!window.resumeStill)
+  await click('Cancel')
+  await page.getByText('Cancelling…', { exact: true }).waitFor()
+  await page.evaluate(() => window.testCapture.hotkey('screenshot'))
+  await page.evaluate(() => window.resumeStill())
+  await page.waitForFunction(() => !!window.resumeLayout)
+  assert.equal((await status()).busy, true, 'An unfinished layout reset must not race a new capture')
+  await page.evaluate(() => window.testCapture.hotkey('screenshot'))
+  await page.evaluate(() => window.resumeLayout())
+  await btn('Select area').waitFor()
+  await waitCount(1)
+  assert.equal((await callsFor('screenshot')).length, 4)
+  assert.equal((await callsFor('frame_ready')).length, 1, 'No flash after a cancelled capture')
+  assert.equal((await callsFor('work_remove')).length, 1)
+  for (const command of ['request_permission', 'capture_preview', 'open_permission_settings'])
+    assert.equal((await callsFor(command)).length, 0, 'Unexpected macOS action ' + command)
+
+  await click('Select area')
+  await click('Select all')
+  await click('Hide permanently')
+  await drag(390, 235, 700, 310)
+  await click('Save image')
+  await waitCount(2)
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const result = window.testCapture.result[1]
+      const bitmap = await createImageBitmap(result.source)
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(bitmap, 450, 260, 1, 1, 0, 0, 1, 1)
+      bitmap.close()
+      return [result.action, window.pngExports, ...ctx.getImageData(0, 0, 1, 1).data]
+    }),
+    ['save', 1, 17, 19, 24, 255],
+    'A marked full display must be rendered with the redaction',
+  )
+  assert.equal((await callsFor('work_remove')).length, 2)
+  console.log(
+    'Scoped retry, picker cancellation, delayed layout, native PNG transfer and mandatory redaction passed.',
+  )
+
+  // Restore coordinates, never the contents of the old display. Quick
+  // copying is opt-in and Shift must always leave time to add redactions.
+  await load('desktop')
+  await click('Screenshot options')
+  await page.getByRole('switch', { name: 'Copy on release' }).click()
+  await click('Done')
+  await click('Select area')
+  await page.locator('.sc-region-hint').waitFor()
+  await page.mouse.move(350, 227)
+  await page.locator('.sc-loupe:not([hidden])').waitFor()
+  assert.equal(await page.locator('.sc-loupe span').textContent(), '350 · 227')
+  await capture('magnifier')
+  await page.keyboard.press('m')
+  await page.locator('.sc-loupe').waitFor({ state: 'detached' })
+  await page.keyboard.press('m')
+  await page.mouse.move(230, 110)
+  await page.mouse.down()
+  await page.mouse.move(870, 470, { steps: 5 })
+  await page.keyboard.down('Space')
+  await page.mouse.move(960, 540, { steps: 3 })
+  await page.mouse.up()
+  await page.keyboard.up('Space')
+  await waitCount(1)
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const r = window.testCapture.result[0]
+      const image = await createImageBitmap(r.source)
+      return [r.action, image.width, image.height]
+    }),
+    ['copy', 640, 360],
+  )
+  await click('Select area')
+  await btn('Restore last area').waitFor()
+  await page.keyboard.press('l')
+  await page.locator('.sc-region-select').waitFor()
+  const restored = await page.locator('.sc-region-select').boundingBox()
+  assert.ok(
+    Math.abs(restored.x - 320) <= 1 && Math.abs(restored.y - 180) <= 1,
+    'Space-drag preserves size and shifts both corners',
+  )
+  await page.keyboard.press('Escape')
+  await click('Select area')
+  await page.locator('.sc-region-hint').waitFor()
+  await page.keyboard.down('Shift')
+  await drag(90, 132, 410, 266)
+  await page.keyboard.up('Shift')
+  await btn('Hide permanently').waitFor()
+  assert.equal((await status()).results, 1)
+  await click('Edit')
+  await waitCount(2)
+  assert.equal(await page.evaluate(() => window.testCapture.result[1].action), 'edit')
+  await click('Screenshot options')
+  await page.getByRole('switch', { name: 'Copy on release' }).click()
+  await click('Done')
+
   await load()
   await capture('web-compact')
   await page.evaluate(() => window.testCapture.flag(true))
@@ -433,6 +676,11 @@ try {
   await selection()
   await click('Share')
   await waitCount(1)
+  assert.equal(
+    await page.evaluate(() => window.testCapture.result[0].action),
+    undefined,
+    'Automatic sharing must still check the original upload consent after encoding',
+  )
   assert.deepEqual(
     await page.evaluate(async () => {
       const img = await createImageBitmap(window.testCapture.result[0].source)

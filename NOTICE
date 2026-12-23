@@ -15,6 +15,13 @@ Altai by Alesya Khoteeva, Honeywave by Ken Vermette and Ice Cold by Santiago Cé
 https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/tree/v6.2.0
 https://creativecommons.org/licenses/by-sa/4.0/
 
+Helium Browser app icon, imput and contributors, GPL-3.0.
+The separate unmodified image, attribution and license are in
+web/public/browsers. See docs/browser-brands.md for provenance.
+
+Website components adapted from shadcn/ui (Base Nova), MIT.
+Copyright (c) 2023 shadcn. See docs/licenses/shadcn-ui.txt.
+
 See docs/credits.md and web/public/third-party.txt for third-party
 software, fonts, media and license terms. Windows packages carry the
 applicable Microsoft WebView2 loader notices.

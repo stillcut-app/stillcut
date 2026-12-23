@@ -4,12 +4,14 @@ Stillcut packages its TypeScript interface in a Tauri 2 window. Rust owns screen
 
 ## First use
 
+The permission guide opens before the recorder. You can try the sample or import a file without granting access to a screen, camera or microphone.
+
 1. Open **Settings → Server**. Enter the HTTPS origin of your Stillcut installation, for example `https://clips.example.org`. For a server running on this computer the default is `http://127.0.0.1:4123`.
 2. Connect to the server. Enter its upload key if required. To use an existing library, create a pairing code on a linked device and enter it here. A fresh device otherwise starts its own library.
-3. Choose a display, window, area or camera. Click a preview to inspect the source. When prompted, grant access only to the inputs you intend to use.
+3. Choose a display, window, area or camera. Click the source name to change the selection. When prompted, grant access only to the inputs you intend to use.
 4. Save locally, open the editor, or share a link. Enable auto-upload only if you want newly completed captures shared. Anyone with a working link can view the capture. A Discord preview requires an internet-reachable HTTPS server.
 
-**⌘/Ctrl + Shift + 2** starts an area screenshot. **⌘/Ctrl + Shift + 6** starts or stops recording. Closing the recorder during capture asks it to stop. See [capture controls](capture.md) for annotation shortcuts and area selection.
+By default, **⌘/Ctrl + Shift + 2** starts an area screenshot and **⌘/Ctrl + Shift + 6** starts or stops recording. Open **Settings → General → Keyboard shortcuts → Edit** to [change, clear or reset shortcuts](shortcuts.md). Closing the recorder during capture asks it to stop. See [capture controls](capture.md) for annotation shortcuts and area selection.
 
 On macOS and Windows, use the tray to stop a recording, reopen the controls, or choose **Quit Stillcut** after capture. On Linux, screen recording minimizes the window. Restore it from the taskbar or window switcher to pause or stop. Closing the idle Linux window exits the app. Shortcuts and tray menus depend on desktop support.
 
@@ -55,6 +57,8 @@ On macOS, Stillcut reads the [display mode](https://developer.apple.com/document
 Windows and Linux encode once using [FFmpeg’s libx264](https://ffmpeg.org/ffmpeg-codecs.html#libx264_002c-libx264rgb). **Compact**, **Balanced** and **High** use constant rate factors of 27, 21 and 17. Peak bitrate limits scale with output dimensions and frame rate. A native size check allows space for buffered frames and the MP4 index. If the final file still exceeds the server limit, Stillcut keeps it for review and skips automatic upload.
 
 ### macOS permissions
+
+The recorder waits for an explicit source-list or preview action before asking macOS for window names or a live still. If macOS rejects a previously authorized source during a screenshot, Stillcut offers its system picker for that capture. Canceling the picker ends the request. The app keeps using the picker until you recheck permissions or restart. The capture window waits for the frozen image before revealing the area tool.
 
 First-launch setup checks permission status without capturing anything. Choose **Choose with macOS** in the source list for a system picker limited to one selected window or display. When persistent access is missing, Stillcut can open that picker when you start a capture. Cancelling leaves the screen unshared. An area recording uses the selection you approved instead of asking for a second display.
 

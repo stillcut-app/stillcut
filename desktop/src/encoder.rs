@@ -299,15 +299,12 @@ enum Backend {
 impl Backend {
     fn current() -> Self {
         if cfg!(windows) {
-            Self::Windows
-        } else if cfg!(target_os = "linux")
-            && (env::var_os("WAYLAND_DISPLAY").is_some()
-                || env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland"))
-        {
-            Self::Wayland
-        } else {
-            Self::X11
+            return Self::Windows;
         }
+        if crate::capture::wayland() {
+            return Self::Wayland;
+        }
+        Self::X11
     }
     fn input(self) -> &'static str {
         match self {

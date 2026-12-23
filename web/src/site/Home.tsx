@@ -10,9 +10,10 @@ import {
   Cloud,
   ShieldCheck,
   Link2,
-  ChevronDown,
   MousePointer2,
-} from 'lucide-react'
+} from '../icons'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../components/ui/accordion'
+import { Button, buttonVariants } from '../components/ui/button'
 import { Selection } from './Selection'
 import { release, repository } from './catalog'
 import { Dialog, Spinner, useConfig } from '../ui'
@@ -33,17 +34,19 @@ function LaunchFilm() {
   const film = '/downloads/Stillcut-launch.mp4'
   return (
     <>
-      <button
-        className="btn large"
+      <Button
+        variant="outline"
+        size="lg"
+        className="watch"
         onClick={() => {
           fail(false)
           setWatch(true)
         }}
         aria-haspopup="dialog"
       >
-        <Play size={15} fill="currentColor" />
+        <Play size={15} weight="fill" />
         Watch film <span className="film-duration">0:27</span>
-      </button>
+      </Button>
       {watch && (
         <Dialog title="Meet Stillcut" className="sc-film" onClose={() => setWatch(false)}>
           {!failed ? (
@@ -89,15 +92,23 @@ function Intro() {
           conversation.
         </p>
         <div className="cover-links">
-          <a className="btn primary large" href="/download">
+          <a
+            data-slot="button"
+            className={buttonVariants({ size: 'lg', className: 'get-app' })}
+            href="/download"
+          >
             <Download size={18} />
             Get Stillcut
           </a>
           {watch ? (
             <LaunchFilm />
           ) : (
-            <a className="btn large" href="#editor">
-              <Play size={15} fill="currentColor" />
+            <a
+              data-slot="button"
+              className={buttonVariants({ size: 'lg', variant: 'outline' })}
+              href="#editor"
+            >
+              <Play size={15} weight="fill" />
               Try the editor
             </a>
           )}
@@ -305,10 +316,10 @@ function ShareStory({ full = false }: { full?: boolean }) {
           />
           <div className="review-notes">
             <button onClick={() => jump(1.15)} aria-pressed={time === 1.15}>
-              <span>0:01</span> Zoom into the headline <Play size={13} fill="currentColor" />
+              <span>0:01</span> Zoom into the headline <Play size={13} weight="fill" />
             </button>
             <button onClick={() => jump(3.35)} aria-pressed={time === 3.35}>
-              <span>0:03</span> Follow the second zoom <Play size={13} fill="currentColor" />
+              <span>0:03</span> Follow the second zoom <Play size={13} weight="fill" />
             </button>
           </div>
         </figure>
@@ -402,17 +413,16 @@ function Questions() {
         <h2>Good to know.</h2>
         <ArrowLink href="/docs" label="Browse the docs" />
       </div>
-      <div>
+      <Accordion multiple>
         {faq.map(([title, text]) => (
-          <details key={title}>
-            <summary>
-              {title}
-              <ChevronDown size={18} />
-            </summary>
-            <p>{text}</p>
-          </details>
+          <AccordionItem key={title} value={title}>
+            <AccordionTrigger>{title}</AccordionTrigger>
+            <AccordionContent keepMounted>
+              <p>{text}</p>
+            </AccordionContent>
+          </AccordionItem>
         ))}
-      </div>
+      </Accordion>
     </section>
   )
 }

@@ -117,8 +117,31 @@ fn purge_camera(work: &Path) {
     }
 }
 
+#[cfg(target_os = "macos")]
+struct ScreenPng {
+    path: PathBuf,
+    meta: fs::Metadata,
+}
+
+#[cfg(target_os = "macos")]
+impl ScreenPng {
+    fn unchanged(&self, meta: &fs::Metadata) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        meta.is_file()
+            && self.meta.dev() == meta.dev()
+            && self.meta.ino() == meta.ino()
+            && self.meta.len() == meta.len()
+            && self.meta.ctime() == meta.ctime()
+            && self.meta.ctime_nsec() == meta.ctime_nsec()
+    }
+}
+
 #[derive(Clone)]
-pub(crate) struct Work(pub(crate) PathBuf, PathBuf);
+pub(crate) struct Work(
+    pub(crate) PathBuf,
+    PathBuf,
+    #[cfg(target_os = "macos")] std::sync::Arc<std::sync::Mutex<Option<ScreenPng>>>,
+);
 
 impl Work {
     pub fn new(app: &AppHandle) -> Result<Self> {
@@ -126,10 +149,49 @@ impl Work {
         private_dir(&path)?;
         let projects = app.path().app_local_data_dir()?.join("projects");
         private_dir(&projects)?;
-        let work = Self(path, projects);
+        let work = Self::from_dirs(path, projects);
         private_dir(&work.subtitles())?;
         work.purge_old();
         Ok(work)
+    }
+
+    fn from_dirs(cache: PathBuf, projects: PathBuf) -> Self {
+        Self(
+            cache,
+            projects,
+            #[cfg(target_os = "macos")]
+            Default::default(),
+        )
+    }
+
+    // Only the native capture command, after writing a pixels-only PNG,
+    // can mark this one file for direct paste. Never retain screen bytes.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn remember_screen_png(&self, path: &Path) {
+        let meta = fs::symlink_metadata(path).ok().filter(|m| {
+            path.parent() == Some(&self.0) && m.is_file() && m.len() <= MAX_INLINE_PNG as u64
+        });
+        if let Ok(mut slot) = self.2.lock() {
+            *slot = meta.map(|meta| ScreenPng {
+                path: path.into(),
+                meta,
+            });
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn take_screen_png(&self, path: &Path) -> Option<Vec<u8>> {
+        let saved = self.2.lock().ok()?.take_if(|s| s.path == path)?;
+        let mut file = File::open(path).ok()?;
+        if !saved.unchanged(&file.metadata().ok()?) {
+            return None;
+        }
+        let mut png = vec![0; saved.meta.len() as usize];
+        file.read_exact(&mut png).ok()?;
+        if !saved.unchanged(&file.metadata().ok()?) || !pixels_only_png(&png) {
+            return None;
+        }
+        Some(png)
     }
 
     // Text exports never enter the asset protocol's work or projects scope.
@@ -326,6 +388,42 @@ pub(crate) async fn work_append(work: State<'_, Work>, request: Request<'_>) -> 
     friendly(work.append(name, data))
 }
 
+// Canvas crops usually fit in one binary request. Large files and uncommon
+// imported PNG formats stay on the bounded work_append path.
+const MAX_PROJECT_PNG: usize = 8 << 20;
+
+async fn store_png(work: &Work, bytes: &[u8]) -> Result<Option<PathBuf>> {
+    use tokio::io::AsyncWriteExt;
+
+    if bytes.len() > MAX_PROJECT_PNG || check_png(bytes).is_err() {
+        return Ok(None);
+    }
+    let path = work.1.join(format!("{}.png", random_name()?));
+    let mut file = tokio::fs::File::from_std(private_file(&path)?);
+    let result = async {
+        file.write_all(bytes).await?;
+        file.flush().await
+    }
+    .await;
+    drop(file);
+    if let Err(e) = result {
+        let _ = remove_if_present(&path);
+        return Err(e.into());
+    }
+    Ok(Some(path))
+}
+
+#[tauri::command]
+pub(crate) async fn persist_png(
+    work: State<'_, Work>,
+    request: Request<'_>,
+) -> Cmd<Option<PathBuf>> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected binary PNG data.".into());
+    };
+    friendly(store_png(&work, bytes).await)
+}
+
 #[tauri::command]
 pub(crate) async fn persist_work(work: State<'_, Work>, path: PathBuf) -> Cmd<PathBuf> {
     let path = friendly(work.checked_media(&path))?;
@@ -440,6 +538,31 @@ pub(crate) fn check_png(bytes: &[u8]) -> Result<(u32, u32)> {
         "Choose a still RGB or RGBA screenshot."
     );
     Ok((w, h))
+}
+
+// If the native writer ever starts embedding EXIF, text or other ancillary
+// chunks, fall back to the existing decode-to-pixels path.
+#[cfg(target_os = "macos")]
+fn pixels_only_png(bytes: &[u8]) -> bool {
+    if check_png(bytes).is_err() {
+        return false;
+    }
+    let mut chunks = &bytes[8..];
+    let mut data = false;
+    while let Some(header) = chunks.get(..8) {
+        let len = u32::from_be_bytes(header[..4].try_into().unwrap()) as usize;
+        match &header[4..] {
+            b"IHDR" if !data => (),
+            b"IDAT" => data = true,
+            b"IEND" => return data && chunks.len() == 12,
+            _ => return false,
+        }
+        let Some(rest) = chunks.get(12 + len..) else {
+            return false;
+        };
+        chunks = rest;
+    }
+    false
 }
 
 fn export_input(work: &Work, body: &InvokeBody) -> Result<Output> {
@@ -664,6 +787,8 @@ pub(crate) async fn copy_image(
         .try_acquire()
         .map_err(|_| "Already copying an image.")?;
     let source = friendly(export_input(&work, request.body()))?;
+    #[cfg(target_os = "macos")]
+    let store = work.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
         friendly((|| {
@@ -672,13 +797,17 @@ pub(crate) async fn copy_image(
             limits.max_image_width = Some(16384);
             limits.max_image_height = Some(16384);
             let image = match source {
-                // Screen and project files may carry metadata. Keep decoding
-                // those into plain pixels before sending them to the clipboard.
+                // Imported and project files may carry metadata. Only a fresh
+                // native screenshot can skip decoding and copying the raster.
                 Output::File(path) => {
                     ensure!(
                         path.extension().is_some_and(|v| v == "png"),
                         "Copy a PNG image."
                     );
+                    #[cfg(target_os = "macos")]
+                    if let Some(bytes) = store.take_screen_png(&path) {
+                        return paste_png(bytes);
+                    }
                     let mut reader = image::ImageReader::open(path)?;
                     reader.limits(limits);
                     reader.decode()?
@@ -726,11 +855,96 @@ pub(crate) fn open_link(app: AppHandle, url: String) -> Cmd<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample_png() -> Vec<u8> {
+        let mut png = Vec::new();
+        image::DynamicImage::new_rgba8(32, 24)
+            .write_to(&mut io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        png
+    }
+
+    #[tokio::test]
+    async fn one_request_png_storage_is_private_and_never_uses_staging() {
+        let dir = std::env::temp_dir().join(random_name().unwrap());
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
+        private_dir(&work.0).unwrap();
+        private_dir(&work.1).unwrap();
+        let png = sample_png();
+        let path = store_png(&work, &png).await.unwrap().unwrap();
+        assert_eq!(path.parent(), Some(work.1.as_path()));
+        assert_eq!(fs::read(work.checked_media(&path).unwrap()).unwrap(), png);
+        assert_eq!(fs::read_dir(&work.0).unwrap().count(), 0);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+        }
+        work.remove(&path).unwrap();
+        assert!(store_png(&work, b"wrong format").await.unwrap().is_none());
+        assert!(
+            store_png(&work, &png[..png.len() - 1])
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            store_png(&work, &vec![0; MAX_PROJECT_PNG + 1])
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(fs::read_dir(&work.1).unwrap().count(), 0);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn direct_paste_is_one_shot_for_unmodified_native_screen_pixels_only() {
+        use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
+
+        let dir = std::env::temp_dir().join(random_name().unwrap());
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
+        private_dir(&work.0).unwrap();
+        private_dir(&work.1).unwrap();
+        let screen = work.allocate("png").unwrap();
+        let imported = work.allocate("png").unwrap();
+        let project = work.1.join(screen.file_name().unwrap());
+        let png = sample_png();
+        for path in [&screen, &imported, &project] {
+            fs::write(path, &png).unwrap();
+        }
+        work.remember_screen_png(&screen);
+        assert!(work.take_screen_png(&imported).is_none());
+        assert!(work.take_screen_png(&project).is_none());
+        assert_eq!(work.clone().take_screen_png(&screen).unwrap(), png);
+        assert!(work.take_screen_png(&screen).is_none());
+
+        // Even a replacement with identical bytes no longer has provenance.
+        work.remember_screen_png(&screen);
+        fs::rename(&imported, &screen).unwrap();
+        assert!(work.take_screen_png(&screen).is_none());
+        work.remember_screen_png(&project);
+        assert!(work.take_screen_png(&project).is_none());
+
+        let mut tagged = Vec::new();
+        let mut encoder = PngEncoder::new(&mut tagged);
+        encoder.set_exif_metadata(b"private".to_vec()).unwrap();
+        encoder
+            .write_image(&[3, 5, 6, 255], 1, 1, ExtendedColorType::Rgba8)
+            .unwrap();
+        assert!(check_png(&tagged).is_ok());
+        fs::write(&screen, tagged).unwrap();
+        work.remember_screen_png(&screen);
+        assert!(work.take_screen_png(&screen).is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn camera_cache_is_private_and_never_purged_while_in_use() {
         let dir = std::env::temp_dir().join(random_name().unwrap());
-        let work = Work(dir.join("work"), dir.join("projects"));
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
         private_dir(&work.0).unwrap();
         let (raw, guard) = camera_file(&work.0).unwrap();
         let (paused, lease) = camera_file(&work.0).unwrap();
@@ -755,13 +969,10 @@ mod tests {
     #[test]
     fn raw_png_roundtrip_does_not_stage_files() {
         let dir = std::env::temp_dir().join(random_name().unwrap());
-        let work = Work(dir.join("work"), dir.join("projects"));
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
         private_dir(&work.0).unwrap();
         private_dir(&work.1).unwrap();
-        let mut png = Vec::new();
-        image::DynamicImage::new_rgba8(32, 24)
-            .write_to(&mut io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
+        let png = sample_png();
         let request = InvokeBody::Raw(png.clone());
         let output = export_input(&work, &request).unwrap();
         let title = suggested_name(&request, Some("R%C3%A9sum%C3%A9%20%2B%20Chart.png"));
@@ -836,7 +1047,7 @@ mod tests {
     #[test]
     fn subtitles_are_local_text_exports_only() {
         let dir = std::env::temp_dir().join(random_name().unwrap());
-        let work = Work(dir.join("work"), dir.join("projects"));
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
         private_dir(&work.subtitles()).unwrap();
         let path = work.allocate("srt").unwrap();
         assert_eq!(path.parent(), Some(work.subtitles().as_path()));
@@ -861,7 +1072,7 @@ mod tests {
     fn guard_directory_and_links() {
         let dir = std::env::temp_dir().join(random_name().unwrap());
         private_dir(&dir).unwrap();
-        let work = Work(dir.clone(), dir.join("saved"));
+        let work = Work::from_dirs(dir.clone(), dir.join("saved"));
         let target = work.allocate("png").unwrap();
         assert!(work.allocate("../x").is_err());
         private_file(&target).unwrap();
@@ -892,7 +1103,7 @@ mod tests {
     #[test]
     fn project_copies_have_independent_names_and_removal() {
         let dir = std::env::temp_dir().join(random_name().unwrap());
-        let work = Work(dir.join("work"), dir.join("projects"));
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
         private_dir(&work.0).unwrap();
         private_dir(&work.1).unwrap();
         let staged = work.allocate("mp4").unwrap();
@@ -930,7 +1141,7 @@ mod tests {
     #[test]
     fn expiry_only_removes_stale_unpinned_captures() {
         let dir = std::env::temp_dir().join(random_name().unwrap());
-        let work = Work(dir.join("work"), dir.join("projects"));
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
         private_dir(&work.0).unwrap();
         private_dir(&work.1).unwrap();
         let expired = work.allocate("mp4").unwrap();

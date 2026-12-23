@@ -2,7 +2,8 @@
 const CACHE='stillcut-shell-__SHELL_ID__'
 const ASSETS=/*asset-manifest*/[]
 const WALLPAPERS=['/wallpapers/altai.png','/wallpapers/honeywave.jpg','/wallpapers/icecold.png','/wallpapers/altai-thumb.png','/wallpapers/honeywave-thumb.png','/wallpapers/icecold-thumb.png']
-const SHELL=['/app','/stillcut.svg','/icon-192.png','/icon-512.png','/manifest.webmanifest','/glacier.svg','/tide.svg','/iris.svg','/ember.svg','/valley.webp','/summit.webp',...ASSETS]
+const STARTERS=['valley','pulse','summit','focus','poster','intro'].map(id=>'/starters/'+id+'.webp')
+const SHELL=['/app','/stillcut.svg','/icon-192.png','/icon-512.png','/manifest.webmanifest','/glacier.svg','/tide.svg','/iris.svg','/ember.svg','/valley.webp','/summit.webp','/browsers/helium.png',...STARTERS,...ASSETS]
 const IMPORT='stillcut-import'
 async function pruneImports(cache){
   for(const key of await cache.keys()){
@@ -56,8 +57,15 @@ self.addEventListener('fetch',event=>{
   event.respondWith((async()=>{
     const cache=await caches.open(CACHE)
     const key=app?'/app':u.pathname
-    // Keep an app document and its hashed modules on the same revision.
-    // No API responses, shared media or cookies are stored in the shell.
+    // A new navigation should see the latest build even if another editor
+    // still uses this worker. Leave cached HTML + its hashed chunks together
+    // as one offline fallback and never overwrite them with network HTML.
+    if(app&&r.mode==='navigate'){
+      try{
+        const fresh=await fetch(r,{cache:'no-cache'})
+        if(fresh.status<500)return fresh
+      }catch{ /* Offline. Reopen this worker's complete revision. */ }
+    }
     const hit=await cache.match(key)
     if(!hit)return fetch(r)
     // Keep redirect destinations such as /app?import=… intact when reusing

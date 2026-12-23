@@ -151,6 +151,27 @@ await session(async ({ page, load, waitCanvas, click, button, shot, size }) => {
       transformCallback: () => 1,
       convertFileSrc: src => src,
       invoke: async (cmd, args = {}, options = {}) => {
+        if (cmd === 'replay_inbox') return []
+        if (cmd === 'replay_status')
+          return {
+            active: false,
+            starting: false,
+            stopping: false,
+            saving: false,
+            seconds: 0,
+            available: 0,
+            bytes: 0,
+            mic: false,
+            systemAudio: false,
+          }
+        if (cmd === 'active_shortcuts')
+          return {
+            screenshot: { binding: 'CmdOrCtrl+Shift+2', global: true },
+            display: { binding: null, global: false },
+            record: { binding: 'CmdOrCtrl+Shift+6', global: true },
+            replay: { binding: 'CmdOrCtrl+Shift+7', global: true },
+            'toggle-replay': { binding: null, global: false },
+          }
         if (cmd === 'read_text') {
           if (
             options.headers?.['x-private-text'] !== '1' ||

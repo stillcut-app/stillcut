@@ -1,0 +1,14 @@
+Helium Browser app icon
+Artwork by imput and Helium contributors
+https://helium.computer/brand
+
+helium.png is an unmodified copy of the upstream source PNG, raw.png.
+Source and license statement, revision 0bfc68559853520552867c555407592f0279cdc1
+https://github.com/imputnet/helium/blob/0bfc68559853520552867c555407592f0279cdc1/resources/branding/app_icon/raw.png
+https://github.com/imputnet/helium/blob/0bfc68559853520552867c555407592f0279cdc1/README.md#license
+
+The icon is separate artwork under the GNU General Public License, version 3.
+See helium-LICENSE.txt. It comes without warranty.
+This is a product identification reference only. Helium and its marks belong
+to their respective owners. Stillcut has no affiliation with or endorsement
+from imput.

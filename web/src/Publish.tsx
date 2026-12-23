@@ -282,8 +282,13 @@ export function Publish({
                         ? 'Converting media and making a preview…'
                         : Math.round(progress * 100) + '% uploaded'}
                   </p>
-                  <div className="progress">
-                    <span style={{ width: progress * 100 + '%' }} />
+                  <div
+                    className="progress"
+                    role="progressbar"
+                    aria-label={rendering ? 'Render progress' : 'Upload progress'}
+                    aria-valuenow={Math.round(progress * 100)}
+                  >
+                    <span style={{ transform: `scaleX(${progress})` }} />
                   </div>
                 </>
               )}

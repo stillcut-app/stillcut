@@ -1,13 +1,23 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Link2, RefreshCcw, Trash2, Unlink } from 'lucide-react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Check,
+  Link2,
+  MonitorSmartphone,
+  PanelsTopLeft,
+  Plug,
+  RefreshCcw,
+  Server,
+  Trash2,
+  Unlink,
+} from './icons'
 import {
   api,
   connect,
   desktop,
+  fmtBytes,
   href,
   linkDevice,
   localServer,
-  mac,
   message,
   niceDate,
   type Config,
@@ -23,17 +33,20 @@ import {
   IconButton,
   Options,
   PageLink,
-  Select,
   Spinner,
   Toggle,
   useConfig,
+  useShortcuts,
   useToast,
 } from './ui'
 import type { Preferences } from './projects'
 import { version } from './site/catalog'
 import type { UpdateState } from './updater'
+import { LibraryDisplay, WorkspaceStorage } from './dashboard/WorkspaceSettings'
+import './dashboard/settings.css'
 const ReleasePanel = lazy(() => import('./ReleasePanel'))
 const DefaultsPanel = lazy(() => import('./capture/DefaultsPanel'))
+const ShortcutEditor = lazy(() => import('./ShortcutEditor'))
 const Integrations = lazy(() => import('./cloud/Integrations'))
 interface Props {
   update: UpdateState
@@ -63,6 +76,7 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
   )
 }
 type Tab = 'general' | 'server' | 'devices' | 'integrations'
+type Detail = 'updates' | 'keys' | 'capture'
 export function Settings({
   update,
   close,
@@ -81,8 +95,29 @@ export function Settings({
 }: Props) {
   const cfg = useConfig(),
     toast = useToast()
-  const [updates, showUpdates] = useState(false)
-  const [customizing, showDefaults] = useState(false)
+  const shortcuts = useShortcuts()
+  const [detail, open] = useState<Detail>()
+  const rows = useRef<HTMLDivElement>(null)
+  const back = useRef<{ trigger: Detail; top: number } | null>(null)
+  function showDetail(trigger: Detail) {
+    back.current = { trigger, top: rows.current?.scrollTop ?? 0 }
+    open(trigger)
+  }
+  const returnToSettings = () => open(undefined)
+  useLayoutEffect(() => {
+    // These panels replace the dialog contents. Restore the user's place
+    // and keyboard focus when coming back, including after pressing Escape.
+    if (detail) return
+    const pane = rows.current
+    if (!pane) return
+    if (back.current) {
+      pane.scrollTop = back.current.top
+      pane.parentElement
+        ?.querySelector<HTMLButtonElement>('[data-setting="' + back.current.trigger + '"]')
+        ?.focus()
+      back.current = null
+    }
+  }, [detail])
   const [tab, go] = useState<Tab>(
     integrations ? 'integrations' : (error || locked) && desktop ? 'server' : 'general',
   )
@@ -184,27 +219,40 @@ export function Settings({
       toast('Device disconnected')
     }
   }
-  if (customizing)
+  if (detail === 'keys')
     return (
-      <Dialog title="Capture defaults" onClose={() => showDefaults(false)} className="settings-modal">
+      <Dialog
+        title="Keyboard shortcuts"
+        onClose={returnToSettings}
+        locked={busy}
+        className="settings-modal shortcut-modal"
+      >
+        <Suspense fallback={<Spinner />}>
+          <ShortcutEditor close={returnToSettings} busy={busy} working={working} />
+        </Suspense>
+      </Dialog>
+    )
+  if (detail === 'capture')
+    return (
+      <Dialog title="Capture defaults" onClose={returnToSettings} className="settings-modal">
         <Suspense fallback={<Spinner />}>
           <DefaultsPanel
             initial={prefs.captureDefaults}
-            close={() => showDefaults(false)}
+            close={returnToSettings}
             save={captureDefaults => {
               change({ captureDefaults })
-              showDefaults(false)
+              returnToSettings()
             }}
           />
         </Suspense>
       </Dialog>
     )
-  if (updates)
+  if (detail === 'updates')
     return (
       <Dialog title="Updates" onClose={close} locked={busy} className="settings-modal">
         <Suspense fallback={<Spinner />}>
           <ReleasePanel
-            back={() => showUpdates(false)}
+            back={returnToSettings}
             working={working}
             prefs={prefs}
             change={change}
@@ -214,14 +262,47 @@ export function Settings({
       </Dialog>
     )
   return (
-    <Dialog title="Settings" onClose={close} locked={busy} className="settings-modal">
+    <Dialog title="Settings" onClose={close} locked={busy} className="settings-modal settings-panel">
       <Options<Tab>
         label="Settings"
+        className="settings-nav"
         options={[
-          { id: 'general', content: 'General' },
-          { id: 'server', content: 'Server' },
-          { id: 'devices', content: 'Devices' },
-          { id: 'integrations', content: 'Integrations' },
+          {
+            id: 'general',
+            content: (
+              <>
+                <PanelsTopLeft size={16} aria-hidden="true" />
+                General
+              </>
+            ),
+          },
+          {
+            id: 'server',
+            content: (
+              <>
+                <Server size={16} aria-hidden="true" />
+                Server
+              </>
+            ),
+          },
+          {
+            id: 'devices',
+            content: (
+              <>
+                <MonitorSmartphone size={16} aria-hidden="true" />
+                Devices
+              </>
+            ),
+          },
+          {
+            id: 'integrations',
+            content: (
+              <>
+                <Plug size={16} aria-hidden="true" />
+                Integrations
+              </>
+            ),
+          },
         ]}
         value={tab}
         onChange={v => {
@@ -229,7 +310,7 @@ export function Settings({
           setError('')
         }}
       />
-      <div className="settings-rows">
+      <div ref={rows} className="settings-rows" key={tab}>
         {tab === 'integrations' && (
           <Suspense fallback={<Spinner />}>
             <Integrations library={library} server={() => go('server')} />
@@ -237,71 +318,93 @@ export function Settings({
         )}
         {tab === 'general' && (
           <>
-            <Row title="Appearance">
-              <Select
-                label="Appearance"
-                options={[
-                  ['light', 'Light'],
-                  ['dark', 'Dark'],
-                  ['system', 'System'],
-                ]}
-                value={prefs.theme}
-                onChange={v => change({ theme: v as Preferences['theme'] })}
-              />
-            </Row>
-            {reviewSetup && (
-              <Row title="Capture permissions" desc="Check screen, microphone and camera access.">
-                <button className="btn small" onClick={reviewSetup} disabled={busy}>
-                  Review setup
+            <LibraryDisplay theme={prefs.theme} setTheme={theme => change({ theme })} />
+            <WorkspaceStorage
+              library={library}
+              connecting={isLocked}
+              locked={locked}
+              unavailable={!!error}
+              refresh={() => void refreshLibrary()}
+              server={() => go('server')}
+            />
+            <section className="settings-section" aria-label="Capture">
+              <h3>Capture</h3>
+              {reviewSetup && (
+                <Row title="Capture permissions" desc="Check screen, microphone and camera access.">
+                  <button className="btn small" onClick={reviewSetup} disabled={busy}>
+                    Review setup
+                  </button>
+                </Row>
+              )}
+              <Row title="After capture" desc="Look, watermark, name and tags.">
+                <button
+                  type="button"
+                  data-setting="capture"
+                  className="btn"
+                  onClick={() => showDetail('capture')}
+                >
+                  Customize
                 </button>
               </Row>
-            )}
-            <Row title="After capture" desc="Look, watermark, name and tags.">
-              <button type="button" className="btn" onClick={() => showDefaults(true)}>
-                Customize
-              </button>
-            </Row>
-            <Row title="Auto-upload" desc="Upload captures after you finish and copy a link.">
-              <Toggle label="Auto-upload" checked={prefs.auto} onChange={toggleAuto} disabled={busy} />
-            </Row>
-            <Row title="Keep a local project" desc="Save the source when you auto-upload.">
-              <Toggle
-                label="Keep a local project"
-                checked={prefs.saveLocal}
-                onChange={saveLocal => change({ saveLocal })}
-              />
-            </Row>
-            <Row title="Default link expiry">
-              <Expiry label="Default link expiry" value={prefs.ttl} onChange={ttl => change({ ttl })} />
-            </Row>
-            <Row title="Copy direct file link" desc="Use a PNG or MP4 URL for chat playback.">
-              <Toggle
-                label="Copy direct link"
-                checked={prefs.direct}
-                onChange={direct => change({ direct })}
-              />
-            </Row>
-            {desktop ? (
-              <>
-                <Row title="Screenshot">
-                  <kbd>{mac ? '⌘' : 'Ctrl'} Shift 2</kbd>
+              {desktop ? (
+                <Row
+                  title="Keyboard shortcuts"
+                  desc={
+                    shortcuts && !Object.values(shortcuts).some(key => key.binding)
+                      ? 'All shortcuts are off.'
+                      : shortcuts && Object.values(shortcuts).some(key => key.binding && !key.global)
+                        ? 'Some shortcuts need Stillcut in front.'
+                        : 'Screenshots, recording and replay.'
+                  }
+                >
+                  <button
+                    type="button"
+                    className="btn small"
+                    data-setting="keys"
+                    aria-label="Edit keyboard shortcuts"
+                    onClick={() => showDetail('keys')}
+                    disabled={busy}
+                  >
+                    Edit
+                  </button>
                 </Row>
-                <Row title="Start or stop recording">
-                  <kbd>{mac ? '⌘' : 'Ctrl'} Shift 6</kbd>
+              ) : (
+                <Row title="Desktop shortcuts" desc="Capture from other apps using a global shortcut.">
+                  <PageLink path="/download" className="btn small">
+                    Downloads
+                  </PageLink>
                 </Row>
-              </>
-            ) : (
-              <Row title="Desktop shortcuts" desc="Capture from other apps using a global shortcut.">
-                <PageLink path="/download" className="btn small">
-                  Downloads
-                </PageLink>
+              )}
+            </section>
+            <section className="settings-section" aria-label="Sharing">
+              <h3>Sharing</h3>
+              <Row title="Auto-upload" desc="Upload captures after you finish and copy a link.">
+                <Toggle label="Auto-upload" checked={prefs.auto} onChange={toggleAuto} disabled={busy} />
               </Row>
-            )}
+              <Row title="Keep a local project" desc="Save the source when you auto-upload.">
+                <Toggle
+                  label="Keep a local project"
+                  checked={prefs.saveLocal}
+                  onChange={saveLocal => change({ saveLocal })}
+                />
+              </Row>
+              <Row title="Default link expiry">
+                <Expiry label="Default link expiry" value={prefs.ttl} onChange={ttl => change({ ttl })} />
+              </Row>
+              <Row title="Copy direct file link" desc="Use a PNG or MP4 URL for chat playback.">
+                <Toggle
+                  label="Copy direct link"
+                  checked={prefs.direct}
+                  onChange={direct => change({ direct })}
+                />
+              </Row>
+            </section>
           </>
         )}
         {tab === 'server' && (
           <>
             <div className="settings-detail">
+              <h3>Connection</h3>
               {desktop ? (
                 <form
                   onSubmit={e => {
@@ -381,8 +484,27 @@ export function Settings({
                 </div>
               )}
             </div>
+            {!error && cfg.limit > 0 && cfg.seconds > 0 && cfg.libraryLimit > 0 && (
+              <section className="settings-section settings-limits" aria-label="Server limits">
+                <h3>Server limits</h3>
+                <dl>
+                  <div>
+                    <dt>Per upload</dt>
+                    <dd>{fmtBytes(cfg.limit)}</dd>
+                  </div>
+                  <div>
+                    <dt>Video length</dt>
+                    <dd>{cfg.seconds % 60 ? cfg.seconds + ' sec' : cfg.seconds / 60 + ' min'}</dd>
+                  </div>
+                  <div>
+                    <dt>Library total</dt>
+                    <dd>{fmtBytes(cfg.libraryLimit)}</dd>
+                  </div>
+                </dl>
+              </section>
+            )}
             {library && (
-              <Row title="Delete shared library" desc="Remove uploads and disconnect all devices.">
+              <Row title="Delete shared library" desc="Remove cloud projects, shared links and API keys.">
                 <IconButton
                   label="Delete shared library"
                   className="danger"
@@ -398,6 +520,7 @@ export function Settings({
         {tab === 'devices' && (
           <>
             <div className="settings-detail">
+              <h3>Pair a device</h3>
               <p>
                 Pair devices to edit cloud projects and manage shared links. Keep a second device linked
                 before clearing browser data.
@@ -493,7 +616,13 @@ export function Settings({
       </div>
       <ErrorText error={fail} />
       <div className="settings-foot">
-        <button type="button" className="settings-news" onClick={() => showUpdates(true)} disabled={busy}>
+        <button
+          type="button"
+          data-setting="updates"
+          className="settings-news"
+          onClick={() => showDetail('updates')}
+          disabled={busy}
+        >
           Stillcut {desktop ? version : cfg.version}
           <b>{update.version ? 'Update available' : 'What’s new'}</b>
         </button>
@@ -507,7 +636,7 @@ export function Settings({
           label={remove === 'all' ? 'Delete library' : 'Disconnect'}
           body={
             remove === 'all'
-              ? 'All links and hosted files in this library will be removed. This can’t be undone. Local projects stay on your devices.'
+              ? 'This permanently deletes every cloud project and shared link, revokes API keys and disconnects all devices. Local projects stay on your devices.'
               : 'This device will lose control of shared files until you pair it again. Its local projects stay on the device.'
           }
           onClose={() => setRemove(undefined)}

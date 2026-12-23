@@ -1,7 +1,14 @@
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import type { CaptureOptions, NativeCaps, NativeVideo, Region, Source, VideoControls } from './types'
 
-export const capabilities = () => invoke<NativeCaps>('capture_caps')
+// A global shortcut can arrive before the first paint. Reuse an in-flight
+// query, but never cache a monitor configuration across launcher sessions.
+let querying: Promise<NativeCaps> | undefined
+export function capabilities() {
+  return (querying ??= invoke<NativeCaps>('capture_caps').finally(() => {
+    querying = undefined
+  }))
+}
 export const checkEncoder = () => invoke<{ ready: boolean; message: string }>('encoder_check')
 export async function getOverlayCameras(platform?: NativeCaps['platform']) {
   if (platform === 'macos') {
@@ -11,7 +18,7 @@ export async function getOverlayCameras(platform?: NativeCaps['platform']) {
   }
   return invoke<Array<{ id: string; name: string }>>('capture_cameras')
 }
-export const getSources = () => invoke<Source[]>('capture_sources')
+export const getSources = (includeWindows = true) => invoke<Source[]>('capture_sources', { includeWindows })
 export const sourcePreview = (id: string) => invoke<string>('capture_preview', { id })
 export const takeStill = (id: string, overlay: boolean, recording = false) =>
   invoke<string>('screenshot', { id, overlay, recording })
@@ -25,6 +32,7 @@ export const macPicker = (kind: Source['kind']): Source => ({
 })
 export const screenSettings = () => invoke<void>('open_permission_settings', { kind: 'screen' })
 export const imageSrc = (path: string) => convertFileSrc(path)
+export const revealFrame = (path: string) => invoke<void>('frame_ready', { path })
 export const resetWindow = (mode: 'launcher' | 'editor' = 'launcher') => invoke<void>('layout', { mode })
 export const discardFrame = (path: string) => invoke<void>('work_remove', { path }).catch(() => undefined)
 

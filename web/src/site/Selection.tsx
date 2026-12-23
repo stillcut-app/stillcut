@@ -1,15 +1,5 @@
-import { useRef, useState, type PointerEvent, type KeyboardEvent, type CSSProperties } from 'react'
-import {
-  ArrowUpRight,
-  Check,
-  Copy,
-  MousePointer2,
-  MoveUpRight,
-  Undo2,
-  Square,
-  Pen,
-  Download,
-} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
+import { ArrowUpRight, Check, Copy, MousePointer2, MoveUpRight, Undo2, Square, Pen, Download } from '../icons'
 import {
   encodeSelection,
   initialArea,
@@ -25,7 +15,17 @@ import { save } from '../platform'
 type History = { area: Area; marks: Mark[] }
 type Mode = 'move' | Mark['shape']
 type Pair = [number, number]
-type Gesture = { action: string; p: Pair; original: History; id: number; path: Pair[] }
+type Gesture = {
+  action: string
+  original: History
+  id: number
+  picture: HTMLDivElement
+  p: Pair
+  area: Area
+  path: Pair[]
+  pending: Pair[]
+  frame?: number
+}
 const clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(v, hi)))
 const tools = [
   ['move', MousePointer2, 'Move selection'],
@@ -34,6 +34,19 @@ const tools = [
   ['pen', Pen, 'Draw freehand'],
 ] as const
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+function drawing(action: string): action is Mark['shape'] {
+  return action === 'arrow' || action === 'box' || action === 'pen'
+}
+function point(rect: DOMRect, x: number, y: number): Pair {
+  return [clamp(((x - rect.left) * W) / rect.width, 0, W), clamp(((y - rect.top) * H) / rect.height, 0, H)]
+}
+function position([x, y, width, height]: Area) {
+  return {
+    transform: `translate(${(x / width) * 100}%, ${(y / height) * 100}%)`,
+    width: (width / W) * 100 + '%',
+    height: (height / H) * 100 + '%',
+  }
+}
 function change(a: Area, action: string, dx: number, dy: number): Area {
   const [x, y, w, h] = a
   if (action === 'move') return [clamp(x + dx, 0, W - w), clamp(y + dy, 0, H - h), w, h]
@@ -48,11 +61,23 @@ export function Selection() {
   const [doc, update] = useState<History>({ area: initialArea, marks: [] })
   const history = useRef<History[]>([])
   const [mode, tool] = useState<Mode>('move')
-  const [dragging, setDragging] = useState(false)
+  const [dragging, setDragging] = useState('')
   const [copied, confirm] = useState(false)
-  const [x, y, width, height] = doc.area
+  const [, y, width, height] = doc.area
   const gesture = useRef<Gesture | null>(null)
+  const guide = useRef<HTMLDivElement>(null)
+  const label = useRef<HTMLSpanElement>(null)
+  const line = useRef<SVGPolylineElement>(null)
+  const box = useRef<SVGRectElement>(null)
   const toast = useToast()
+  useEffect(
+    () => () => {
+      const frame = gesture.current?.frame
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      gesture.current = null
+    },
+    [],
+  )
   const remember = (data: History) => {
     history.current.push(data)
     if (history.current.length > 40) history.current.shift()
@@ -62,64 +87,117 @@ export function Selection() {
     const prior = history.current.pop()
     if (prior) update(prior)
   }
-  function point(e: PointerEvent<HTMLDivElement>): Pair {
-    const rect = e.currentTarget.getBoundingClientRect()
-    return [
-      clamp(((e.clientX - rect.left) * W) / rect.width, 0, W),
-      clamp(((e.clientY - rect.top) * H) / rect.height, 0, H),
-    ]
-  }
   function start(e: PointerEvent<HTMLDivElement>) {
     if (gesture.current || e.button !== 0) return
     const action = (e.target as HTMLElement).dataset.handle || mode
-    if (!['move', ...handles].includes(action) && doc.marks.length === 30) {
+    if (drawing(action) && doc.marks.length === 30) {
       toast('Open the editor to add more annotations.', 'info')
       return
     }
-    const p = point(e)
-    e.currentTarget.setPointerCapture(e.pointerId)
-    gesture.current = { p, action, original: doc, id: e.pointerId, path: [p] }
-    setDragging(true)
+    const picture = e.currentTarget
+    const p = point(picture.getBoundingClientRect(), e.clientX, e.clientY)
+    picture.setPointerCapture(e.pointerId)
+    gesture.current = {
+      p,
+      action,
+      picture,
+      original: doc,
+      id: e.pointerId,
+      path: [p],
+      area: doc.area,
+      pending: [],
+    }
+    setDragging(action)
     e.preventDefault()
+  }
+  function show(area: Area, moving = false) {
+    if (!guide.current || !label.current) return
+    const [, top, w, h] = area
+    const next = position(area)
+    const offset = top < 150 ? '12px' : '-34px'
+    if (label.current.style.top !== offset) label.current.style.top = offset
+    guide.current.style.transform = next.transform
+    if (moving) return
+    guide.current.style.width = next.width
+    guide.current.style.height = next.height
+    const text = `${w} × ${h}`
+    if (label.current.textContent !== text) label.current.textContent = text
+  }
+  // Pointer input may arrive much faster than the display. Paint only the
+  // live shape per frame, leaving committed SVGs, the Edit URL and history alone.
+  function preview(g: Gesture) {
+    g.frame = undefined
+    if (gesture.current !== g) return
+    const rect = g.picture.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const [x, y] = g.p
+    const [r, b] = point(rect, ...g.pending.at(-1)!)
+    if (g.action === 'pen') {
+      for (const sample of g.pending) {
+        const q = point(rect, ...sample)
+        const last = g.path.at(-1)!
+        if (Math.hypot(last[0] - q[0], last[1] - q[1]) >= 5) g.path.push(q)
+        if (g.path.length > 150) g.path = g.path.filter((_, i) => !(i % 2))
+      }
+    } else if (drawing(g.action)) {
+      if (Math.abs(r - x) + Math.abs(b - y) >= 5 || g.path.length > 1) g.path = [g.p, [r, b]]
+    } else {
+      g.area = change(g.original.area, g.action, r - x, b - y)
+      show(g.area, g.action === 'move')
+    }
+    g.pending.length = 0
+    if (g.path.length < 2) return
+    if (g.action === 'box' && box.current) {
+      box.current.setAttribute('x', String(Math.min(x, r)))
+      box.current.setAttribute('y', String(Math.min(y, b)))
+      box.current.setAttribute('width', String(Math.abs(r - x)))
+      box.current.setAttribute('height', String(Math.abs(b - y)))
+    } else line.current?.setAttribute('points', g.path.join(' '))
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const g = gesture.current
     if (!g || g.id !== e.pointerId) return
-    const q = point(e)
-    const dx = q[0] - g.p[0],
-      dy = q[1] - g.p[1]
-    if (g.action === 'pen' || g.action === 'arrow' || g.action === 'box') {
-      if (Math.abs(dx) + Math.abs(dy) < 5 && g.path.length === 1) return
-      if (g.action === 'pen') {
-        const last = g.path.at(-1)!
-        if (Math.hypot(last[0] - q[0], last[1] - q[1]) >= 5) g.path.push(q)
-        if (g.path.length > 150) g.path = g.path.filter((_, i) => !(i % 2))
-      } else g.path = [g.p, q]
-      update({ ...g.original, marks: [...g.original.marks, { shape: g.action, points: [...g.path] }] })
+    if (g.action === 'pen') {
+      for (const p of e.nativeEvent.getCoalescedEvents?.() || []) g.pending.push([p.clientX, p.clientY])
+      if (g.pending.length > 256) g.pending = g.pending.slice(-256)
     } else {
-      update({ ...g.original, area: change(g.original.area, g.action, dx, dy) })
+      g.pending.length = 0
     }
+    g.pending.push([e.clientX, e.clientY])
+    if (g.frame === undefined) g.frame = requestAnimationFrame(() => preview(g))
   }
   function end(e: PointerEvent<HTMLDivElement>) {
     const g = gesture.current
     if (!g || e.pointerId !== g.id) return
-    if (e.type === 'pointercancel') update(g.original)
-    else if (g.original !== doc) {
-      remember(g.original)
-      update({ ...doc })
+    if (e.type === 'lostpointercapture' && e.target !== e.currentTarget) return
+    if (g.frame !== undefined) cancelAnimationFrame(g.frame)
+    if (e.type === 'pointerup') {
+      // The final sample can arrive before the first animation frame.
+      g.pending.push([e.clientX, e.clientY])
+      preview(g)
+      if (drawing(g.action) && g.path.length > 1) {
+        remember(g.original)
+        update({ ...g.original, marks: [...g.original.marks, { shape: g.action, points: g.path }] })
+      } else if (g.area.some((value, i) => value !== g.original.area[i])) {
+        remember(g.original)
+        update({ ...g.original, area: g.area })
+      }
+    } else {
+      show(g.original.area)
     }
     gesture.current = null
-    setDragging(false)
+    setDragging('')
   }
   function keys(e: KeyboardEvent<HTMLDivElement>) {
     const dx = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
     if (!dx && !dy) return
     e.preventDefault()
+    if (gesture.current) return
     remember(doc)
     update({ ...doc, area: change(doc.area, e.shiftKey ? 'se' : 'move', dx * 16, dy * 16) })
   }
-  const hash = encodeSelection(doc.area, doc.marks)
+  const hash = useMemo(() => encodeSelection(doc.area, doc.marks), [doc])
   async function copy() {
     try {
       const data = renderSelection(hash)
@@ -148,6 +226,7 @@ export function Selection() {
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
+        onLostPointerCapture={end}
         tabIndex={0}
         role="group"
         aria-label="Sample screenshot. Move with arrow keys. Hold Shift to resize."
@@ -200,25 +279,30 @@ export function Selection() {
                 />
               )
             })}
+            {dragging === 'box' && <rect ref={box} />}
+            {(dragging === 'pen' || dragging === 'arrow') && (
+              <polyline ref={line} markerEnd={dragging === 'arrow' ? 'url(#arrow-tip)' : undefined} />
+            )}
           </g>
         </svg>
-        <div
-          className={'area-guide' + (dragging ? ' active' : '')}
-          style={{
-            left: (x / W) * 100 + '%',
-            top: (y / H) * 100 + '%',
-            width: (width / W) * 100 + '%',
-            height: (height / H) * 100 + '%',
-          }}
-        >
-          <span className="area-readout" style={{ '--tag-y': y < 150 ? '12px' : '-34px' } as CSSProperties}>
-            {width} × {height}
+        <div ref={guide} className={'area-guide' + (dragging ? ' active' : '')} style={position(doc.area)}>
+          <span ref={label} className="area-readout" style={{ top: y < 150 ? '12px' : '-34px' }}>
+            {`${width} × ${height}`}
           </span>
           {handles.map(h => (
             <i key={h} data-handle={h} />
           ))}
           {!dragging && mode === 'move' && !history.current.length && (
-            <MousePointer2 className="demo-cursor" size={30} fill="#11151d" color="white" />
+            <MousePointer2
+              className="demo-cursor"
+              size={30}
+              weight="fill"
+              color="#11151d"
+              stroke="white"
+              strokeWidth={17}
+              strokeLinejoin="round"
+              paintOrder="stroke fill"
+            />
           )}
         </div>
       </div>
@@ -233,7 +317,7 @@ export function Selection() {
             aria-label={label}
             onClick={() => tool(key)}
           >
-            <Icon size={18} fill={key === 'move' ? 'currentColor' : 'none'} />
+            <Icon size={18} weight={key === 'move' ? 'fill' : 'regular'} />
           </button>
         ))}
         <i />

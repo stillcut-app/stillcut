@@ -6,7 +6,10 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     path::Path,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -30,9 +33,12 @@ pub(super) fn program() -> Command {
 
 pub(super) struct Encoder {
     child: Child,
+    #[cfg(windows)]
+    _replay_job: Option<super::replay_system::Job>,
     log: Option<JoinHandle<String>>,
     piped: bool,
     camera: bool,
+    replay: bool,
     progress: Option<Progress>,
 }
 
@@ -40,6 +46,7 @@ pub(super) struct Encoder {
 // composed output, without sending pixels or camera metadata to the UI.
 struct Progress {
     last: Arc<Mutex<Option<Instant>>>,
+    position_us: Arc<AtomicU64>,
     reader: JoinHandle<()>,
 }
 
@@ -47,6 +54,8 @@ impl Progress {
     fn start(output: ChildStdout) -> Self {
         let last = Arc::new(Mutex::new(None));
         let pulse = last.clone();
+        let position_us = Arc::new(AtomicU64::new(0));
+        let clock = position_us.clone();
         let reader = thread::spawn(move || {
             let mut frames = 0;
             for line in BufReader::new(output)
@@ -60,10 +69,19 @@ impl Progress {
                 {
                     frames = count;
                     *pulse.lock().unwrap() = Some(Instant::now());
+                } else if let Some(value) = line
+                    .strip_prefix("out_time_us=")
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                {
+                    clock.fetch_max(value, Ordering::Relaxed);
                 }
             }
         });
-        Self { last, reader }
+        Self {
+            last,
+            position_us,
+            reader,
+        }
     }
 
     fn age(&self) -> Option<Duration> {
@@ -85,6 +103,8 @@ pub(super) struct Encoding {
     pub(super) overlay: Option<Overlay>,
     // On Windows a raw WASAPI feed occupies stdin instead of a 'q' command.
     pub(super) loopback: bool,
+    // In replay mode the destination is a private spool directory.
+    pub(super) replay: bool,
 }
 
 // Keep capture and input responsive on large screens. Only open a second
@@ -127,6 +147,7 @@ impl Encoding {
             filter_threads,
             overlay: None,
             loopback: false,
+            replay: false,
         }
     }
 
@@ -161,9 +182,6 @@ impl Encoding {
             &self.threads.to_string(),
             "-pix_fmt",
             "yuv420p",
-            // Keep pause segments compatible if a monitor mode changes.
-            "-video_track_timescale",
-            "90000",
         ]);
     }
 }
@@ -186,9 +204,10 @@ impl Encoder {
             "The encoder needs a dedicated system audio pipe."
         );
         let piped = piped || encoding.loopback;
-        let progress = encoding.overlay.is_some() || encoding.loopback;
+        let progress = encoding.overlay.is_some() || encoding.loopback || encoding.replay;
         if progress {
-            cmd.args(["-progress", "pipe:1", "-stats_period", "0.5"]);
+            let interval = if encoding.replay { "0.1" } else { "0.5" };
+            cmd.args(["-progress", "pipe:1", "-stats_period", interval]);
         }
         if let Some(overlay) = encoding.overlay {
             // Screen is input zero. Only opted-in audio sources precede the
@@ -222,6 +241,8 @@ impl Encoder {
                         // output. Follow DirectShow timestamps for the mic.
                         // Either input ending must terminate the recording.
                         "[2:a:0]aresample=48000:async=1000:first_pts=0[mic];[1:a:0][mic]amix=inputs=2:duration=shortest:dropout_transition=0[mix]"
+                    } else if encoding.replay {
+                        "[1:a:0][2:a:0]amix=inputs=2:duration=shortest:dropout_transition=0[mix]"
                     } else {
                         "[1:a:0][2:a:0]amix=inputs=2:duration=longest:dropout_transition=0[mix]"
                     },
@@ -233,21 +254,40 @@ impl Encoder {
         }
         if audio > 0 {
             cmd.args(["-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"]);
-            if piped || encoding.overlay.is_some() {
+            if piped || encoding.overlay.is_some() || encoding.replay {
                 cmd.arg("-shortest");
             }
         }
         encoding.configure(cmd);
-        cmd.args(["-movflags", "+faststart", "-map_metadata", "-1", "-n"])
-            .arg(path)
-            .stdin(Stdio::piped())
+        cmd.args(["-map_metadata", "-1", "-n"]);
+        if encoding.replay {
+            super::replay_system::configure(cmd, path)?;
+        } else {
+            // Keep pause segments compatible if a monitor mode changes.
+            cmd.args(["-video_track_timescale", "90000", "-movflags", "+faststart"])
+                .arg(path);
+        }
+        cmd.stdin(Stdio::piped())
             .stdout(if progress {
                 Stdio::piped()
             } else {
                 Stdio::null()
             })
             .stderr(Stdio::piped());
+        #[cfg(windows)]
+        let job = encoding
+            .replay
+            .then(super::replay_system::Job::new)
+            .transpose()?;
         let mut child = cmd.spawn().context(ENCODER_HELP)?;
+        #[cfg(windows)]
+        if let Some(job) = &job
+            && let Err(error) = job.attach(&child)
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
         let progress = child.stdout.take().map(Progress::start);
         let mut err = child.stderr.take().context("No recording error stream.")?;
         let log = thread::spawn(move || {
@@ -269,9 +309,12 @@ impl Encoder {
         });
         Ok(Self {
             child,
+            #[cfg(windows)]
+            _replay_job: job,
             log: Some(log),
             piped,
             camera: encoding.overlay.is_some(),
+            replay: encoding.replay,
             progress,
         })
     }
@@ -291,11 +334,22 @@ impl Encoder {
         self.exited() || self.progress.as_ref().is_some_and(Progress::stalled)
     }
 
+    pub(super) fn media_seconds(&self) -> f64 {
+        self.progress.as_ref().map_or(0., |p| {
+            p.position_us.load(Ordering::Relaxed) as f64 / 1_000_000.
+        })
+    }
+
     pub fn ready(&mut self) -> Result<()> {
         if self.progress.is_some() {
             let deadline = Instant::now() + Duration::from_secs(8);
             loop {
                 if self.exited() {
+                    if self.replay {
+                        bail!(
+                            "Could not start Instant Replay. Check the selected display, audio inputs and FFmpeg segment support."
+                        );
+                    }
                     if !self.camera {
                         bail!(
                             "Could not start system audio. Check playback and the FFmpeg audio encoders."
@@ -309,6 +363,11 @@ impl Encoder {
                     return Ok(());
                 }
                 if Instant::now() >= deadline {
+                    if self.replay {
+                        bail!(
+                            "Instant Replay received no frames in time. Check the display and audio permissions."
+                        );
+                    }
                     if !self.camera {
                         bail!(
                             "System audio did not start in time. Check playback or turn off system audio."

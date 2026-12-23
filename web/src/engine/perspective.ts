@@ -145,9 +145,14 @@ function renderer(canvas: HTMLCanvasElement) {
 
 // A software fallback for WebViews with graphics acceleration disabled.
 // Each tile samples the same projective transform used for hit testing.
-function tilePlane(ctx: CanvasRenderingContext2D, plane: HTMLCanvasElement, g: Geometry) {
-  const cols = Math.max(8, Math.min(42, Math.ceil(plane.width / 40)))
-  const rows = Math.max(8, Math.min(42, Math.ceil(plane.height / 40)))
+function tilePlane(ctx: CanvasRenderingContext2D, plane: HTMLCanvasElement, g: Geometry, live = false) {
+  // In a software WebView the old maximum was 1,764 draw calls per pose.
+  // Keep full precision at steep angles, on pause and in every export.
+  const moderate = live && Math.max(Math.abs(g.tx), Math.abs(g.ty)) < 30
+  const step = moderate ? 68 : 40
+  const limit = moderate ? 24 : 42
+  const cols = Math.max(8, Math.min(limit, Math.ceil(plane.width / step)))
+  const rows = Math.max(8, Math.min(limit, Math.ceil(plane.height / step)))
   const tw = g.width / cols,
     th = g.height / rows
   const sw = plane.width / cols,
@@ -172,6 +177,10 @@ function tilePlane(ctx: CanvasRenderingContext2D, plane: HTMLCanvasElement, g: G
     }
 }
 
+function playbackTiles(ctx: CanvasRenderingContext2D, plane: HTMLCanvasElement, g: Geometry) {
+  tilePlane(ctx, plane, g, true)
+}
+
 export class Perspective {
   readonly surface = document.createElement('canvas')
   readonly plane = document.createElement('canvas')
@@ -184,12 +193,14 @@ export class Perspective {
     upload: boolean,
     motion?: CameraMotion,
     preview = false,
+    live = false,
   ) {
     if (this.gpu?.draw(ctx, this.plane, g, upload, motion, preview)) return
+    const project = live ? playbackTiles : tilePlane
     if (motion) {
       this.shutter ??= new SoftwareShutter()
-      this.shutter.draw(ctx, this.plane, g, motion, preview, tilePlane)
-    } else tilePlane(ctx, this.plane, g)
+      this.shutter.draw(ctx, this.plane, g, motion, preview, project)
+    } else project(ctx, this.plane, g)
   }
 
   dispose() {

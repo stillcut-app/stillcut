@@ -384,6 +384,14 @@
 .file-tools {
   gap: 1px;
 }
+.project-detail-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.project-detail-tools .btn {
+  flex: 1;
+}
 .file-tools .icon-btn {
   width: 28px;
   height: 28px;

@@ -83,13 +83,24 @@ await session(async ({ load, page, click, button, s, size, shot, waitCanvas, run
   await click('Undo selection change')
   assert.equal(await page.locator('.area-readout').textContent(), old)
   const rect = await area.boundingBox()
-  const line = async (dx, dy) => {
+  const line = async (dx, dy, held) => {
     await page.mouse.move(rect.x + rect.width * 0.31, rect.y + rect.height * 0.42)
     await page.mouse.down()
     await page.mouse.move(rect.x + rect.width * dx, rect.y + rect.height * dy, { steps: 10 })
+    if (held) await held()
     await page.mouse.up()
   }
-  await line(0.34, 0.44)
+  const guideLeft = (await page.locator('.area-guide').boundingBox()).x
+  const original = await page.locator('.edit-link').getAttribute('href')
+  await line(0.34, 0.44, async () => {
+    // The local preview moves before release, without generating a new
+    // editor URL on every pointer event.
+    await page.waitForFunction(
+      x => document.querySelector('.area-guide').getBoundingClientRect().x > x + 5,
+      guideLeft,
+    )
+    assert.equal(await page.locator('.edit-link').getAttribute('href'), original)
+  })
   assert(!(await page.locator('.edit-link').getAttribute('href')).includes('376,190'))
   await click('Draw an arrow')
   await line(0.54, 0.55)

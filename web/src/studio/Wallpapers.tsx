@@ -1,103 +1,41 @@
 import { useEffect, useRef, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
-import { Check, ImagePlus, Monitor, Search, ArrowUpRight } from 'lucide-react'
+import { installed, stockImage, stockId, needsDownload, fileSize, type Stock } from './stock'
+import { Thumbnail } from './WallpaperTile'
+import { Check, CloudDownload, ImagePlus, Search, ArrowUpRight } from 'lucide-react'
 import { Dialog, ErrorText, Options, Spinner } from '../ui'
 import { desktop, mac, message, openBrowser } from '../platform'
 import './wallpapers.css'
 
-type Stock = { id: string; title: string; system: 'macOS' | 'Windows' | 'Linux' }
-type Tab = 'installed' | 'kde' | 'files'
+type Tab = 'installed' | 'kde' | 'files' | 'originals'
 const gallery = [
   ['Altai', 'altai.png', 'Alesya Khoteeva'],
   ['Honeywave', 'honeywave.jpg', 'Ken Vermette'],
   ['Ice Cold', 'icecold.png', 'Santiago Cézar'],
 ] as const
 const os = desktop && mac ? 'macOS' : desktop && /win/i.test(navigator.platform) ? 'Windows' : 'Linux'
-const previews = new Map<string, string>()
-// A 208 px tile can still require decoding a 4K file. Keep pending work here,
-// where filtering, changing tabs or choosing a wallpaper can drop it before IPC.
-const queued = new Set<() => Promise<void>>()
-let available = mac ? 2 : 1
-function drainPreviews() {
-  while (available && queued.size) {
-    const next = queued.values().next().value!
-    queued.delete(next)
-    available--
-    void next().finally(() => {
-      available++
-      drainPreviews()
-    })
-  }
-}
-
-function Thumbnail({ item, priority, paused }: { item: Stock; priority: boolean; paused: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const [src, set] = useState(previews.get(item.id))
-  const [error, missing] = useState(false)
-  useEffect(() => {
-    if (src || error || paused) return
-    let active = true
-    let observer: IntersectionObserver | undefined
-    const fetchPreview = async () => {
-      observer?.disconnect()
-      try {
-        let data = previews.get(item.id)
-        if (!data) {
-          data = await invoke<string>('system_wallpaper', { id: item.id, thumbnail: true })
-          if (previews.size >= 72) previews.delete(previews.keys().next().value!)
-          previews.set(item.id, data)
-        }
-        if (active) set(data)
-      } catch {
-        if (active) missing(true)
-      }
-    }
-    const enqueue = () => {
-      if (!active) return
-      queued.add(fetchPreview)
-      drainPreviews()
-    }
-    // Native sheets can be shown before the compositor reports any intersections.
-    if (priority || typeof IntersectionObserver === 'undefined') {
-      enqueue()
-    } else {
-      observer = new IntersectionObserver(
-        entries => {
-          if (entries.at(-1)?.isIntersecting) enqueue()
-          else queued.delete(fetchPreview)
-        },
-        { rootMargin: '25px' },
-      )
-      observer.observe(ref.current!)
-    }
-    return () => {
-      active = false
-      observer?.disconnect()
-      queued.delete(fetchPreview)
-    }
-  }, [item.id, src, priority, error, paused])
-  return (
-    <span ref={ref}>
-      {src ? <img src={src} alt="" /> : error ? <Monitor size={21} /> : <Spinner size={16} />}
-    </span>
-  )
-}
-
 export default function Wallpapers({
   close,
   apply,
   current,
   importImage,
+  providedIndex,
+  originals,
+  initialDownload,
 }: {
+  providedIndex?: Stock[]
+  initialDownload?: Stock
+  originals?: string[][]
   close: () => void
   apply: (image: string) => void
   current?: string
   importImage: (file: File) => Promise<string>
 }) {
-  const [tab, go] = useState<Tab>(desktop ? 'installed' : 'kde')
-  const [index, show] = useState<Stock[]>()
+  const [tab, go] = useState<Tab>(desktop || providedIndex?.length ? 'installed' : 'kde')
+  const [index, show] = useState<Stock[] | undefined>(providedIndex)
   const [search, query] = useState('')
   const [loading, busy] = useState('')
+  const [offer, ask] = useState(initialDownload)
+  const [classic, classics] = useState(false)
   const [problem, fail] = useState('')
   const [sources, add] = useState<{ file: File; url: string }[]>([])
   const urls = useRef<string[]>([])
@@ -111,7 +49,7 @@ export default function Wallpapers({
   useEffect(() => {
     if (tab !== 'installed' || index) return
     let active = true
-    void invoke<Stock[]>('system_wallpapers')
+    void installed()
       .then(data => {
         if (active) show(data)
       })
@@ -138,7 +76,53 @@ export default function Wallpapers({
       busy('')
     }
   }
-  const matches = index?.filter(s => s.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+  const legacy = (s: Stock) => s.system === 'macOS' && /^(Catalina|Big Sur|Monterey|Ventura)\b/.test(s.title)
+  const matches = index?.filter(
+    s => (!classic || legacy(s)) && s.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+  )
+  if (offer)
+    return (
+      <Dialog title={offer.title} onClose={close} locked={!!loading} className="wp-sheet wp-confirm">
+        <div className="wp-tile">
+          <Thumbnail item={offer} priority paused={false} />
+        </div>
+        <p className="sub">
+          Download {fileSize(offer)} from Apple to use this macOS wallpaper. A still image is saved in this
+          project. Your desktop stays unchanged.
+        </p>
+        <ErrorText error={problem} />
+        <div className="wp-actions">
+          <button
+            type="button"
+            className="btn small"
+            disabled={!!loading}
+            onClick={() => {
+              fail('')
+              if (initialDownload) close()
+              else ask(undefined)
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!!loading}
+            onClick={() => void choose(offer.title, () => stockImage(offer, false, true))}
+          >
+            {loading ? (
+              <>
+                <Spinner size={15} /> Downloading…
+              </>
+            ) : (
+              <>
+                <CloudDownload size={15} /> Download &amp; use
+              </>
+            )}
+          </button>
+        </div>
+      </Dialog>
+    )
   return (
     <Dialog title="Wallpapers" onClose={close} locked={!!loading} className="wp-sheet">
       <Options<Tab>
@@ -150,7 +134,10 @@ export default function Wallpapers({
           fail('')
         }}
         options={[
-          ...(desktop ? [{ id: 'installed' as const, content: index?.[0]?.system || os }] : []),
+          ...(desktop || index?.length
+            ? [{ id: 'installed' as const, content: index?.[0]?.system || os }]
+            : []),
+          ...(originals ? [{ id: 'originals' as const, content: 'Stillcut' }] : []),
           { id: 'kde', content: 'KDE Plasma' },
           { id: 'files', content: 'My images' },
         ]}
@@ -158,15 +145,29 @@ export default function Wallpapers({
       {tab === 'installed' && (
         <>
           {!!index && index.length > 8 && (
-            <label className="wp-search">
-              <Search size={16} />
-              <input
-                aria-label="Find wallpaper"
-                placeholder="Find wallpaper"
-                value={search}
-                onChange={e => query(e.target.value)}
-              />
-            </label>
+            <div className="wp-filters">
+              <label className="wp-search">
+                <Search size={16} />
+                <input
+                  aria-label="Find wallpaper"
+                  placeholder="Find wallpaper"
+                  value={search}
+                  onChange={e => query(e.target.value)}
+                />
+              </label>
+              {index.some(legacy) && (
+                <button
+                  className="btn small"
+                  aria-pressed={classic}
+                  onClick={() => {
+                    classics(!classic)
+                    query('')
+                  }}
+                >
+                  Classics
+                </button>
+              )}
+            </div>
           )}
           {!matches ? (
             <div className="wp-pending">
@@ -181,14 +182,19 @@ export default function Wallpapers({
                   disabled={!!loading}
                   key={item.id}
                   title={item.title}
+                  aria-pressed={stockId(current) === item.id}
+                  data-download={needsDownload(item) || undefined}
                   onClick={() =>
-                    void choose(item.title, () =>
-                      invoke<string>('system_wallpaper', { id: item.id, thumbnail: false }),
-                    )
+                    needsDownload(item) ? ask(item) : void choose(item.title, () => stockImage(item))
                   }
                 >
                   <Thumbnail item={item} priority={i < 3} paused={!!loading} />
                   <b>{item.title}</b>
+                  {needsDownload(item) && (
+                    <small>
+                      <CloudDownload size={12} /> {fileSize(item)}
+                    </small>
+                  )}
                 </button>
               ))}
             </div>
@@ -200,10 +206,33 @@ export default function Wallpapers({
             </p>
           )}
           <p className="sub">
-            From the stock wallpapers installed on this device. A still copy of the one you choose is saved
-            with the project.
+            {index?.some(needsDownload) ? 'Cloud icons mark optional downloads from Apple. ' : ''}
+            The project saves a still copy of the wallpaper you choose.
           </p>
         </>
+      )}
+      {tab === 'originals' && (
+        <div className="wp-grid">
+          {originals?.map(([src, label]) => (
+            <button
+              type="button"
+              className="wp-tile"
+              key={src}
+              aria-label={label + ' wallpaper'}
+              aria-pressed={current === src}
+              onClick={() => {
+                apply(src)
+                close()
+              }}
+            >
+              <span>
+                <img src={src} alt="" />
+                {current === src && <Check size={18} />}
+              </span>
+              <b>{label}</b>
+            </button>
+          ))}
+        </div>
       )}
       {tab === 'kde' && (
         <>

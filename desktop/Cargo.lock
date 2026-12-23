@@ -4115,6 +4115,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-core-media",
  "objc2-foundation",
+ "plist",
  "reqwest 0.12.28",
  "ring",
  "screencapturekit",

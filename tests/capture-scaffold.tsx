@@ -8,6 +8,7 @@ import type { CaptureResult, RecorderProps } from '../web/src/capture'
 // This fixture never requests any real camera, microphone, or screen permission.
 const params = new URLSearchParams(location.search)
 const desktop = params.has('desktop')
+const wayland = params.has('wayland')
 const ffmpeg = params.has('ffmpeg')
 const overlay = ffmpeg && params.has('overlay')
 document.documentElement.classList.toggle('desktop', desktop)
@@ -132,7 +133,10 @@ if (desktop) {
       message: 'Screen recording is ready.',
     },
     capture_caps: {
-      platform: ffmpeg ? 'windows' : 'macos',
+      platform: wayland ? 'linux' : ffmpeg ? 'windows' : 'macos',
+      supportsWindowRecording: !wayland,
+      requiresDisplaySelection: wayland,
+      wayland,
       maxFps: ffmpeg && !overlay ? 60 : 120,
       refreshRate: overlay ? 119 : ffmpeg ? 60 : 120,
       supportsCameraOverlay: overlay,
@@ -154,8 +158,21 @@ if (desktop) {
         width: 1512,
         height: 982,
         refreshRate: overlay ? 119 : ffmpeg ? 60 : 120,
-        primary: true,
+        primary: !wayland,
       },
+      ...(wayland
+        ? [
+            {
+              id: 'display:4',
+              kind: 'display',
+              name: 'External',
+              width: 1920,
+              height: 1080,
+              primary: false,
+              refreshRate: 60,
+            },
+          ]
+        : []),
       {
         id: 'window:2',
         kind: 'window',
@@ -170,6 +187,7 @@ if (desktop) {
     capture_cameras: [{ id: 'camera:0000000000000001', name: 'Synthetic webcam' }],
     capture_preview: still,
     screenshot: '/cache/frozen.png',
+    frame_ready: null,
     stop_recording: { path: '/cache/record.mp4', duration: 1.75, points: [{ x: 0.5, y: 0.6, time: 1.2 }] },
     start_recording: null,
     discard_recording: null,
@@ -183,6 +201,11 @@ if (desktop) {
       invoke: async (cmd: string, args: unknown) => {
         calls.push({ cmd, args })
         if (!(cmd in handlers)) throw new Error('Unmocked native command ' + cmd)
+        if (cmd === 'capture_caps' && params.has('holdCaps')) {
+          await new Promise<void>(resolve => {
+            Object.assign(window, { releaseCaps: resolve })
+          })
+        }
         if (cmd === 'stop_recording' && flagged) {
           return { path: '/cache/partial.mp4', duration: 1.75, interrupted: 'The capture source stopped.' }
         }
@@ -227,8 +250,8 @@ Object.assign(window, {
     cameras,
     encoders,
     live: () => tracks.filter(t => t.readyState === 'live').length,
-    hotkey: (action: 'screenshot' | 'record' | 'stop') => {
-      trigger = { action, nonce: (trigger?.nonce || 0) + 1 }
+    hotkey: (action: NonNullable<RecorderProps['trigger']>['action']) => {
+      trigger = { action, nonce: (trigger?.nonce || 0) + 1, issuedAt: performance.now() }
       render()
     },
     flag: (v: boolean) => {

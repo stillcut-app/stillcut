@@ -1,8 +1,10 @@
 import { createProject } from './engine/model'
 import { createWork, makeThumb } from './projects'
+import { exampleWallpaper } from './studio/stock'
 
 /** Self-contained example source. Like an imported screenshot it remains editable offline. */
 export async function sample() {
+  const wallpaper = exampleWallpaper()
   const photo = new Image()
   photo.src = '/valley.webp'
   await Promise.all([photo.decode(), document.fonts.ready])
@@ -77,11 +79,12 @@ export async function sample() {
   p.ratio = 16 / 9
   p.shadow = 50
   p.frame = 'browser'
+  p.browserBrand = 'safari'
   p.frameTitle = 'offtrail.example'
   p.tiltY = -7
   p.tiltX = 3
   p.rotate = 1
-  p.background = { ...p.background, type: 'image', image: '/glacier.svg', noise: 4 }
+  p.background = { ...p.background, type: 'image', image: await wallpaper, noise: 4 }
   p.clips = [
     { ...p.clips[0], end: 2.5 },
     { ...p.clips[0], id: 'take-2', start: 2.5, end: 5 },

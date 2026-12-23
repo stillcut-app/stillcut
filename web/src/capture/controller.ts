@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { titleFor } from '../platform'
+import { mac, titleFor } from '../platform'
+import { isReplaying, useReplaySetup } from './replay'
 import { normalizeEffects } from './effects'
 import { qualities, rateLimits, savedFrameRate } from './recording'
 import {
@@ -9,8 +10,10 @@ import {
   checkEncoder,
   discardFrame,
   imageSrc,
+  macPicker,
   recordDesktop,
   resetWindow,
+  revealFrame,
   takeStill,
 } from './native'
 import { cancelled, describeError, freeze, openWebSource, recordWeb, Session, supportsDisplay } from './web'
@@ -37,17 +40,24 @@ interface Running {
   overlayInterrupted?: string
   stopOnStart?: boolean
   cancelOnStart?: boolean
+  acquiringStill?: boolean
+  cancelled?: boolean
+  framePath?: string
+  restoring?: Promise<void>
   overlay?: boolean
   web?: WebSource
   control?: VideoControls
 }
 
 type Phase = 'idle' | 'requesting' | 'countdown' | 'region' | 'starting' | 'cancelling' | 'live' | 'finishing'
-type Pane = 'main' | 'sources' | 'windows' | 'options' | 'effects' | 'encoder'
+type Pane = 'main' | 'sources' | 'windows' | 'options' | 'effects' | 'encoder' | 'replayOptions'
 const mobile =
   /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) ||
   (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)
 const prefsKey = 'stillcut.capture.v1'
+// A recorder can be unmounted while the system picker owns a native request.
+// Never apply its delayed layout change to a later capture.
+let captureSequence = 0
 function initialOptions(props: RecorderProps): CaptureOptions {
   let saved: Partial<CaptureOptions> = {}
   try {
@@ -76,6 +86,8 @@ function initialOptions(props: RecorderProps): CaptureOptions {
     result: saved.result === 'copy' || saved.result === 'save' ? saved.result : 'edit',
     crosshair: saved.crosshair !== false,
     dimensions: saved.dimensions !== false,
+    magnifier: saved.magnifier !== false,
+    quickCopy: saved.quickCopy === true,
     delay: [0, 3, 5, 10].includes(saved.delay ?? -1) ? saved.delay! : 0,
   }
 }
@@ -98,10 +110,15 @@ export function useRecorder(props: RecorderProps) {
   const [options, setOptions] = useState(() => initialOptions(props))
   const [caps, setCaps] = useState<NativeCaps>()
   const [chosen, setChosen] = useState<{ display?: Source; window?: Source }>({})
+  const [replayView, setReplayView] = useState(() => props.desktop && isReplaying())
+  const replay = useReplaySetup(props.desktop)
   const [pane, setPane] = useState<Pane>('main')
   const [phase, setPhase] = useState<Phase>('idle')
   const [warning, setWarning] = useState('')
-  const [error, setError] = useState('')
+  const [{ error, failedStill }, setProblem] = useState({ error: '', failedStill: false })
+  function setError(error: string, failedStill = false) {
+    setProblem({ error, failedStill: !!error && failedStill })
+  }
   const [still, setStill] = useState('')
   const [preview, setPreview] = useState<{ stream: WebSource; scope: Session }>()
   const [waiting, setWaiting] = useState(false)
@@ -118,12 +135,19 @@ export function useRecorder(props: RecorderProps) {
   const warm = useRef<Session | null>(null)
   const clock = useRef({ started: 0, paused: 0, pausedMs: 0 })
   const trigger = useRef<number | null>(null)
+  const releasedAt = useRef(-Infinity)
   const busy = phase !== 'idle'
   const latest = useRef(props)
   latest.current = props
-  const screenSource = options.source === 'window' ? chosen.window : chosen.display
-  const native = props.desktop && options.source !== 'camera'
+  const screenSource = !replayView && options.source === 'window' ? chosen.window : chosen.display
+  const native = props.desktop && (replayView || options.source !== 'camera')
   const nativeBar = native && caps?.recordingBar
+  const displaysOnly = replayView || (options.mode === 'video' && caps?.supportsWindowRecording === false)
+  const chooseDisplay =
+    native && options.source !== 'window' && !chosen.display && !!caps?.requiresDisplaySelection
+  const windowHint = replayView
+    ? 'Instant replay records one display.'
+    : 'Use the web app to record a single window on Wayland.'
   const cameraOnly = !props.desktop && !supportsDisplay()
   function changePhase(next: Phase) {
     setPhase(next)
@@ -138,7 +162,7 @@ export function useRecorder(props: RecorderProps) {
           if (mounted) setCaps(c)
         })
         .catch(e => {
-          if (mounted) setError(describeError(e))
+          if (mounted && !run.current) setError(describeError(e))
         })
     return () => {
       mounted = false
@@ -147,7 +171,7 @@ export function useRecorder(props: RecorderProps) {
       run.current = null
       if (current) {
         current.lifetime.release()
-        if (current.overlay) void resetWindow().catch(() => {})
+        if (current.overlay && !current.restoring) void resetWindow().catch(() => {})
         if (current.control && !current.stopping) void current.control.stop().catch(() => {})
       }
     }
@@ -156,11 +180,35 @@ export function useRecorder(props: RecorderProps) {
   useEffect(() => {
     // Keep visual defaults, never persist microphone, camera, pointer or
     // click permissions. A new recorder always starts with tracking off.
-    const { cursor, fps, quality, height, delay, result, crosshair, dimensions, effects } = options
+    const {
+      cursor,
+      fps,
+      quality,
+      height,
+      delay,
+      result,
+      crosshair,
+      dimensions,
+      effects,
+      magnifier,
+      quickCopy,
+    } = options
     try {
       localStorage.setItem(
         prefsKey,
-        JSON.stringify({ cursor, fps, quality, height, delay, result, crosshair, dimensions, effects }),
+        JSON.stringify({
+          cursor,
+          fps,
+          quality,
+          height,
+          delay,
+          result,
+          crosshair,
+          dimensions,
+          effects,
+          magnifier,
+          quickCopy,
+        }),
       )
     } catch {
       /* The choices still apply to this capture. */
@@ -174,6 +222,8 @@ export function useRecorder(props: RecorderProps) {
     options.result,
     options.crosshair,
     options.dimensions,
+    options.magnifier,
+    options.quickCopy,
     options.effects,
   ])
 
@@ -240,7 +290,15 @@ export function useRecorder(props: RecorderProps) {
   }
 
   function select(src: Source) {
+    if (src.kind === 'window' && displaysOnly) {
+      setError(windowHint)
+      return
+    }
     setChosen(prev => ({ ...prev, [src.kind]: src }))
+    if (replayView) {
+      setPane('main')
+      return
+    }
     update({
       source: src.kind === 'display' && pane !== 'windows' && options.source === 'area' ? 'area' : src.kind,
     })
@@ -251,7 +309,7 @@ export function useRecorder(props: RecorderProps) {
     return task === run.current && !task.lifetime.signal.aborted
   }
   function ensure(task: Running) {
-    if (!alive(task)) throw cancelled()
+    if (!alive(task) || task.cancelled) throw cancelled()
   }
 
   function finish(task: Running, result?: CaptureResult, reason?: string) {
@@ -269,8 +327,9 @@ export function useRecorder(props: RecorderProps) {
     setElapsed(0)
     setPaused(false)
     setPausing(false)
-    setError(reason || '')
+    setError(reason || '', task.native && task.options.mode === 'image')
     const done = () => {
+      releasedAt.current = performance.now()
       changePhase('idle')
       if (result) {
         if (
@@ -292,10 +351,34 @@ export function useRecorder(props: RecorderProps) {
     else done()
   }
 
+  function restore(task: Running, mode: 'editor' | 'launcher' = 'launcher') {
+    return (task.restoring ??= resetWindow(mode)
+      .then(() => {
+        task.overlay = false
+      })
+      .finally(() => {
+        task.restoring = undefined
+      }))
+  }
+
   function abort(task: Running, error?: unknown) {
-    if (!alive(task)) return
-    if (task.overlay) void resetWindow().catch(() => {})
-    finish(task, undefined, error ? describeError(error) : '')
+    if (!alive(task) || task.cancelled) return
+    // macOS and Wayland own their pickers. A client-side abort cannot
+    // dismiss them. Keep this slot until the pending command settles, then
+    // discard any returned pixels without opening an editor or uploading.
+    if (task.acquiringStill) {
+      task.cancelOnStart = true
+      changePhase('cancelling')
+      return
+    }
+    task.cancelled = true
+    const reason = error && !task.cancelOnStart ? describeError(error) : ''
+    if (!task.overlay) return finish(task, undefined, reason)
+    changePhase('cancelling')
+    void restore(task).then(
+      () => finish(task, undefined, reason),
+      e => finish(task, undefined, reason || describeError(e)),
+    )
   }
 
   async function stop(discard = false, notice?: string) {
@@ -393,8 +476,7 @@ export function useRecorder(props: RecorderProps) {
     ensure(task)
     setStill('')
     if (task.native && task.overlay && task.options.delay > 0) {
-      await resetWindow()
-      task.overlay = false
+      await restore(task)
       ensure(task)
     }
     await wait(task)
@@ -438,9 +520,26 @@ export function useRecorder(props: RecorderProps) {
     if (task.native) {
       await cameraIdle()
       ensure(task)
+    }
+    // On Mac, the initial capabilities query can wait on video refresh-rate
+    // metadata. A still uses neither that rate nor the Wayland display guard.
+    const macStill = mode === 'image' && (caps ? caps.platform === 'macos' : mac)
+    if (task.native && !macStill) {
+      // Shortcuts can arrive before the first capabilities query resolves.
+      // Never substitute a different display, or start a recorder for a
+      // source the compositor cannot offer.
+      const current = caps ?? (await capabilities())
+      ensure(task)
+      if (current.requiresDisplaySelection && task.sourceId === 'primary') {
+        finish(task)
+        setPane('sources')
+        return
+      }
       if (mode === 'video') {
-        const platform = (caps ?? (await capabilities())).platform
-        ensure(task)
+        const { platform } = current
+        if (source === 'window' && current.supportsWindowRecording === false) {
+          throw new Error(windowHint)
+        }
         if (platform === 'windows' || platform === 'linux') {
           const status = await checkEncoder()
           ensure(task)
@@ -474,20 +573,30 @@ export function useRecorder(props: RecorderProps) {
     ensure(task)
     changePhase('requesting')
     if (task.native) {
-      const path = await takeStill(task.sourceId, area, mode === 'video')
+      const request = captureSequence
+      task.acquiringStill = true
+      const path = await takeStill(task.sourceId, area, mode === 'video').finally(() => {
+        task.acquiringStill = false
+      })
       if (!alive(task)) {
         await discardFrame(path)
-        if (area) await resetWindow()
+        if (area && request === captureSequence) await resetWindow()
+        return
+      }
+      task.overlay = area
+      task.framePath = path
+      task.lifetime.add(() => {
+        if (task.framePath === path) void discardFrame(path)
+      })
+      if (task.cancelOnStart) {
+        abort(task)
         return
       }
       if (!area) {
+        task.framePath = undefined
         finish(task, { source: path, kind: 'image', title: titleFor(false) })
         return
       }
-      task.overlay = true
-      task.lifetime.add(() => {
-        void discardFrame(path)
-      })
       setStill(imageSrc(path))
     } else {
       const blob = await freeze(task.web!.player)
@@ -508,16 +617,21 @@ export function useRecorder(props: RecorderProps) {
     changePhase('region')
   }
 
-  function begin(next = options) {
+  function begin(next = options, override?: Source) {
     if (run.current) return
+    if (next.mode === 'video' && isReplaying()) {
+      switchMode('replay')
+      setError('Turn off Instant replay to start a recording.')
+      return
+    }
     const isNative = props.desktop && next.source !== 'camera'
     const overlay = isNative && next.mode === 'video' && next.bubble
     if (overlay && (!caps?.supportsCameraOverlay || !next.overlayCameraId)) {
       setPane('options')
       return
     }
-    const selected = next.source === 'window' ? chosen.window : chosen.display
-    if (isNative && next.source === 'window' && !selected) {
+    const selected = override ?? (next.source === 'window' ? chosen.window : chosen.display)
+    if (isNative && !selected && (next.source === 'window' || caps?.requiresDisplaySelection)) {
       setPane('sources')
       return
     }
@@ -571,30 +685,67 @@ export function useRecorder(props: RecorderProps) {
       stopping: false,
       web,
     }
+    captureSequence++
     run.current = task
     changePhase('requesting')
     void prepare(task).catch(error => abort(task, error))
   }
 
-  async function acceptRegion(region: Region, blob?: Blob | Promise<Blob>, action?: CaptureResult['action']) {
+  function retryStill() {
+    if (!failedStill || run.current || !native || options.mode !== 'image') return
+    if (caps?.platform !== 'macos') return begin()
+    // Select and start in one gesture. React won't commit chosen until
+    // after this click, so pass the exact target through to begin as well.
+    const picker = macPicker(options.source === 'window' ? 'window' : 'display')
+    setChosen(prev => ({ ...prev, [picker.kind]: picker }))
+    begin(options, picker)
+  }
+
+  async function acceptRegion(
+    region: Region,
+    blob?: Blob | Promise<Blob> | 'native-frame',
+    action?: CaptureResult['action'],
+  ) {
     const task = run.current
     if (!task || task.options.source !== 'area') return
+    if (!task.native && action === 'copy' && blob instanceof Promise) {
+      // WebKit requires the write in the original gesture. A rejected crop
+      // must reach the picker without running abort() or revoking its frame.
+      latest.current.onCapture({
+        source: blob,
+        sourceKind: task.options.source,
+        kind: 'image',
+        title: titleFor(false),
+        action,
+      })
+      await blob
+      finish(task)
+      return
+    }
     try {
       if (task.options.mode === 'video') {
         await record(task, region)
         return
       }
-      if (!blob) throw new Error('Try selecting the region again.')
+      const original = blob === 'native-frame'
+      const source = original
+        ? task.native && region.x === 0 && region.y === 0 && region.width === 1 && region.height === 1
+          ? task.framePath
+          : undefined
+        : blob
+      if (!source) throw new Error('Try selecting the region again.')
       if (task.overlay) {
         // Go directly from the selection to the destination window. Bouncing
         // through the launcher also overwrote the user's saved window position.
         const edit =
           action === 'edit' || (!action && !latest.current.autoUpload && task.options.result === 'edit')
-        await resetWindow(edit ? 'editor' : 'launcher')
-        task.overlay = false
+        await restore(task, edit ? 'editor' : 'launcher')
       }
       ensure(task)
-      finish(task, { source: blob, kind: 'image', title: titleFor(false), action })
+      // Only a pristine full frame may transfer ownership of the work file.
+      // A crop or annotation always releases the original before handoff.
+      if (original) task.framePath = undefined
+      finish(task, { source, kind: 'image', title: titleFor(false), action })
     } catch (error) {
       abort(task, error)
     }
@@ -615,7 +766,16 @@ export function useRecorder(props: RecorderProps) {
     abort(task, error)
   }
 
-  function switchMode(mode: Mode) {
+  function switchMode(mode: Mode | 'replay') {
+    if (mode === 'replay') {
+      if (!props.desktop) return
+      void dropPreview()
+      setPane('main')
+      setError('')
+      setReplayView(true)
+      return
+    }
+    setReplayView(false)
     if (mode === options.mode) return
     previousSources.current[options.mode] = options.source
     update({ mode, source: cameraOnly ? 'camera' : previousSources.current[mode] })
@@ -624,6 +784,9 @@ export function useRecorder(props: RecorderProps) {
   useEffect(() => {
     if (!props.trigger || trigger.current === props.trigger.nonce) return
     trigger.current = props.trigger.nonce
+    // A hotkey received during OS cancellation can commit after the IPC
+    // response and a successful reset, when run.current is already null.
+    if (props.trigger.issuedAt !== undefined && props.trigger.issuedAt <= releasedAt.current) return
     const { action } = props.trigger
     if (action === 'stop') {
       if (run.current) void stop()
@@ -634,9 +797,14 @@ export function useRecorder(props: RecorderProps) {
       if (action === 'record' && run.current.started) void stop()
       return
     }
+    if (action === 'replay') {
+      switchMode('replay')
+      return
+    }
+    setReplayView(false)
     const next: CaptureOptions =
-      action === 'screenshot'
-        ? { ...options, mode: 'image', source: 'area', delay: 0 }
+      action === 'screenshot' || action === 'display'
+        ? { ...options, mode: 'image', source: action === 'display' ? 'display' : 'area', delay: 0 }
         : {
             ...options,
             mode: 'video',
@@ -680,6 +848,10 @@ export function useRecorder(props: RecorderProps) {
   })
   return {
     options,
+    replayView,
+    replay,
+    areaSource: run.current?.sourceId,
+    autoUpload: props.autoUpload,
     update,
     switchMode,
     begin,
@@ -698,13 +870,25 @@ export function useRecorder(props: RecorderProps) {
     cameraOnly,
     native,
     nativeBar,
+    displaysOnly,
+    chooseDisplay,
+    windowHint,
     screenSource,
     rates: rateLimits(native, options.height, caps, screenSource, options.source === 'area', options.bubble),
     still,
+    revealStill: () => {
+      const task = run.current
+      if (!task?.framePath || !task.native || !task.overlay || !alive(task) || task.cancelled) return
+      if (caps ? caps.platform !== 'macos' : !mac) return
+      void revealFrame(task.framePath).catch(reason => {
+        if (alive(task) && task.overlay) abort(task, reason)
+      })
+    },
     acceptRegion,
     busy,
     warning,
     error,
+    retryStill: failedStill ? retryStill : undefined,
     setError,
     countdown,
     elapsed,

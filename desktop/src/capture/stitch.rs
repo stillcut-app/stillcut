@@ -1,21 +1,52 @@
-//! Only recordings with a pause need joining. Keep the hardware-compressed
+//! Join completed recording or replay segments. Keep the hardware-compressed
 //! samples unchanged, preserve all audio tracks and discard paused time.
 use anyhow::{Context, Result, ensure};
 use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "macos")]
+pub(super) fn duration(path: &Path) -> Result<f64> {
+    use objc2_av_foundation::AVAsset;
+    use objc2_foundation::NSURL;
+
+    // SAFETY: local, finalized asset. No Objective-C object leaves this worker.
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let url = NSURL::from_file_path(path).context("Invalid replay path.")?;
+        let seconds = AVAsset::assetWithURL(&url).duration().seconds();
+        ensure!(seconds.is_finite() && seconds > 0., "Empty replay segment.");
+        Ok(seconds)
+    })
+}
+
+#[cfg(target_os = "macos")]
 pub(super) fn join(parts: &[PathBuf], output: &Path) -> Result<()> {
+    join_mac(parts, output, false)
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn join_replay(parts: &[PathBuf], output: &Path) -> Result<()> {
+    join_mac(parts, output, true)
+}
+
+#[cfg(target_os = "macos")]
+fn join_mac(parts: &[PathBuf], output: &Path, replay: bool) -> Result<()> {
+    use objc2::rc::Retained;
     use objc2_av_foundation::{
         AVAsset, AVAssetExportPresetPassthrough, AVAssetExportSession, AVAssetExportSessionStatus,
         AVFileTypeMPEG4, AVMutableComposition,
     };
     use objc2_core_media::{CMTimeRange, kCMTimeZero};
     use objc2_foundation::{NSError, NSURL};
-    use std::{sync::mpsc, time::Duration};
+    use std::{ffi::c_void, sync::mpsc, time::Duration};
+
+    unsafe extern "C" {
+        fn stillcut_replay_insert(timeline: *const c_void, asset: *const c_void) -> bool;
+        fn stillcut_replay_tracks_match(timeline: *const c_void, asset: *const c_void) -> bool;
+    }
 
     // SAFETY: this worker owns the composition, the local URLs and the export
     // session throughout each operation. The blocks only retain thread-safe
-    // senders. Objective-C objects never cross into the receiving thread.
+    // senders. The replay helpers only borrow the live composition and asset
+    // pointers synchronously on this same thread.
     objc2::rc::autoreleasepool(|_| unsafe {
         let destination = NSURL::from_file_path(output).context("Invalid recording path.")?;
         let composition = AVMutableComposition::composition();
@@ -29,6 +60,16 @@ pub(super) fn join(parts: &[PathBuf], output: &Path) -> Result<()> {
                 seconds.is_finite() && seconds > 0.,
                 "An empty recording segment could not be joined."
             );
+            if replay {
+                ensure!(
+                    stillcut_replay_insert(
+                        Retained::as_ptr(&composition).cast(),
+                        Retained::as_ptr(&asset).cast(),
+                    ),
+                    "Could not append the replay segment to its video and audio tracks."
+                );
+                continue;
+            }
             let (send, receive) = mpsc::channel();
             let ready = block2::RcBlock::new(move |error: *mut NSError| {
                 let _ = send.send(error.is_null());
@@ -75,6 +116,16 @@ pub(super) fn join(parts: &[PathBuf], output: &Path) -> Result<()> {
                 .map(|e| e.localizedDescription().to_string())
                 .unwrap_or_default()
         );
+        if replay {
+            let result = AVAsset::assetWithURL(&destination);
+            ensure!(
+                stillcut_replay_tracks_match(
+                    Retained::as_ptr(&composition).cast(),
+                    Retained::as_ptr(&result).cast(),
+                ),
+                "The saved replay did not preserve the video and audio tracks."
+            );
+        }
         Ok(())
     })
 }

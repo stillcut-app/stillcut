@@ -6,12 +6,16 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 umask 077
 url='http://127.0.0.1:4123'
 app="$PWD/release/Stillcut.app"
-if [ ! -d "$app" ]; then app="$PWD/release/previews/Stillcut.app"; fi
+if [ ! -d "$app" ]; then app="$PWD/desktop/target/release/bundle/macos/Stillcut.app"; fi
 ours=
+preview=
 cleanup() {
   if [ -n "$ours" ]; then
     kill "$ours" 2>/dev/null || true
     wait "$ours" || true
+  fi
+  if [ -n "$preview" ]; then
+    /bin/rm -rf -- "$preview"
   fi
 }
 trap cleanup EXIT
@@ -26,6 +30,24 @@ if ! ready; then
   fi
   export STILLCUT_BIND='127.0.0.1:4123' STILLCUT_ORIGIN="$url"
   export STILLCUT_WEB=web/dist STILLCUT_DOWNLOADS=release
+  # Optional local artwork belongs only on loopback. Keep the distributable
+  # build clean and copy neither stale HTML nor anything outside the catalog.
+  local_root="$PWD/.data/preview-release/web"
+  if [ -d "$local_root" ] && [ ! -L "$local_root" ] && [ ! -L "$PWD/.data" ] && [ ! -L "$PWD/.data/preview-release" ]; then
+    preview="$(mktemp -d "${TMPDIR:-/tmp}/stillcut-preview.XXXXXX")"
+    /usr/bin/ditto --noextattr --norsrc web/dist "$preview/web"
+    for folder in local-wallpapers browsers; do
+      source_dir="$local_root/$folder"
+      if [ ! -d "$source_dir" ] || [ -L "$source_dir" ] || [ ! -f "$source_dir/catalog.json" ] || [ -L "$source_dir/catalog.json" ]; then continue; fi
+      mkdir -p "$preview/web/$folder"
+      for asset in "$source_dir"/*.jpg "$source_dir"/*.png "$source_dir"/catalog.json; do
+        if [ -f "$asset" ] && [ ! -L "$asset" ]; then
+          cp "$asset" "$preview/web/$folder/"
+        fi
+      done
+    done
+    export STILLCUT_WEB="$preview/web"
+  fi
   target/release/stillcut serve &
   ours=$!
   n=0

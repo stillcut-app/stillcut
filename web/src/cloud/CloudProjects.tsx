@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Cloud, FileImage, Film, LockKeyhole, RefreshCcw, Search, Trash2 } from 'lucide-react'
+import { Cloud, FileImage, Film, LockKeyhole, RefreshCcw, Search, Trash2 } from '../icons'
 import { api, fmtBytes, fmtTime, isCancel, message, niceDate, type Library } from '../platform'
 import { Confirm, Dialog, ErrorText, IconButton, Spinner, useToast } from '../ui'
 import type { Work } from '../projects'
 import { openCloud, type CloudItem } from './client'
+import { ProjectId } from './ProjectId'
 import './cloud.css'
 
 function Preview({ item, device }: { item: CloudItem; device: string }) {
@@ -170,7 +171,7 @@ export default function CloudProjects({
             {visible?.map(x => (
               <article key={x.id} className="file">
                 <button className="cloud-open" onClick={() => edit(x)} aria-label={'Open ' + x.title}>
-                  <Preview item={x} device={device!} />
+                  <Preview key={x.revision} item={x} device={device!} />
                   <span className="cloud-name">
                     <b>{x.title}</b>
                     <small>
@@ -178,9 +179,12 @@ export default function CloudProjects({
                     </small>
                   </span>
                 </button>
-                <IconButton label={'Delete ' + x.title} onClick={() => ask(x)}>
-                  <Trash2 size={16} />
-                </IconButton>
+                <div className="cloud-tools">
+                  <ProjectId id={x.id} title={x.title} />
+                  <IconButton label={'Delete ' + x.title} onClick={() => ask(x)}>
+                    <Trash2 size={16} />
+                  </IconButton>
+                </div>
               </article>
             ))}
           </section>

@@ -80,10 +80,18 @@
   position: relative;
   display: block;
 }
-.cloud-grid .file > .icon-btn {
+.cloud-tools {
+  display: flex;
+  gap: 2px;
   position: absolute;
-  bottom: 8px;
-  right: 5px;
+  bottom: 10px;
+  right: 0;
+}
+.cloud-tools .icon-btn:first-child:hover {
+  color: var(--blue);
+}
+.cloud-tools .icon-btn:last-child:hover {
+  color: var(--danger);
 }
 .cloud-open {
   display: grid;
@@ -96,7 +104,24 @@
   border-radius: inherit;
 }
 .cloud-name {
-  padding: 10px 38px 10px 6px;
+  padding: 10px 76px 10px 6px;
+}
+.cloud-name small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .cloud-tools .icon-btn {
+    height: 40px;
+    width: 40px;
+  }
+  .cloud-tools {
+    bottom: 6px;
+  }
+  .cloud-name {
+    padding-right: 88px;
+  }
 }
 .cloud-grid .file-image {
   position: relative;

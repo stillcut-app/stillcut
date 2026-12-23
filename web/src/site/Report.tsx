@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck } from '../icons'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import { api, message } from '../platform'
 import { ErrorText, Select, Spinner, useConfig } from '../ui'
 const valid = /^[\w-]{22}$/
@@ -82,7 +84,7 @@ export default function Report() {
           >
             <label className="field">
               Share link or capture ID
-              <input
+              <Input
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -125,16 +127,16 @@ export default function Report() {
             </label>
             <label className="field">
               Contact email (optional)
-              <input type="email" autoComplete="email" maxLength={254} className="textbox" name="email" />
+              <Input type="email" autoComplete="email" maxLength={254} className="textbox" name="email" />
             </label>
             <small className="sub">
               Reports go to {cfg.operator}. The operator may contact you if you leave an address.{' '}
               <a href="/privacy">Privacy policy</a>
             </small>
             <ErrorText error={error} />
-            <button className="btn primary large" type="submit" disabled={!ready || busy}>
+            <Button size="lg" className="btn primary large" type="submit" disabled={!ready || busy}>
               {busy && <Spinner size={16} />}Send report
-            </button>
+            </Button>
           </form>
         </>
       )}

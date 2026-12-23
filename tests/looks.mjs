@@ -101,6 +101,7 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
       'background',
       'border',
       'borderColor',
+      ...(appearance.frame === 'browser' && appearance.browserBrand ? ['browserBrand', 'browserDark'] : []),
       'frame',
       'padding',
       'radius',

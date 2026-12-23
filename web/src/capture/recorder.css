@@ -932,6 +932,15 @@
 .sc-recorder[data-mac-titlebar] .cr-panel-head {
   padding-top: 27px;
 }
+.sc-recorder .cr-displays-only {
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--cr-detail);
+  background: var(--cr-tint);
+  font-size: 13px;
+  line-height: 1.45;
+}
 .sc-recorder .cr-panel > .cr-segment,
 .sc-recorder .cr-search {
   height: 37px;

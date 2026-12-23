@@ -5,7 +5,7 @@ import { server } from './instance.mjs'
 import assert from 'node:assert/strict'
 
 // Use one browser and an isolated temporary database. No real clipboard or devices.
-export async function session(check, options = {}) {
+export async function session(check, options = {}, browserOptions = {}) {
   const s = await server(options)
   let browser, page
   const runtime =
@@ -27,6 +27,7 @@ export async function session(check, options = {}) {
       timezoneId: 'UTC',
       viewport: { width: 1440, height: 900 },
       reducedMotion: 'reduce',
+      ...browserOptions,
     })
     await context.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {

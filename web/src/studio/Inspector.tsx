@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CloudDownload,
   Circle,
   Copy,
   Focus,
@@ -71,6 +72,9 @@ import { fmtTime, id, message } from '../platform'
 import './looks.css'
 import { newPointer, pointers, pointerAt, sourceSecond } from '../engine/pointer'
 import './pointer.css'
+import { featured, stockId, stockImage, useInstalled, needsDownload, fileSize, type Stock } from './stock'
+import { Thumbnail } from './WallpaperTile'
+import { BrowserPicker } from './BrowserPicker'
 
 const Looks = lazy(() => import('./Looks'))
 const Wallpapers = lazy(() => import('./Wallpapers'))
@@ -321,15 +325,28 @@ function chooserImage(file: File): Promise<string> {
 }
 function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
   const bg = p.background
+  const available = useInstalled()
+  const quick = featured(available || [])
+  const selected = stockId(bg.image)
+  const [loading, busy] = useState('')
+  const request = useRef(0)
   const isWall =
-    bg.type === 'image' && (walls.some(([src]) => src === bg.image) || bg.image?.startsWith('/wallpapers/'))
-  const [gallery, browse] = useState(false)
+    bg.type === 'image' &&
+    (selected || walls.some(([src]) => src === bg.image) || bg.image?.startsWith('/wallpapers/'))
+  const [gallery, browse] = useState<boolean | Stock>(false)
   const target = isWall ? 'wall' : bg.type
   const [active, setActive] = useState(target === 'none' ? 'wall' : target)
   const [looks, openLooks] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
   const toast = useToast()
+  // A slow HEIC conversion must never overwrite a later choice or another project.
+  useEffect(() => {
+    busy('')
+    return () => {
+      request.current++
+    }
+  }, [bg, active, looks, gallery])
   const bgChange = (change: Partial<Background>, group?: string) => {
     const addPadding = !p.padding && bg.type === 'none' && change.type && change.type !== 'none'
     edit(
@@ -343,11 +360,24 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
   useEffect(() => {
     if (target !== 'none') setActive(target)
   }, [target])
+  async function pickStock(item: Stock) {
+    if (needsDownload(item)) return browse(item)
+    const mine = ++request.current
+    busy(item.id)
+    try {
+      const image = await stockImage(item)
+      if (request.current === mine) bgChange({ type: 'image', image })
+    } catch (e) {
+      if (request.current === mine) toast(message(e), true)
+    } finally {
+      if (request.current === mine) busy('')
+    }
+  }
   function choose(action: string) {
     setActive(action as typeof active)
     if (action === 'color' || action === 'gradient') bgChange({ type: action })
     if (action === 'image') {
-      if (bg.image?.startsWith('data:')) bgChange({ type: 'image' })
+      if (!selected && bg.image?.startsWith('data:')) bgChange({ type: 'image' })
       else uploadRef.current?.click()
     }
   }
@@ -474,7 +504,32 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
                   {s === 'wall' && (
                     <>
                       <div className="ins-swatches walls">
-                        {walls.map(([src, label]) => (
+                        {quick.map(item => (
+                          <button
+                            key={item.id}
+                            title={
+                              item.system +
+                              ' · ' +
+                              item.title +
+                              (needsDownload(item) ? ' · ' + fileSize(item) : '')
+                            }
+                            aria-label={item.title + ' wallpaper'}
+                            aria-pressed={bg.type === 'image' && selected === item.id}
+                            aria-busy={loading === item.id}
+                            onClick={() => void pickStock(item)}
+                          >
+                            <Thumbnail item={item} priority paused={!!loading} />
+                            {needsDownload(item) && (
+                              <CloudDownload aria-hidden="true" size={14} className="wp-cloud" />
+                            )}
+                            {loading === item.id ? (
+                              <Spinner size={16} />
+                            ) : (
+                              bg.type === 'image' && selected === item.id && <Check size={17} />
+                            )}
+                          </button>
+                        ))}
+                        {walls.slice(0, 6 - quick.length).map(([src, label]) => (
                           <button
                             key={src}
                             title={label}
@@ -536,6 +591,9 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
       {gallery && (
         <Suspense fallback={<Spinner size={16} />}>
           <Wallpapers
+            initialDownload={typeof gallery === 'object' ? gallery : undefined}
+            providedIndex={available}
+            originals={quick.length ? walls : undefined}
             close={() => browse(false)}
             current={bg.type === 'image' ? bg.image : undefined}
             importImage={chooserImage}
@@ -587,8 +645,11 @@ function Frame({ doc: p, edit }: { doc: Project; edit: Edit }) {
             { id: 'mac', content: 'Mac' },
             { id: 'browser', content: 'Browser' },
           ]}
-          onChange={frame => edit({ frame })}
+          onChange={frame =>
+            edit(frame === 'browser' && !p.browserBrand ? { frame, browserBrand: 'safari' } : { frame })
+          }
         />
+        {p.frame === 'browser' && <BrowserPicker doc={p} edit={edit} />}
         {p.frame !== 'none' && (
           <input
             className="textbox"

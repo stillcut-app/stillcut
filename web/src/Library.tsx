@@ -1,35 +1,35 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { GuideEdit } from './guides/GuideEditor'
 import {
-  ArrowUpRight,
-  ChevronRight,
   CloudOff,
-  Cloud,
   Clapperboard,
-  FolderInput,
-  BookOpen,
   Copy,
-  Download,
   Ellipsis,
   FileImage,
   Film,
-  HardDrive,
-  ImagePlus,
   LayoutGrid,
   Link2,
   List,
   Play,
   Plus,
+  Check,
+  CheckSquare,
+  Folder,
+  FolderPlus,
+  FolderMinus,
+  Pencil,
+  SquarePen,
+  Tag,
+  X,
   RefreshCcw,
   Search,
   ScanSearch,
   Settings2,
-  SquareDashed,
   Star,
   Trash2,
   Upload,
   Video,
-} from 'lucide-react'
+} from './icons'
 import {
   api,
   copy,
@@ -40,7 +40,6 @@ import {
   fmtTime,
   href,
   message,
-  mobile,
   niceDate,
   save,
   shareUrl,
@@ -48,13 +47,25 @@ import {
   type Item,
   type Library,
 } from './platform'
-import { deleteProject, projectById, updateInfo, type Preferences, type Saved, type Work } from './projects'
+import { NewCanvas, QuickLaunch, Templates, type Start } from './dashboard/Create'
+import { Navigation } from './dashboard/Navigation'
+import { useLibraryPreferences } from './dashboard/preferences'
+import { useCollections, collectionKey, type Section } from './dashboard/collections'
+import type { Operation } from './dashboard/Organize'
+import {
+  deleteProject,
+  organizeProjects,
+  projectById,
+  updateInfo,
+  type Preferences,
+  type Saved,
+  type Work,
+} from './projects'
 import {
   Confirm,
   Dialog,
   ErrorText,
   IconButton,
-  Logo,
   Options,
   PageLink,
   Select,
@@ -64,13 +75,16 @@ import {
   useToast,
 } from './ui'
 import { LinkPanel } from './Publish'
+import { ProjectId } from './cloud/ProjectId'
 const CloudProjects = lazy(() => import('./cloud/CloudProjects'))
+const Organize = lazy(() => import('./dashboard/Organize'))
 const Pictures = lazy(() => import('./search/Pictures'))
 
 type Props = {
   projects: Saved[]
   library?: Library
-  section: 'local' | 'remote' | 'cloud' | 'favorites' | 'clips'
+  section: Section
+  start: Start
   viewSection: (val: Props['section']) => void
   migrate: () => void
   prefs: Preferences
@@ -241,11 +255,21 @@ function Details({
             </div>
           </>
         )}
-        {item.type === 'local' && item.item.thumb && (
-          <button type="button" className="btn small" disabled={busy} onClick={() => findSimilar(item.item)}>
-            <ScanSearch size={16} />
-            Find similar
-          </button>
+        {item.type === 'local' && (item.item.thumb || item.item.cloud?.origin === href()) && (
+          <div className="project-detail-tools">
+            {item.item.thumb && (
+              <button
+                type="button"
+                className="btn small"
+                disabled={busy}
+                onClick={() => findSimilar(item.item)}
+              >
+                <ScanSearch size={16} />
+                Find similar
+              </button>
+            )}
+            {item.item.cloud?.origin === href() && <ProjectId id={item.item.cloud.id} disabled={busy} />}
+          </div>
         )}
         {local && (
           <p className="sub">
@@ -339,6 +363,34 @@ export function LibraryView(props: Props) {
     error,
     connecting,
   } = props
+  const groups = useCollections()
+  const [organizing, organize] = useState<Operation>()
+  const [canvas, blank] = useState(false)
+  const [preferences] = useLibraryPreferences()
+  const [narrow, shrink] = useState(() => {
+    try {
+      return localStorage.getItem('sc-rail') === 'narrow'
+    } catch {
+      return false
+    }
+  })
+  const toggleRail = useCallback(() => shrink(v => !v), [])
+  useEffect(() => {
+    try {
+      localStorage.setItem('sc-rail', narrow ? 'narrow' : 'wide')
+    } catch {
+      /* Sidebar still toggles without storage. */
+    }
+  }, [narrow])
+  const folder = groups.folders.find(f => collectionKey(f.id) === section)
+  const inFolder = section.startsWith('collection:')
+  const folderItems = useMemo(() => new Set(folder?.items), [folder])
+  useEffect(() => {
+    if (inFolder && groups.ready && !groups.problem && !folder) viewSection('local')
+  }, [inFolder, groups.ready, groups.problem, folder, viewSection])
+  const [picking, setPicking] = useState(false)
+  const [chosen, select] = useState<Set<string>>(new Set())
+  const [saving, setSaving] = useState(false)
   const shared = section === 'remote'
   const viewShared = (v: boolean) => viewSection(v ? 'remote' : 'local')
   const [query, search] = useState(''),
@@ -361,9 +413,17 @@ export function LibraryView(props: Props) {
       shared
         ? (library?.items || []).map(item => ({ type: 'remote', item }))
         : projects
-            .filter(x => (section === 'clips' ? x.clip : section === 'favorites' ? x.star : true))
+            .filter(x =>
+              inFolder
+                ? folderItems.has(x.id)
+                : section === 'clips'
+                  ? x.clip
+                  : section === 'favorites'
+                    ? x.star
+                    : true,
+            )
             .map(item => ({ type: 'local', item })),
-    [shared, library, projects, section],
+    [shared, library, projects, section, inFolder, folderItems],
   )
   const empty = !all.length
   const term = query.trim().toLowerCase()
@@ -386,16 +446,70 @@ export function LibraryView(props: Props) {
         }),
     [all, term, filter, star, order],
   )
-  const tabs = [
-    { key: 'local', icon: HardDrive, name: 'Projects' },
-    { key: 'favorites', icon: Star, name: 'Favorites' },
-    { key: 'clips', icon: Clapperboard, name: 'Clips' },
-    { key: 'cloud', icon: Cloud, name: 'Cloud projects' },
-    { key: 'remote', icon: Link2, name: 'Shared' },
-  ] as const
+  const visibleLocal = useMemo(() => files.flatMap(v => (v.type === 'local' ? [v.item] : [])), [files])
+  const chosenItems = useMemo(() => visibleLocal.filter(v => chosen.has(v.id)), [visibleLocal, chosen])
+  const allChosen = !!visibleLocal.length && chosenItems.length === visibleLocal.length
+  const allStars = chosenItems.every(item => item.star)
+  const cancelPick = useCallback(() => {
+    setPicking(false)
+    select(new Set())
+  }, [])
+  function toggleItem(id: string) {
+    setPicking(true)
+    select(before => {
+      const next = new Set(before)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  useEffect(() => {
+    if (!picking || saving) return
+    function key(e: KeyboardEvent) {
+      if (
+        document.querySelector('dialog[open]') ||
+        e.isComposing ||
+        (e.target as Element)?.closest('input,textarea,select')
+      )
+        return
+      if (e.key === 'Escape') cancelPick()
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        select(new Set(visibleLocal.map(v => v.id)))
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [picking, saving, cancelPick, visibleLocal])
+  async function applySelected(mode: 'favorite' | 'remove') {
+    if (saving || !chosenItems.length) return
+    setSaving(true)
+    try {
+      if (mode === 'favorite') {
+        await organizeProjects(chosenItems, { star: !allStars })
+        await refreshLocal()
+        toast(allStars ? 'Removed from favorites' : 'Added to favorites')
+      } else if (folder) {
+        await groups.members(
+          folder.id,
+          chosenItems.map(v => v.id),
+          false,
+        )
+        toast('Removed from collection')
+      }
+      cancelPick()
+    } catch (e) {
+      toast(message(e), true)
+      await refreshLocal()
+    } finally {
+      setSaving(false)
+    }
+  }
   const localHome = section === 'local'
   function visit(key: Props['section']) {
     viewSection(key)
+    cancelPick()
+    window.scrollTo(0, 0)
     search('')
     limit('all')
     favorites(false)
@@ -416,76 +530,36 @@ export function LibraryView(props: Props) {
       toast(message(e), true)
     }
   }
-  const actions = [
-    {
-      label: 'Screenshot',
-      help: canDisplay ? 'Display, window or area' : 'Choose from photos',
-      icon: SquareDashed,
-      onClick: canDisplay ? () => capture('image') : upload,
-    },
-    {
-      label: canDisplay ? 'Record' : 'Camera',
-      help: canDisplay ? 'Screen and audio' : 'Record a video',
-      icon: Video,
-      onClick: () => capture(canDisplay ? 'video' : 'camera'),
-    },
-    { label: 'Import', help: 'Images and videos', icon: ImagePlus, onClick: upload },
-  ]
+  const newFolder = () => organize({ kind: 'new', projects: picking ? chosenItems : [] })
+  const makeBlank = (
+    <button className="btn blank-action" onClick={() => blank(true)}>
+      <SquarePen size={16} /> Blank canvas
+    </button>
+  )
   return (
-    <div className={'sc-workspace' + (desktopMac ? ' native-mac' : '')}>
-      <header className="lib-top" data-tauri-drag-region="">
-        {desktop ? (
-          <button onClick={() => capture('image')} title="Open recorder">
-            <Logo />
-          </button>
-        ) : (
-          <a href={cfg.origin + '/'} title="Stillcut home">
-            <Logo />
-          </a>
-        )}
-        <nav className="project-sections" aria-label="Library section">
-          {tabs.map(({ key, icon: Icon, name }, i) => (
-            <button
-              type="button"
-              onClick={() => visit(key)}
-              key={key}
-              aria-current={section === key ? 'page' : undefined}
-              aria-label={name}
-              title={name}
-            >
-              {i === 3 && <i aria-hidden="true" />}
-              <Icon size={17} />
-              <span>{name}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="lib-menu">
-          <button
-            type="button"
-            className="library-import"
-            onClick={props.migrate}
-            title="Import library"
-            aria-label="Import library"
-          >
-            <FolderInput size={17} />
-            <span>Import library</span>
-          </button>
-          <PageLink path="/docs" className="library-docs">
-            <BookOpen size={17} />
-            <span>Guides</span>
-          </PageLink>
-          {!desktop && !mobile && (
-            <PageLink path="/download" className="btn quiet small">
-              <Download size={17} />
-              <span>Downloads</span>
-            </PageLink>
-          )}
-          <IconButton label="Settings" onClick={settings}>
-            <Settings2 size={17} />
-            <span>Settings</span>
-          </IconButton>
-        </div>
-      </header>
+    <div
+      className={'sc-workspace' + (desktopMac ? ' native-mac' : '') + (narrow ? ' narrow-rail' : '')}
+      data-density={preferences.density}
+    >
+      <Navigation
+        projects={projects}
+        groups={groups}
+        section={section}
+        visit={visit}
+        library={library}
+        counts={preferences.showCounts}
+        newFolder={newFolder}
+        settings={settings}
+        migrate={props.migrate}
+        upload={upload}
+        capture={capture}
+        blank={() => blank(true)}
+        open={localClick}
+        compact={narrow}
+        toggle={toggleRail}
+        canDisplay={canDisplay}
+        projectError={localError}
+      />
       {section === 'cloud' ? (
         <Suspense
           fallback={
@@ -505,6 +579,17 @@ export function LibraryView(props: Props) {
             open={open}
           />
         </Suspense>
+      ) : section === 'templates' ? (
+        <main className="lib-body templates-view">
+          <div className="lib-caption">
+            <div>
+              <h1>Templates</h1>
+              <p className="sub">Open an example or use the image button to add your own screenshot.</p>
+            </div>
+            {makeBlank}
+          </div>
+          <Templates start={props.start} browse={() => visit('templates')} />
+        </main>
       ) : (
         <main className="lib-body">
           <div className="lib-caption">
@@ -512,11 +597,13 @@ export function LibraryView(props: Props) {
               <h1>
                 {shared
                   ? 'Shared links'
-                  : localHome
-                    ? 'Your projects'
-                    : section === 'clips'
-                      ? 'Clips'
-                      : 'Favorites'}
+                  : inFolder
+                    ? folder?.name || 'Collection'
+                    : localHome
+                      ? 'Your projects'
+                      : section === 'clips'
+                        ? 'Clips'
+                        : 'Favorites'}
               </h1>
               <p className="sub">
                 {shared
@@ -527,11 +614,15 @@ export function LibraryView(props: Props) {
                       ' used on ' +
                       new URL(href()).host
                     : 'Manage uploads and links on your server.'
-                  : section === 'clips'
-                    ? 'Short edits saved from your recordings.'
-                    : section === 'favorites'
-                      ? 'Your starred projects on this device.'
-                      : 'Originals and edits saved on this device.'}
+                  : inFolder
+                    ? 'Local collection · ' + all.length + (all.length === 1 ? ' project' : ' projects')
+                    : section === 'clips'
+                      ? 'Short edits saved from your recordings.'
+                      : section === 'favorites'
+                        ? 'Your starred projects on this device.'
+                        : desktop
+                          ? 'Saved on this device.'
+                          : 'Saved in this browser.'}
               </p>
             </div>
             {shared ? (
@@ -539,87 +630,149 @@ export function LibraryView(props: Props) {
                 <RefreshCcw className={connecting ? 'spin' : ''} size={16} />
                 Refresh
               </button>
-            ) : (
-              !empty && (
-                <div className="lib-caption-buttons">
-                  <button className="btn" onClick={upload}>
-                    <Upload size={15} />
-                    Import
+            ) : folder ? (
+              <div className="lib-caption-buttons">
+                <IconButton label="Edit collection" onClick={() => organize({ kind: 'edit', folder })}>
+                  <Pencil size={16} />
+                </IconButton>
+                <IconButton label="Delete collection" onClick={() => organize({ kind: 'delete', folder })}>
+                  <Trash2 size={16} />
+                </IconButton>
+                {!!projects.length && (
+                  <button className="btn primary" onClick={() => organize({ kind: 'pick', folder })}>
+                    <Plus size={16} />
+                    Add projects
                   </button>
-                  <button className="btn primary" onClick={() => capture(canDisplay ? 'image' : 'camera')}>
-                    <Plus size={17} />
-                    New capture
-                  </button>
-                </div>
-              )
-            )}
+                )}
+              </div>
+            ) : localHome && empty ? (
+              makeBlank
+            ) : !empty ? (
+              <div className="lib-caption-buttons">
+                <button className="btn" onClick={upload}>
+                  <Upload size={15} />
+                  Import
+                </button>
+                <button className="btn" onClick={() => capture(canDisplay ? 'video' : 'camera')}>
+                  <Video size={16} />
+                  {canDisplay ? 'Record' : 'Camera'}
+                </button>
+                <button className="btn primary" onClick={canDisplay ? () => capture('image') : upload}>
+                  <Plus size={17} />
+                  {canDisplay ? 'Screenshot' : 'Photo'}
+                </button>
+              </div>
+            ) : null}
           </div>
           {localError && <ErrorText error={localError} />}
+          {groups.problem && <ErrorText error={groups.problem} />}
           {localHome && empty && (
-            <div className="quick-launch">
-              {actions.map(({ label, help, icon: Icon, onClick }, i) => (
-                <button onClick={onClick} key={label}>
-                  <span className={'quick-icon i' + i}>
-                    <Icon size={20} />
-                  </span>
-                  <span>
-                    <b>{label}</b>
-                    <small>{help}</small>
-                  </span>
-                  <ChevronRight size={16} />
-                </button>
-              ))}
-            </div>
+            <QuickLaunch capture={capture} canDisplay={canDisplay} upload={upload} sample={props.sample} />
           )}
-          {!empty && (
-            <div className="lib-tools">
-              <label className="lib-search">
-                <Search size={16} />
-                <input
-                  aria-label="Search"
-                  type="search"
-                  value={query}
-                  onChange={e => search(e.target.value)}
-                  placeholder={shared ? 'Find a shared capture' : 'Search names and tags'}
-                />
-              </label>
-              <div className="lib-filter">
-                {!shared && (
-                  <IconButton label="Favorites" aria-pressed={star} onClick={() => favorites(!star)}>
-                    <Star size={16} fill={star ? 'currentColor' : 'none'} />
+          {!empty && picking && !shared ? (
+            <div className="batch-actions" role="group" aria-label="Selected projects">
+              <button
+                type="button"
+                className="btn small"
+                disabled={saving}
+                onClick={() => select(new Set(allChosen ? [] : visibleLocal.map(v => v.id)))}
+              >
+                {allChosen ? 'Clear selection' : 'Select all'}
+              </button>
+              <span aria-live="polite">{chosenItems.length} selected</span>
+              <div>
+                <IconButton
+                  label={allStars && chosenItems.length ? 'Remove from favorites' : 'Add to favorites'}
+                  disabled={saving || !chosenItems.length}
+                  onClick={() => void applySelected('favorite')}
+                >
+                  <Star size={16} weight={allStars && chosenItems.length ? 'fill' : 'regular'} />
+                </IconButton>
+                <IconButton
+                  label="Add tags"
+                  disabled={saving || !chosenItems.length}
+                  onClick={() => organize({ kind: 'tags', projects: chosenItems })}
+                >
+                  <Tag size={16} />
+                </IconButton>
+                {folder && (
+                  <IconButton
+                    label="Remove from collection"
+                    disabled={saving || !chosenItems.length}
+                    onClick={() => void applySelected('remove')}
+                  >
+                    <FolderMinus size={16} />
                   </IconButton>
                 )}
-                <Select
-                  label="Filter"
-                  value={filter}
-                  onChange={limit}
-                  options={[
-                    ['all', 'All files'],
-                    ['image', 'Images'],
-                    ['video', 'Videos'],
-                  ]}
-                />
-                <Select
-                  label="Sort"
-                  value={order}
-                  onChange={sort}
-                  options={[
-                    ['new', 'Newest'],
-                    ['old', 'Oldest'],
-                    ['name', 'Name'],
-                  ]}
-                />
-                <Options<'grid' | 'list'>
-                  label="View"
-                  options={[
-                    { id: 'grid', content: <LayoutGrid size={15} />, title: 'Grid view' },
-                    { id: 'list', content: <List size={16} />, title: 'List view' },
-                  ]}
-                  value={layout}
-                  onChange={setView}
-                />
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={saving || !chosenItems.length}
+                  onClick={() => organize({ kind: 'choose', projects: chosenItems })}
+                >
+                  <FolderPlus size={16} /> Add to collection
+                </button>
+                <IconButton label="Stop selecting" disabled={saving} onClick={cancelPick}>
+                  <X size={18} />
+                </IconButton>
               </div>
             </div>
+          ) : (
+            !empty && (
+              <div className="lib-tools">
+                <label className="lib-search">
+                  <Search size={16} />
+                  <input
+                    aria-label="Search"
+                    type="search"
+                    value={query}
+                    onChange={e => search(e.target.value)}
+                    placeholder={shared ? 'Find a shared capture' : 'Search names and tags'}
+                  />
+                </label>
+                <div className="lib-filter">
+                  {!shared && (
+                    <IconButton label="Select projects" onClick={() => setPicking(true)}>
+                      <CheckSquare size={16} />
+                    </IconButton>
+                  )}
+                  {!shared && section !== 'favorites' && (
+                    <IconButton label="Filter favorites" aria-pressed={star} onClick={() => favorites(!star)}>
+                      <Star size={16} weight={star ? 'fill' : 'regular'} />
+                    </IconButton>
+                  )}
+                  <Select
+                    label="Filter"
+                    value={filter}
+                    onChange={limit}
+                    options={[
+                      ['all', 'All files'],
+                      ['image', 'Images'],
+                      ['video', 'Videos'],
+                    ]}
+                  />
+                  <Select
+                    label="Sort"
+                    value={order}
+                    onChange={sort}
+                    options={[
+                      ['new', 'Newest'],
+                      ['old', 'Oldest'],
+                      ['name', 'Name'],
+                    ]}
+                  />
+                  <Options<'grid' | 'list'>
+                    label="View"
+                    options={[
+                      { id: 'grid', content: <LayoutGrid size={15} />, title: 'Grid view' },
+                      { id: 'list', content: <List size={16} />, title: 'List view' },
+                    ]}
+                    value={layout}
+                    onChange={setView}
+                  />
+                </div>
+              </div>
+            )
           )}
           {shared && (locked || error) ? (
             <div className="lib-empty">
@@ -639,6 +792,8 @@ export function LibraryView(props: Props) {
             <div className="lib-empty">
               <Spinner />
             </div>
+          ) : empty && localHome ? (
+            <Templates start={props.start} home browse={() => visit('templates')} />
           ) : empty ? (
             <div className="lib-empty">
               {shared ? (
@@ -653,7 +808,24 @@ export function LibraryView(props: Props) {
                     Open projects
                   </button>
                 </>
-              ) : !localHome ? (
+              ) : inFolder ? (
+                !groups.ready ? (
+                  <Spinner />
+                ) : (
+                  <>
+                    <Folder size={32} color={folder?.color} />
+                    <h2>This collection is empty</h2>
+                    <p>
+                      {projects.length
+                        ? 'Use Add projects to group your screenshots and videos.'
+                        : 'Import a project, then add it to this collection.'}
+                    </p>
+                    <button className="btn" onClick={() => visit('local')}>
+                      Browse projects
+                    </button>
+                  </>
+                )
+              ) : (
                 <>
                   {section === 'clips' ? <Clapperboard size={32} /> : <Star size={32} />}
                   <h2>{section === 'clips' ? 'Make your first clip' : 'Your favorite projects'}</h2>
@@ -664,25 +836,6 @@ export function LibraryView(props: Props) {
                   </p>
                   <button className="btn" onClick={() => visit('local')}>
                     Browse projects
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="empty-art">
-                    <img src="/glacier.svg" alt="" />
-                    <img src="/valley.webp" alt="" />
-                    <span>
-                      <Play size={14} fill="currentColor" />
-                    </span>
-                  </div>
-                  <h2>{mobile ? 'Open a screenshot or video' : 'Drop a file to start editing'}</h2>
-                  <p>
-                    {mobile
-                      ? 'Use Import for screen recordings from your device, or capture a new video with the camera.'
-                      : 'Capture something new, paste an image, or try the editor with a sample project.'}
-                  </p>
-                  <button className="btn" onClick={props.sample}>
-                    Try the sample project <ArrowUpRight size={15} />
                   </button>
                 </>
               )}
@@ -716,14 +869,35 @@ export function LibraryView(props: Props) {
                       : 'Shared ' + niceDate(v.item.created)
                 function openItem() {
                   if (v.type === 'remote') setDetails(v)
+                  else if (picking) toggleItem(item.id)
                   else void localClick(item.id)
                 }
                 return (
-                  <article className="file" key={v.type + item.id}>
+                  <article
+                    className={'file' + (picking && chosen.has(item.id) ? ' selected-file' : '')}
+                    key={v.type + item.id}
+                  >
+                    {v.type === 'local' && (
+                      <button
+                        type="button"
+                        className={'pick-file' + (picking ? ' visible' : '')}
+                        aria-pressed={chosen.has(item.id)}
+                        disabled={saving}
+                        aria-label={'Select ' + item.title}
+                        onClick={() => toggleItem(item.id)}
+                      >
+                        <Check size={14} weight="bold" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="file-image"
-                      aria-label={'Open ' + item.title + (seconds > 0 ? ' ' + fmtTime(seconds) : '')}
+                      disabled={saving}
+                      aria-label={
+                        (picking ? 'Toggle ' : 'Open ') +
+                        item.title +
+                        (seconds > 0 ? ' ' + fmtTime(seconds) : '')
+                      }
                       onClick={openItem}
                     >
                       {photo ? (
@@ -735,7 +909,7 @@ export function LibraryView(props: Props) {
                       )}
                       {seconds > 0 && (
                         <span className="file-duration">
-                          <Play size={10} fill="currentColor" />
+                          <Play size={10} weight="fill" />
                           {fmtTime(seconds)}
                         </span>
                       )}
@@ -745,17 +919,23 @@ export function LibraryView(props: Props) {
                         {item.title}
                       </button>
                       <small>{status}</small>
-                      {v.type === 'local' && !!v.item.tags.length && (
+                      {preferences.showTags && v.type === 'local' && !!v.item.tags.length && (
                         <div className="file-tags">
                           {v.item.tags.map(tag => (
-                            <button key={tag} onClick={() => search(tag)}>
+                            <button
+                              key={tag}
+                              onClick={() => {
+                                cancelPick()
+                                search(tag)
+                              }}
+                            >
                               #{tag}
                             </button>
                           ))}
                         </div>
                       )}
                     </div>
-                    <div className="file-tools">
+                    <div className="file-tools" hidden={picking}>
                       {v.type === 'remote' ? (
                         <IconButton
                           label="Copy link"
@@ -777,7 +957,7 @@ export function LibraryView(props: Props) {
                               .catch(e => toast(message(e), true))
                           }
                         >
-                          <Star size={16} fill={v.item.star ? 'currentColor' : 'none'} />
+                          <Star size={16} weight={v.item.star ? 'fill' : 'regular'} />
                         </IconButton>
                       )}
                       <IconButton
@@ -801,6 +981,23 @@ export function LibraryView(props: Props) {
         <PageLink path="/terms">Terms</PageLink>
         <PageLink path="/aup">Acceptable use</PageLink>
       </footer>
+      {canvas && <NewCanvas start={props.start} close={() => blank(false)} />}
+      {organizing && (
+        <Suspense fallback={<Spinner />}>
+          <Organize
+            action={organizing}
+            collections={groups}
+            library={projects}
+            onCancel={() => organize(undefined)}
+            refresh={refreshLocal}
+            onDone={key => {
+              organize(undefined)
+              cancelPick()
+              if (key !== undefined) visit(key ? collectionKey(key) : 'local')
+            }}
+          />
+        </Suspense>
+      )}
       {details && (
         <Details {...props} value={details} findSimilar={compare} onClose={() => setDetails(undefined)} />
       )}

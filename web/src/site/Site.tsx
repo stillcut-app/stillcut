@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Badge } from '../components/ui/badge'
+import { Button, buttonVariants } from '../components/ui/button'
 import {
   ArrowUpRight,
   Download,
@@ -11,12 +13,14 @@ import {
   Code2,
   FileArchive,
   ChevronDown,
-} from 'lucide-react'
+} from '../icons'
 import { mobile } from '../platform'
 import { Logo, Spinner, useConfig } from '../ui'
 import { pages, pageTitle, repository, release, version } from './catalog'
 import { Home, Feature } from './Home'
+import { ThemeControl } from './ThemeControl'
 import '@fontsource/instrument-serif/latin-400-italic.css'
+import './shadcn.css'
 import './site.css'
 import './paper.css'
 const Help = lazy(() => import('./Help'))
@@ -26,12 +30,16 @@ const Guide = lazy(() => import('./Guide'))
 
 function Header({ page }: { page: string }) {
   const [open, menu] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
   const cfg = useConfig()
   const dashboard = cfg.webOrigin && cfg.webOrigin !== cfg.origin ? cfg.webOrigin + '/app' : '/app'
   useEffect(() => {
     if (!open) return
     const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') menu(false)
+      if (e.key === 'Escape') {
+        menu(false)
+        toggle.current?.focus()
+      }
     }
     const leave = (e: PointerEvent) => {
       if (!(e.target as HTMLElement)?.closest('.site-top')) menu(false)
@@ -57,7 +65,7 @@ function Header({ page }: { page: string }) {
           ['/download', 'Downloads'],
         ].map(([path, name]) => (
           <a
-            className="site-link"
+            className={buttonVariants({ variant: 'ghost', className: 'site-link' })}
             href={path}
             key={path}
             aria-current={page === path || page.startsWith(path + '/') ? 'page' : undefined}
@@ -67,10 +75,13 @@ function Header({ page }: { page: string }) {
         ))}
       </nav>
       <div className="site-access">
-        <a className="btn ink" href={dashboard}>
+        <a data-slot="button" className={buttonVariants({ className: 'site-open' })} href={dashboard}>
           Open app <ArrowUpRight size={16} />
         </a>
-        <button
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          ref={toggle}
           className="site-toggle"
           aria-label="Menu"
           aria-expanded={open}
@@ -78,7 +89,7 @@ function Header({ page }: { page: string }) {
           onClick={() => menu(!open)}
         >
           {open ? <X size={20} /> : <Menu size={21} />}
-        </button>
+        </Button>
       </div>
     </header>
   )
@@ -121,6 +132,7 @@ function Footer() {
         <a className="version" href={release}>
           Version {version} <ArrowUpRight size={13} />
         </a>
+        <ThemeControl />
       </div>
       {columns.map(([label, ...links]) => (
         <nav key={label} aria-label={label}>
@@ -173,7 +185,12 @@ function PackageLink({ file, label, primary = false }: { file: string; label: st
   const url = local ? '/downloads/' + file : repository + '/releases/download/v' + version + '/' + file
   return (
     <a
-      className={'btn small' + (primary ? ' primary' : '')}
+      data-slot="button"
+      className={buttonVariants({
+        variant: primary ? 'default' : 'outline',
+        size: 'sm',
+        className: 'package-download' + (primary ? ' preferred' : ''),
+      })}
       href={url}
       download={local ? file : undefined}
       aria-label={'Download ' + label}
@@ -254,7 +271,9 @@ function Downloads() {
   return (
     <section className="downloads-v2 site-wrap">
       <div className="downloads-intro">
-        <span className="site-kicker">Version {version}</span>
+        <Badge variant="secondary" className="build-version">
+          Version {version}
+        </Badge>
         <h1>Get Stillcut</h1>
         <p>Install the recorder or start with a file in your browser. The same editor works in both.</p>
         <a className="btn ink" href="/app">
@@ -266,7 +285,8 @@ function Downloads() {
       <div className="package-box">
         <nav aria-label="Download category">
           {packages.map(([category, Icon]) => (
-            <button
+            <Button
+              variant="ghost"
               type="button"
               key={category}
               aria-pressed={group === category}
@@ -274,7 +294,7 @@ function Downloads() {
             >
               <Icon size={16} />
               {category}
-            </button>
+            </Button>
           ))}
         </nav>
         {packages.map(([category, , files]) => (

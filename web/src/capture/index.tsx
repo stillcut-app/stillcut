@@ -10,6 +10,7 @@ import {
   CloudUpload,
   FolderOpen,
   GripVertical,
+  History,
   ImagePlus,
   LoaderCircle,
   Mic,
@@ -35,7 +36,10 @@ import {
 } from 'lucide-react'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { mac } from '../platform'
+import { mac, shortcutLabel } from '../platform'
+import { useShortcuts } from '../ui'
+import { useReplaying } from './replay'
+import { ReplayPanel, ReplayOptions } from './ReplayPanel'
 import { useRecorder } from './controller'
 import type { RecorderState } from './controller'
 import { sourcePreview } from './native'
@@ -188,10 +192,16 @@ function Preview({ state }: { state: RecorderState }) {
     windowMode = options.source === 'window'
   const [thumb, setThumb] = useState<{ id: string; data: string }>()
   const [fetching, setFetching] = useState(false)
-  const [revision, setRevision] = useState(0)
+  // An extra still can open a permission dialog on macOS and Wayland.
+  // Returning from Settings, a cancelled picker or a failed capture must
+  // never take another screenshot in the background.
+  const [request, setRequest] = useState<{ source: typeof screenSource }>()
+  const manual = !!state.caps?.wayland || state.caps?.platform === 'macos'
+  const previewRequested = !!state.caps && (!manual || request?.source === screenSource)
+  useEffect(() => setRequest(undefined), [native, screenSource])
   useEffect(() => {
     let live = true
-    if (native && screenSource && !screenSource.id.startsWith('picker:')) {
+    if (native && previewRequested && screenSource && !screenSource.id.startsWith('picker:')) {
       setFetching(true)
       void sourcePreview(screenSource.id)
         .then(result => {
@@ -210,20 +220,21 @@ function Preview({ state }: { state: RecorderState }) {
     return () => {
       live = false
     }
-  }, [native, screenSource, revision])
+  }, [native, screenSource, request, previewRequested])
   const title = waiting
     ? 'Cancel preview'
     : preview
       ? 'Stop preview'
       : native
-        ? screenSource?.name || (windowMode ? 'Choose a window' : 'Main display')
+        ? screenSource?.name ||
+          (windowMode ? 'Choose a window' : state.chooseDisplay ? 'Choose a display' : 'Main display')
         : camera
           ? 'Preview camera'
           : windowMode
             ? 'Preview window'
             : 'Preview screen'
   const name =
-    native && title !== 'Choose a window'
+    native && title !== 'Choose a window' && !state.chooseDisplay
       ? title + ', ' + (windowMode ? 'choose a window' : 'choose display')
       : title
   const image = native && thumb && thumb.id === screenSource?.id ? thumb.data : ''
@@ -263,10 +274,10 @@ function Preview({ state }: { state: RecorderState }) {
         <button
           className="cr-refresh"
           type="button"
-          aria-label="Refresh preview"
-          title="Refresh preview"
+          aria-label={manual && !image ? 'Show preview' : 'Refresh preview'}
+          title={manual && !image ? 'Show preview' : 'Refresh preview'}
           disabled={fetching}
-          onClick={() => setRevision(n => n + 1)}
+          onClick={() => setRequest({ source: screenSource })}
         >
           <RotateCw />
         </button>
@@ -300,7 +311,8 @@ function SourceButtons({ state }: { state: RecorderState }) {
         <Toggle
           key={id}
           value={id}
-          disabled={id === 'camera' && !supportsCamera()}
+          disabled={(id === 'camera' && !supportsCamera()) || (id === 'window' && state.displaysOnly)}
+          title={id === 'window' && state.displaysOnly ? state.windowHint : undefined}
           onClick={() => {
             const open = state.options.source === id
             if (id === 'window' && (native || state.caps)) {
@@ -425,6 +437,9 @@ function QuickControls({ state }: { state: RecorderState }) {
 
 function Launcher({ props, state }: { props: RecorderProps; state: RecorderState }) {
   const { options, screenSource, waiting, cameraOnly } = state
+  const { replayView } = state
+  const replayLive = useReplaying()
+  const shortcuts = useShortcuts()
   const video = options.mode === 'video',
     camera = options.source === 'camera'
   const selectedMode = useRef<HTMLButtonElement>(null)
@@ -448,30 +463,44 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
   const label =
     overlay && !options.overlayCameraId
       ? 'Choose a camera'
-      : selectWindow
-        ? 'Choose a window'
-        : camera
-          ? video
-            ? 'Record camera'
-            : 'Take photo'
-          : video
-            ? 'Record ' + sourceNames[options.source] + (overlay ? ' + camera' : '')
-            : options.source === 'area'
-              ? 'Select area'
-              : 'Capture ' + sourceNames[options.source]
+      : state.chooseDisplay
+        ? 'Choose a display'
+        : selectWindow
+          ? 'Choose a window'
+          : camera
+            ? video
+              ? 'Record camera'
+              : 'Take photo'
+            : video
+              ? 'Record ' + sourceNames[options.source] + (overlay ? ' + camera' : '')
+              : options.source === 'area'
+                ? 'Select area'
+                : 'Capture ' + sourceNames[options.source]
+  const action = video ? 'record' : options.source === 'display' ? 'display' : 'screenshot'
   const hotkey =
     props.desktop &&
     !unsupported &&
     !overlay &&
+    !state.chooseDisplay &&
     !selectWindow &&
-    ((!video && options.source === 'area') || (video && !camera))
+    ((!video && (options.source === 'area' || options.source === 'display')) ||
+      (video && !camera && !replayLive)) &&
+    shortcutLabel(shortcuts, action)
+  const shortcutHint = hotkey
+    ? (shortcuts?.[action]?.global === false ? 'With Stillcut in front · ' : '') + hotkey
+    : undefined
   return (
-    <div className={'cr-launch' + (video && !unsupported && !cameraOnly ? ' cr-with-fx' : '')}>
+    <div
+      className={
+        'cr-launch' +
+        (replayView ? ' cr-with-replay' : video && !unsupported && !cameraOnly ? ' cr-with-fx' : '')
+      }
+    >
       <Header props={props} state={state} />
       <ToggleGroup
-        className="cr-segment"
+        className={'cr-segment' + (props.desktop ? ' cr-modes' : '')}
         aria-label="Capture mode"
-        value={[options.mode]}
+        value={[replayView ? 'replay' : options.mode]}
         onValueChange={([mode]) => {
           if (mode) state.switchMode(mode)
         }}
@@ -479,92 +508,124 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
         <span
           className="cr-slide"
           aria-hidden="true"
-          style={{ transform: video ? 'translateX(100%)' : 'none' }}
+          style={{ transform: replayView ? 'translateX(200%)' : video ? 'translateX(100%)' : 'none' }}
         />
-        <Toggle value="image" ref={video ? undefined : selectedMode}>
+        <Toggle value="image" ref={video || replayView ? undefined : selectedMode}>
           <ScanLine />
           Screenshot
         </Toggle>
-        <Toggle value="video" ref={video ? selectedMode : undefined}>
+        <Toggle value="video" ref={video && !replayView ? selectedMode : undefined}>
           <Video />
           Record
         </Toggle>
+        {props.desktop && (
+          <Toggle
+            value="replay"
+            ref={replayView ? selectedMode : undefined}
+            aria-description={replayLive ? 'Instant replay is on' : undefined}
+          >
+            {replayLive ? <i className="rp-live" aria-hidden="true" /> : <History />} Replay
+          </Toggle>
+        )}
       </ToggleGroup>
-      {cameraOnly && !unsupported ? (
-        <button
-          className="cr-mobile-import"
-          type="button"
-          onClick={() => {
-            state.dropPreview()
-            props.onImport()
-          }}
-        >
-          <ImagePlus />
-          <span>Import {video ? 'screen recording' : 'screenshot'}</span>
-          <ChevronRight />
-        </button>
-      ) : null}
-      {cameraOnly && unsupported ? (
-        <div className="cr-empty cr-import-only">
-          <ImagePlus size={32} />
-          <p>Choose an existing {video ? 'recording' : 'screenshot'} from this device.</p>
-        </div>
+      {replayView ? (
+        <ReplayPanel state={state} />
       ) : (
         <>
-          <Preview state={state} />
-          <SourceButtons state={state} />
-          <QuickControls state={state} />
-          {video && !unsupported && !cameraOnly && (
-            <div className="cr-upload cr-effects-row">
-              <span className="cr-upload-symbol">{canZoom ? <ScanSearch /> : <SlidersVertical />}</span>
-              <button
-                type="button"
-                className="cr-open-fx"
-                title="Adjust recording effects"
-                onClick={() => state.setPane('effects')}
-              >
-                <strong>{canZoom ? 'Zoom on click' : 'Recording effects'}</strong>
-                <span>
-                  {canZoom && options.autoZoom ? (options.effects?.zoom ?? 1.75) + '×' : 'Adjust'}{' '}
-                  <ChevronRight />
-                </span>
-              </button>
-              {canZoom && (
-                <Switch
-                  title="Zoom on click"
-                  checked={options.autoZoom}
-                  onChange={autoZoom => state.update({ autoZoom })}
-                />
-              )}
+          {cameraOnly && !unsupported ? (
+            <button
+              className="cr-mobile-import"
+              type="button"
+              onClick={() => {
+                state.dropPreview()
+                props.onImport()
+              }}
+            >
+              <ImagePlus />
+              <span>Import {video ? 'screen recording' : 'screenshot'}</span>
+              <ChevronRight />
+            </button>
+          ) : null}
+          {cameraOnly && unsupported ? (
+            <div className="cr-empty cr-import-only">
+              <ImagePlus size={32} />
+              <p>Choose an existing {video ? 'recording' : 'screenshot'} from this device.</p>
             </div>
+          ) : (
+            <>
+              <Preview state={state} />
+              <SourceButtons state={state} />
+              <QuickControls state={state} />
+              {video && !unsupported && !cameraOnly && (
+                <div className="cr-upload cr-effects-row">
+                  <span className="cr-upload-symbol">{canZoom ? <ScanSearch /> : <SlidersVertical />}</span>
+                  <button
+                    type="button"
+                    className="cr-open-fx"
+                    title="Adjust recording effects"
+                    onClick={() => state.setPane('effects')}
+                  >
+                    <strong>{canZoom ? 'Zoom on click' : 'Recording effects'}</strong>
+                    <span>
+                      {canZoom && options.autoZoom ? (options.effects?.zoom ?? 1.75) + '×' : 'Adjust'}{' '}
+                      <ChevronRight />
+                    </span>
+                  </button>
+                  {canZoom && (
+                    <Switch
+                      title="Zoom on click"
+                      checked={options.autoZoom}
+                      onChange={autoZoom => state.update({ autoZoom })}
+                    />
+                  )}
+                </div>
+              )}
+            </>
           )}
+          <div className="cr-upload">
+            <span className="cr-upload-symbol">
+              <CloudUpload />
+            </span>
+            <div>
+              <strong>Auto-upload</strong>
+              {props.autoUpload && <small>Anyone with the link can view</small>}
+            </div>
+            <Switch title="Auto-upload" checked={props.autoUpload} onChange={props.onAutoUpload} />
+          </div>
+          <button
+            className="cr-primary"
+            type="button"
+            title={shortcutHint}
+            aria-description={shortcutHint}
+            onClick={() =>
+              unsupported
+                ? props.onImport()
+                : video && replayLive
+                  ? state.switchMode('replay')
+                  : state.begin()
+            }
+            disabled={waiting}
+          >
+            {unsupported ? (
+              <ImagePlus />
+            ) : video ? (
+              replayLive ? (
+                <History />
+              ) : (
+                <span className="cr-circle" />
+              )
+            ) : (
+              <Camera />
+            )}
+            {unsupported ? 'Choose a file' : video && replayLive ? 'Manage active replay' : label}
+            {hotkey && (
+              <kbd aria-hidden="true" className={hotkey.length > 10 ? 'cr-long-key' : ''}>
+                {hotkey}
+              </kbd>
+            )}
+          </button>
         </>
       )}
-      <div className="cr-upload">
-        <span className="cr-upload-symbol">
-          <CloudUpload />
-        </span>
-        <div>
-          <strong>Auto-upload</strong>
-          {props.autoUpload && <small>Anyone with the link can view</small>}
-        </div>
-        <Switch title="Auto-upload" checked={props.autoUpload} onChange={props.onAutoUpload} />
-      </div>
-      <button
-        className="cr-primary"
-        type="button"
-        onClick={() => (unsupported ? props.onImport() : state.begin())}
-        disabled={waiting}
-      >
-        {unsupported ? <ImagePlus /> : video ? <span className="cr-circle" /> : <Camera />}
-        {unsupported ? 'Choose a file' : label}
-        {hotkey && (
-          <kbd aria-hidden="true">
-            {mac ? '⇧⌘' : 'Ctrl ⇧ '}
-            {video ? '6' : '2'}
-          </kbd>
-        )}
-      </button>
     </div>
   )
 }
@@ -695,6 +756,16 @@ function LiveView({ state, props }: { state: RecorderState; props: RecorderProps
 function Transition({ state }: { state: RecorderState }) {
   const { phase, countdown } = state
   const waiting = phase === 'countdown'
+  const macPicker =
+    state.native &&
+    state.caps?.platform === 'macos' &&
+    (phase === 'requesting' || phase === 'starting' || phase === 'cancelling')
+  const [delayed, setDelayed] = useState(false)
+  useEffect(() => {
+    if (!macPicker) return
+    const timer = window.setTimeout(() => setDelayed(true), 500)
+    return () => clearTimeout(timer)
+  }, [macPicker])
   return (
     <div className="cr-transition" role="status">
       {waiting ? <strong>{countdown}</strong> : <LoaderCircle className="cr-spin" size={28} />}
@@ -711,6 +782,15 @@ function Transition({ state }: { state: RecorderState }) {
               ? 'Cancelling…'
               : 'Preparing your capture…'}
       </span>
+      {macPicker && delayed && (
+        <small>
+          {phase === 'cancelling'
+            ? 'If the macOS picker is still open, press Esc there to close it.'
+            : 'If the macOS picker opens, choose one ' +
+              (state.options.source === 'window' ? 'window' : 'display') +
+              ' or press Esc to cancel.'}
+        </small>
+      )}
       {phase !== 'cancelling' && (
         <button type="button" className="cr-secondary" onClick={() => state.cancel()}>
           Cancel
@@ -743,9 +823,14 @@ export function Recorder(props: RecorderProps) {
           video={options.mode === 'video'}
           autoUpload={props.autoUpload}
           result={options.result}
+          areaSource={state.areaSource}
+          magnifier={options.magnifier}
+          onMagnifier={magnifier => state.update({ magnifier })}
+          quickCopy={!!options.quickCopy && !props.autoUpload && options.mode === 'image'}
           crosshair={options.crosshair}
           dimensionsVisible={options.dimensions}
           onCancel={() => state.cancel()}
+          onFrameReady={state.revealStill}
           onDone={state.acceptRegion}
           onError={state.cancel}
         />
@@ -757,6 +842,8 @@ export function Recorder(props: RecorderProps) {
         <SourcePanel state={state} />
       ) : pane === 'options' ? (
         <OptionsPanel state={state} />
+      ) : pane === 'replayOptions' ? (
+        <ReplayOptions state={state} />
       ) : pane === 'encoder' && state.caps && state.caps.platform !== 'macos' ? (
         <Suspense
           fallback={

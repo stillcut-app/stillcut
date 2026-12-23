@@ -65,6 +65,8 @@ npm run test:studio
 | Imports | Import synthetic media and captions, match a rendered Cap project, handle duplicates and cancel a batch. Check individual consent for unedited Cap screen takes and ensure excluded tracks stay unread. |
 | Clips | Save a shortened copy, check transcript timing and caption edits, and review simulated provider responses before applying cuts. |
 | Looks | Test the built-in styles, saved presets, wallpaper persistence, mobile layout and undo. |
+| `npm run test:dashboard` | Verify templates, multi-selection, local collections, cross-tab settings, storage estimates and mobile controls. |
+| `npm run test:frames` | Export each of the eight browser styles in both themes and compare the normalized preview, compact crops and saved project. |
 | Automatic upload | A saved image and recording create links after explicit opt-in. Failed uploads remain recoverable. An imported file stays local. |
 | Consent | Verify that changing a session, pairing, revoking a device or switching off sharing elsewhere stops stale automatic uploads. |
 | Offline | Install an update in another tab, keep an existing editor running, disconnect it and export from the previous cached app. |
@@ -108,6 +110,8 @@ RUSTFS_BIN=/path/to/rustfs npm run test:object-store
 The local Whisper check is optional. Give `STILLCUT_TEST_SPEECH` a directory containing the test-only assets described in [the provider tests](../tests/providers.test.mjs). No recording devices are opened. For live hosted providers, use a test account, review processing costs and send a short, synthetic clip. Never commit credentials or test audio.
 
 ## Desktop checks
+
+The private Mac smoke build makes a non-interactive orange panel behind the desktop. ScreenCaptureKit queries only this process. The test checks the panel identifier and owner before capturing that one window, writing a PNG and checking pixel values through the hidden WKWebView and the editor. It never requests access to the user's display. Testing the system picker on a different application's window still requires interactive approval.
 
 On an Apple silicon Mac with the development tools installed and macOS 15 or newer, run
 

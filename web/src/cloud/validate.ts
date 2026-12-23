@@ -1,7 +1,7 @@
 // Public API clients can create snapshots too. Never pass arbitrary JSON to
 // the renderer, follow a remote image URL or accept a local file reference.
 import * as v from 'valibot'
-import type { Project } from '../engine/model'
+import { browserBrands, type Project } from '../engine/model.ts'
 import type { Work } from '../projects'
 
 const real = (lo = -1e6, hi = 1e6) => v.pipe(v.number(), v.finite(), v.minValue(lo), v.maxValue(hi))
@@ -62,6 +62,8 @@ const project = v.object({
     noise: real(0, 100),
   }),
   frame: v.picklist(['none', 'mac', 'browser']),
+  browserBrand: v.optional(v.picklist(browserBrands)),
+  browserDark: v.optional(v.boolean()),
   frameTitle: text(1024),
   watermark: text(2048),
   rotate: real(-3600, 3600),

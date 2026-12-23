@@ -26,6 +26,16 @@ export function box(a: Point, b: Point): Region {
 export function inBox(p: Point, r: Region) {
   return p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height
 }
+// Translate both corners together while Space is down. Clamp the offset
+// instead of the two ends so dragging along an edge never shrinks the crop.
+export function shiftCorners(a: Point, b: Point, from: Point, to: Point): [Point, Point] {
+  const dx = clamp(to.x - from.x, -Math.min(a.x, b.x), 1 - Math.max(a.x, b.x))
+  const dy = clamp(to.y - from.y, -Math.min(a.y, b.y), 1 - Math.max(a.y, b.y))
+  return [
+    { x: a.x + dx, y: a.y + dy },
+    { x: b.x + dx, y: b.y + dy },
+  ]
+}
 export function drag(a: Point, b: Point, r: Region): Region {
   return { ...r, x: clamp(r.x + b.x - a.x, 0, 1 - r.width), y: clamp(r.y + b.y - a.y, 0, 1 - r.height) }
 }

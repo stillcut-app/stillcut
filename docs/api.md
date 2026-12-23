@@ -16,6 +16,8 @@ All POST, PATCH and DELETE requests to Stillcut require `x-stillcut: 1`. Send JS
 
 ## Choose a credential
 
+For editor integrations, [set up the local MCP server](mcp.md). It uses the project API on this page. You can inspect and preview without granting the client write tools.
+
 Use a separate key per integration. Each API token starts with `sc_` and grants exactly one permission. Send the entire token as `Authorization: Bearer …`. The examples assume the matching values are already available as private shell variables. Keep them out of source control, logs and browser bundles.
 
 | Permission | Variable | Allowed operations |

@@ -535,7 +535,7 @@ export function Export({ doc, media, original, title, mode, time, close, share, 
               aria-label="Export progress"
               aria-valuenow={Math.round(progress * 100)}
             >
-              <span style={{ width: progress * 100 + '%' }} />
+              <span style={{ transform: `scaleX(${progress})` }} />
             </div>
           </>
         )}

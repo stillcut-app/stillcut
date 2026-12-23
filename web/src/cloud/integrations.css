@@ -123,6 +123,57 @@
 .key-item .icon-btn:hover {
   color: var(--danger);
 }
+.mcp-setup {
+  width: min(542px, calc(100vw - 24px));
+}
+.mcp-setup .dialog-content {
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mcp-setup ol {
+  display: grid;
+  gap: 7px;
+  padding-left: 19px;
+}
+.mcp-setup li::marker {
+  color: var(--blue);
+  font-weight: 600;
+}
+.mcp-setup p {
+  color: var(--muted);
+}
+.mcp-setup code {
+  color: var(--ink);
+  font-size: 0.94em;
+}
+.mcp-setup textarea {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  height: min(264px, 35dvh);
+  user-select: text;
+  resize: none;
+  scrollbar-width: thin;
+}
+.mcp-setup .dialog-actions .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 520;
+}
 @media (max-width: 420px) {
   .key-options {
     grid-template-columns: 100%;

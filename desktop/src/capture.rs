@@ -4,6 +4,8 @@
 mod mac;
 #[cfg(target_os = "macos")]
 use mac as os;
+#[cfg(stillcut_mac_fixture)]
+pub(crate) use mac::fixture;
 #[cfg_attr(all(target_os = "macos", test), allow(dead_code))]
 mod camera;
 #[cfg(any(not(target_os = "macos"), test))]
@@ -18,6 +20,12 @@ mod system;
 #[cfg(not(target_os = "macos"))]
 use system as os;
 mod pointer;
+pub(crate) mod replay;
+#[cfg(target_os = "macos")]
+mod replay_mac;
+#[cfg(any(not(target_os = "macos"), test))]
+#[cfg_attr(all(target_os = "macos", test), allow(dead_code))]
+mod replay_system;
 mod session;
 mod stitch;
 use session::{Anchor, Control, Session, process};
@@ -50,6 +58,50 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum DisplaySession {
+    Direct,
+    Wayland,
+    // Without an explicit session type XCap probes the named socket and
+    // otherwise falls back to X11. Require a live socket before enumeration.
+    WaylandByName,
+}
+
+fn classify_session(session: &str, inherited: bool, named: bool) -> DisplaySession {
+    if session.eq_ignore_ascii_case("x11") {
+        DisplaySession::Direct
+    } else if session.eq_ignore_ascii_case("wayland") || inherited {
+        DisplaySession::Wayland
+    } else if named {
+        DisplaySession::WaylandByName
+    } else {
+        DisplaySession::Direct
+    }
+}
+
+fn display_session() -> DisplaySession {
+    if !cfg!(target_os = "linux") {
+        return DisplaySession::Direct;
+    }
+    // XCap takes ownership of an inherited WAYLAND_SOCKET and unsets it.
+    // Keep the encoder, hotkeys and all later takes on the same backend.
+    static SESSION: std::sync::OnceLock<DisplaySession> = std::sync::OnceLock::new();
+    *SESSION.get_or_init(|| {
+        classify_session(
+            &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
+            std::env::var_os("WAYLAND_SOCKET").is_some(),
+            std::env::var_os("WAYLAND_DISPLAY").is_some_and(|s| !s.is_empty()),
+        )
+    })
+}
+
+pub(crate) fn wayland() -> bool {
+    display_session() != DisplaySession::Direct
+}
+
+const WAYLAND_WINDOW: &str =
+    "On Wayland, record a display or an area. For single-window recording, open the web app.";
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Capabilities {
@@ -63,6 +115,9 @@ pub(crate) struct Capabilities {
     auto_pixel_budget: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     primary_pixels: Option<u64>,
+    wayland: bool,
+    requires_display_selection: bool,
+    supports_window_recording: bool,
     supports_quality: bool,
     supports_camera_overlay: bool,
     supports_mic: bool,
@@ -230,20 +285,28 @@ pub(crate) async fn capture_caps(_app: AppHandle) -> Capabilities {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        (caps.refresh_rate, caps.primary_pixels) = system::primary_timing().await;
+        (
+            caps.refresh_rate,
+            caps.primary_pixels,
+            caps.requires_display_selection,
+        ) = system::primary_timing().await;
     }
     caps
 }
 
 #[tauri::command]
-pub(crate) async fn capture_sources(_app: AppHandle) -> Cmd<Vec<Source>> {
+pub(crate) async fn capture_sources(
+    _app: AppHandle,
+    include_windows: Option<bool>,
+) -> Cmd<Vec<Source>> {
+    let include_windows = include_windows.unwrap_or(true);
     #[cfg(target_os = "macos")]
     let query = {
         let rates = mac::screen_rates(&_app).await;
-        move || friendly(mac::sources(&rates))
+        move || friendly(mac::sources(&rates, include_windows))
     };
     #[cfg(not(target_os = "macos"))]
-    let query = || friendly(system::sources());
+    let query = move || friendly(system::sources(include_windows));
     tauri::async_runtime::spawn_blocking(query)
         .await
         .map_err(|e| e.to_string())?
@@ -317,6 +380,9 @@ pub(crate) async fn camera_activity(app: AppHandle, active: bool) -> Cmd<()> {
     let recorder = app.state::<Recorder>();
     if active {
         let claim = friendly(recorder.begin())?;
+        if replay::active(&app) {
+            return Err("Turn off Instant replay before recording.".into());
+        }
         friendly(ui::recording(&app, true, false))?;
         recorder.camera.store(true, Ordering::Release);
         claim.retain();
@@ -353,32 +419,30 @@ pub(crate) async fn screenshot(
     let _claim = friendly(recorder.begin())?;
     *recorder.selection.lock().unwrap() = None;
     let target = friendly(Target::parse(&id))?;
+    let path = friendly(work.allocate("png"))?;
     // Present the picker while our launcher is foreground and never before
     // the user's capture action. The grant remains in Rust.
     #[cfg(target_os = "macos")]
-    let picked = mac::choose(&app, target, overlay).await?;
-    let path = friendly(work.allocate("png"))?;
+    let (still, picked) = mac::take(&app, target, overlay).await?;
     let result = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
         let path = path.clone();
         move || -> Result<()> {
-            ui::hide(&app)?;
-            // Allow compositors to retire the app surface before taking the still.
-            #[cfg(target_os = "macos")]
-            let delay = if picked.is_some() { 125 } else { 35 };
             #[cfg(not(target_os = "macos"))]
-            let delay = 150;
-            thread::sleep(Duration::from_millis(delay));
-            #[cfg(target_os = "macos")]
-            let still = mac::take(target, picked.as_ref())?;
-            #[cfg(not(target_os = "macos"))]
-            let still = os::screenshot(target, false)?;
+            let still = {
+                ui::hide(&app)?;
+                // Allow compositors to retire the app surface before taking the still.
+                thread::sleep(Duration::from_millis(150));
+                os::screenshot(target, false)?
+            };
             let Still {
                 pixels,
                 display,
                 resolved,
             } = still;
             png(&path, &pixels)?;
+            #[cfg(target_os = "macos")]
+            app.state::<Work>().remember_screen_png(&path);
             if overlay && !matches!(target, Target::Window(_)) {
                 if recording.unwrap_or(true) {
                     *app.state::<Recorder>().selection.lock().unwrap() = Some(Selection {
@@ -390,7 +454,7 @@ pub(crate) async fn screenshot(
                         picked,
                     });
                 }
-                ui::select(&app, display)?;
+                ui::select(&app, display, &path)?;
             } else {
                 ui::restore(&app)?;
             }
@@ -534,6 +598,9 @@ pub(crate) async fn start_recording(
 ) -> Cmd<()> {
     let recorder = app.state::<Recorder>();
     let claim = friendly(recorder.begin())?;
+    if replay::active(&app) {
+        return Err("Turn off Instant replay before recording.".into());
+    }
     let path = friendly(app.state::<Work>().allocate("mp4"))?;
     let mut target = friendly(Target::parse(&id))?;
     if region.is_some() && matches!(target, Target::Window(_)) {
@@ -553,6 +620,9 @@ pub(crate) async fn start_recording(
         None
     };
     let caps = os::caps();
+    if matches!(target, Target::Window(_)) && !caps.supports_window_recording {
+        return Err(WAYLAND_WINDOW.into());
+    }
     if overlay_camera_id.is_some() && !caps.supports_camera_overlay {
         return Err("Camera overlay is unavailable on this display backend.".into());
     }
@@ -719,6 +789,32 @@ pub(crate) async fn discard_recording(app: AppHandle) -> Cmd<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_session_uses_explicit_type_then_inherited_or_named_socket() {
+        use DisplaySession::{Direct, Wayland, WaylandByName};
+        assert_eq!(classify_session("X11", true, true), Direct);
+        assert_eq!(classify_session("x11", false, true), Direct);
+        assert_eq!(classify_session("Wayland", false, false), Wayland);
+        assert_eq!(classify_session("wayland", false, true), Wayland);
+        assert_eq!(classify_session("", true, false), Wayland);
+        assert_eq!(classify_session("tty", true, true), Wayland);
+        assert_eq!(classify_session("", false, true), WaylandByName);
+        assert_eq!(classify_session("tty", false, false), Direct);
+    }
+
+    #[test]
+    fn capabilities_distinguish_wayland_window_recording_from_stills() {
+        let caps = serde_json::to_value(os::caps()).unwrap();
+        assert_eq!(caps["wayland"], wayland());
+        assert_eq!(caps["supportsWindowRecording"], !wayland());
+        // The metadata query populates this after the in-memory caps check.
+        assert_eq!(caps["requiresDisplaySelection"], false);
+        if !cfg!(target_os = "linux") {
+            assert!(!wayland());
+        }
+    }
+
     #[test]
     fn rates_follow_the_selected_screen_and_backend() {
         assert_eq!(refresh_hz(59.94), Some(60));

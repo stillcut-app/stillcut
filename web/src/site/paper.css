@@ -5,9 +5,35 @@
   --gap-y: clamp(84px, 9vw, 148px);
 }
 :root[data-theme='dark'] .sc-site {
-  --sea: #79beff;
-  --paper-text: #f2f6fd;
-  --paper-detail: #b9c3cf;
+  --sea: var(--blue);
+  --paper-text: var(--ink);
+  --paper-detail: var(--muted);
+  background: #171718;
+}
+:root[data-theme='dark'] .sc-site .get-app {
+  border-color: transparent;
+  background: var(--primary);
+  box-shadow: inset 0 1px #ffffff18;
+}
+:root[data-theme='dark'] .sc-site .get-app:hover {
+  background: var(--primary-hover);
+}
+.site-appearance {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--paper-detail);
+}
+.site-appearance button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--paper-text);
+}
+.site-appearance button {
+  height: 32px;
+  width: 34px;
 }
 .sc-site > .skip {
   position: fixed;
@@ -71,6 +97,8 @@
 }
 .site-link {
   display: block;
+  padding-inline: 0;
+  height: auto;
   color: var(--paper-detail);
   font-size: 15px;
   letter-spacing: -0.017em;
@@ -87,12 +115,18 @@
 .site-access {
   gap: 6px;
 }
-.site-access .btn {
+.site-access .site-open {
   min-height: 39px;
   font-weight: 540;
   gap: 11px;
   padding-inline: 16px;
   border-radius: 11px;
+}
+.site-top .site-link:hover {
+  background: transparent;
+}
+.site-open:hover {
+  background: var(--sea);
 }
 .site-toggle {
   display: none;
@@ -106,7 +140,9 @@
   background: var(--sea);
   border-color: transparent;
 }
-.site-wrap .btn.primary {
+.site-wrap .btn.primary,
+.cover-links .get-app {
+  color: #fff;
   background: linear-gradient(180deg, #137af5, #0663d6);
   border: 1px solid #0463da;
   box-shadow:
@@ -114,7 +150,8 @@
     0 2px 3px #1455a82e,
     0 4px 11px #1f67c423;
 }
-.site-wrap .btn.primary:hover {
+.site-wrap .btn.primary:hover,
+.cover-links .get-app:hover {
   background: #0058c6;
 }
 .cover {
@@ -173,7 +210,7 @@
   margin: 32px 0 18px;
   flex-wrap: wrap;
 }
-.cover-links .btn {
+.cover-links [data-slot='button'] {
   font-size: 16px;
   min-height: 49px;
   letter-spacing: -0.028em;
@@ -256,6 +293,7 @@
 }
 .selection-picture {
   position: relative;
+  contain: layout paint;
   overflow: hidden;
   border-radius: 24px;
   aspect-ratio: 10/7;
@@ -282,6 +320,8 @@
 }
 .area-guide {
   position: absolute;
+  top: 0;
+  left: 0;
   outline: 1.8px solid white;
   box-shadow:
     0 0 0 1100px #04183450,
@@ -340,7 +380,6 @@
 }
 .area-readout {
   position: absolute;
-  top: var(--tag-y);
   left: 0;
   color: white;
   font-size: 12px;
@@ -757,14 +796,14 @@
   padding: var(--gap-y) 0;
   grid-template-columns: 38% auto;
 }
-.questions details {
+.questions [data-slot='accordion-item'] {
   border-top: 1px solid var(--line);
+  border-bottom: 0;
 }
-.questions details:last-child {
+.questions [data-slot='accordion-item']:last-child {
   border-bottom: 1px solid var(--line);
 }
-.questions summary {
-  list-style: none;
+.questions [data-slot='accordion-trigger'] {
   padding: 22px 0;
   font-size: 18px;
   font-weight: 530;
@@ -774,19 +813,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 15px;
+  border: none;
+  border-radius: 0;
+  color: var(--paper-text);
+  text-decoration: none;
+  line-height: 1.4;
 }
-.questions summary::-webkit-details-marker {
-  display: none;
+.questions [data-slot='accordion-trigger']:hover {
+  color: var(--sea);
 }
-.questions summary svg {
+.questions [data-slot='accordion-trigger'] svg {
   color: var(--muted);
   transition: transform 0.18s var(--ease);
 }
-.questions details[open] svg {
-  transform: rotate(180deg);
+.questions [data-slot='accordion-content'] > div {
+  padding: 0 0 22px;
 }
 .questions p {
-  margin: 0 0 23px;
+  margin: 0;
 }
 .paper-footer {
   border-top: 1px solid var(--line);
@@ -859,6 +903,26 @@
   gap: 40px 5%;
   padding: clamp(58px, 6vw, 100px) 0 var(--gap-y);
 }
+.downloads-intro .build-version {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 13px;
+  margin-bottom: 14px;
+  color: var(--muted);
+}
+.package-box .package-download {
+  min-height: 35px;
+  padding-inline: 12px;
+  gap: 7px;
+  font-size: 14px;
+}
+.package-box .package-download.preferred {
+  background: #1069d6;
+  color: #fff;
+}
+.package-box .package-download.preferred:hover {
+  background: #085abf;
+}
 .downloads-intro p {
   margin-bottom: 23px;
   max-width: 18em;
@@ -922,7 +986,7 @@
   color: var(--paper-detail);
   pointer-events: none;
 }
-.package-box .desktop-package .btn {
+.package-box .desktop-package .package-download {
   min-height: 38px;
 }
 .picker-help {
@@ -965,7 +1029,7 @@
     max-width: 240px;
   }
   .desktop-package .build-picker select,
-  .package-box .desktop-package .btn {
+  .package-box .desktop-package .package-download {
     min-height: 42px;
   }
 }
@@ -1011,7 +1075,7 @@
   .cover-links {
     gap: 8px;
   }
-  .cover-links .btn {
+  .cover-links [data-slot='button'] {
     font-size: 15px;
     padding-inline: 15px;
     height: 45px;
@@ -1054,7 +1118,7 @@
   .cover {
     padding: 56px 0 95px;
   }
-  .cover-links .btn {
+  .cover-links [data-slot='button'] {
     padding-inline: 13px;
     font-size: 14px;
     gap: 7px;
@@ -1138,7 +1202,7 @@
     border-radius: 10px;
     font-size: 16px;
   }
-  .site-link:hover {
+  .site-top .site-link:hover {
     background: var(--soft);
   }
   @keyframes openNav {
@@ -1176,7 +1240,7 @@
     margin: 22px 0 15px;
     gap: 11px;
   }
-  .cover-links .btn {
+  .cover-links [data-slot='button'] {
     font-size: 16px;
     padding-inline: 18px;
   }
@@ -1236,7 +1300,7 @@
   .privacy-story > .site-wrap {
     gap: 54px;
   }
-  .questions summary {
+  .questions [data-slot='accordion-trigger'] {
     font-size: 17px;
   }
   .paper-footer {
@@ -1278,7 +1342,7 @@
     width: 25px;
     height: 25px;
   }
-  .site-access .btn {
+  .site-access .site-open {
     min-height: 36px;
     font-size: 14px;
     padding-inline: 12px;
@@ -1300,7 +1364,7 @@
   .guide-index h1 {
     font-size: clamp(32px, 9.3vw, 52px);
   }
-  .cover-links .btn {
+  .cover-links [data-slot='button'] {
     font-size: 15px;
     min-height: 46px;
     padding: 0 15px;
@@ -1387,7 +1451,7 @@
     font-size: 13px;
     padding: 4px 0;
   }
-  .questions summary {
+  .questions [data-slot='accordion-trigger'] {
     font-size: 16px;
     letter-spacing: -0.02em;
   }
@@ -1417,7 +1481,7 @@
   .cover-links {
     gap: 7px;
   }
-  .cover-links .btn {
+  .cover-links [data-slot='button'] {
     font-size: 14px;
     padding-inline: 11px;
   }

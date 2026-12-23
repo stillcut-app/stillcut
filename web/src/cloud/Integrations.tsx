@@ -1,7 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
-import { Cloud, Plus, KeyRound, Trash2, ExternalLink, AudioLines, CircleCheck, HardDrive } from 'lucide-react'
+import {
+  Cloud,
+  Plus,
+  KeyRound,
+  Trash2,
+  ExternalLink,
+  AudioLines,
+  CircleCheck,
+  HardDrive,
+  Copy,
+  Plug,
+} from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
-import { api, desktop, href, message, niceDate, type Library } from '../platform'
+import { api, copy, desktop, href, message, niceDate, openBrowser, type Library } from '../platform'
 import {
   Confirm,
   CopyField,
@@ -16,6 +27,7 @@ import {
   useToast,
 } from '../ui'
 import { autoTranscript, localAssistant } from './client'
+import { mcpExample, mcpGuide } from './mcp'
 import './cloud.css'
 import './integrations.css'
 
@@ -370,6 +382,88 @@ function Keys({ device }: { device: string }) {
   )
 }
 
+function McpSetup() {
+  const [open, show] = useState(false)
+  const example = useRef<HTMLTextAreaElement>(null)
+  const toast = useToast()
+  function copyExample() {
+    void copy(mcpExample)
+      .then(() => toast('MCP config copied'))
+      .catch(() => {
+        example.current?.focus()
+        example.current?.select()
+        toast('Copy the selected example manually.', 'info')
+      })
+  }
+  return (
+    <section className="integration-block">
+      <div className="integration-head">
+        <h3>
+          <Plug size={16} /> MCP editing
+        </h3>
+        <button type="button" className="btn small" onClick={() => show(true)}>
+          Set up MCP
+        </button>
+      </div>
+      <p>Preview trims, zooms and redactions from a local MCP client. Start in read-only mode.</p>
+      {open && (
+        <Dialog title="Set up MCP" onClose={() => show(false)} className="mcp-setup">
+          <div className="dialog-content">
+            <ol>
+              <li>
+                Keep the files in <code>tools/mcp</code> together. Use Node.js 22.12 or later.
+              </li>
+              <li>
+                In Cloud projects, choose <b>Copy project ID</b>. Replace the example ID, server address and
+                script path in your MCP client.
+              </li>
+              <li>
+                Make a dedicated <b>Manage private projects</b> key. Pass it as <code>STILLCUT_MCP_KEY</code>{' '}
+                through your client’s secret settings. Keep it out of the config and chat.
+              </li>
+            </ol>
+            <textarea
+              aria-label="MCP configuration example"
+              ref={example}
+              onFocus={e => e.currentTarget.select()}
+              value={mcpExample}
+              spellCheck={false}
+              wrap="off"
+              readOnly
+            />
+            <p>
+              The key covers your library. The local server limits access to listed IDs. To allow changes, set{' '}
+              <code>STILLCUT_MCP_WRITE</code> to <code>1</code> and reconnect. Review each edit or undo before
+              approving.
+            </p>
+          </div>
+          <div className="dialog-actions">
+            <a
+              className="link"
+              href={mcpGuide}
+              rel="noreferrer"
+              target="_blank"
+              onClick={
+                desktop
+                  ? e => {
+                      e.preventDefault()
+                      void openBrowser(mcpGuide)?.catch(e => toast(message(e), true))
+                    }
+                  : undefined
+              }
+            >
+              Setup guide <ExternalLink size={13} />
+            </a>
+            <button type="button" className="btn primary" onClick={copyExample}>
+              <Copy size={15} /> Copy MCP config
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
 export default function Integrations({ library, server }: { library?: Library; server: () => void }) {
   const cfg = useConfig()
   const direct = cfg.storage?.direct
@@ -464,6 +558,7 @@ export default function Integrations({ library, server }: { library?: Library; s
           />
         )}
       </section>
+      <McpSetup />
       {device ? (
         <Keys key={device} device={device} />
       ) : (

@@ -11,6 +11,7 @@ import {
   onAction,
   openLibrary,
   save,
+  settleWindowInput,
   ServerError,
   titleFor,
   type Library,
@@ -40,9 +41,12 @@ import {
 import { Dialog, Confirm, Spinner, useConfig, useToast } from './ui'
 import { Publish, type Publishing } from './Publish'
 import { LibraryView } from './Library'
+import type { Section } from './dashboard/collections'
+import type { StarterRequest } from './dashboard/starters'
 import { Settings } from './Settings'
 import { useUpdateChecks } from './updater'
 import type { CaptureResult, RecorderProps } from './capture/types'
+import { isReplaying, saveReplay, stopReplay, useReplayBridge, useReplaying } from './capture/replay'
 import { describeCapture } from './capture/defaults'
 import { shouldRender } from './capture/effects'
 import './workspace.css'
@@ -107,8 +111,12 @@ export default function Workspace({
   const captureDefaults = useRef(prefs.captureDefaults)
   const [enableAuto, setEnable] = useState(false)
   const [localError, storageFail] = useState('')
-  const [section, viewSection] = useState<'local' | 'cloud' | 'remote' | 'clips' | 'favorites'>(
-    !desktop && initialUrl.searchParams.has('cloud') ? 'cloud' : 'local',
+  const [section, viewSection] = useState<Section>(
+    !desktop && initialUrl.searchParams.has('cloud')
+      ? 'cloud'
+      : !desktop && initialUrl.searchParams.has('templates')
+        ? 'templates'
+        : 'local',
   )
   const shared = section === 'remote' || section === 'cloud'
   const input = useRef<HTMLInputElement>(null)
@@ -125,8 +133,9 @@ export default function Workspace({
     importing,
     selected,
   })
+  const replayLive = useReplaying()
   const update = useUpdateChecks(
-    !!prefs.updates && !recording && !setup && !publisher && screen !== 'editor' && !settings,
+    !!prefs.updates && !recording && !replayLive && !setup && !publisher && screen !== 'editor' && !settings,
   )
   coordinator.current = {
     recording,
@@ -182,7 +191,7 @@ export default function Workspace({
     }
     function storage(e: StorageEvent) {
       if (e.key === null || e.key === consentKey) sync()
-      if (e.key === null || e.key === 'sc-prefs') setPrefs(readPrefs())
+      if (e.key === null || e.key === 'sc-prefs' || e.key === 'sc-theme') setPrefs(readPrefs())
     }
     sync()
     try {
@@ -261,13 +270,13 @@ export default function Workspace({
   }, [ready, unavailable, screen, shared, settings, cfg.origin, refreshLibrary])
   useEffect(() => {
     // Keep the compact recorder independent of library size and thumbnail data.
-    if (screen !== 'workspace' || shared) return
+    if (screen !== 'workspace') return
     void refreshLocal()
-  }, [screen, shared, refreshLocal])
+  }, [screen, refreshLocal])
   useEffect(() => {
     const listener = () => {
       if (document.visibilityState === 'visible' && coordinator.current.screen === 'workspace') {
-        if (!shared) void refreshLocal()
+        void refreshLocal()
         if (coordinator.current.settings || coordinator.current.publisher) return
         if (!unavailable && ready) {
           if (shared) void refreshLibrary()
@@ -313,10 +322,30 @@ export default function Workspace({
     setTrigger(undefined)
     if (desktop) navigate('launcher')
   }
+  useReplayBridge(() => {
+    if (coordinator.current.screen === 'workspace') void refreshLocal()
+  })
   useEffect(() => {
     if (!desktop) return
     const off = onAction(async action => {
       const state = coordinator.current
+      // These shortcuts can arrive via the focused-window fallback on
+      // Wayland. Saving must not close an editor or change its selection.
+      if (action === 'replay' || action === 'toggle-replay') {
+        if (isReplaying()) {
+          try {
+            await (action === 'replay' ? saveReplay() : stopReplay())
+          } catch (e) {
+            toast(message(e), true)
+          }
+          return
+        }
+        action = 'replay'
+      }
+      if (action === 'record' && isReplaying()) {
+        toast('Turn off Instant replay to start a recording.', 'info')
+        action = 'replay'
+      }
       if (/^close\/\d+$/.test(action)) {
         const ticket = Number(action.slice(6))
         let saved = false
@@ -326,6 +355,21 @@ export default function Workspace({
             toast('Close the open dialog first.', 'info')
             return
           }
+          if (!(await settleWindowInput())) {
+            toast('Finish typing before closing.', 'info')
+            return
+          }
+          const current = coordinator.current
+          if (
+            current.screen !== 'editor' ||
+            current.selected !== state.selected ||
+            current.settings ||
+            current.publisher ||
+            document.querySelector('dialog[open]') ||
+            switching.current ||
+            deliveringRef.current
+          )
+            return
           // A native close may arrive during decoding, before the editing
           // controls are mounted. Keep the original in that case as well.
           if (beforeSwitch.current) {
@@ -352,7 +396,7 @@ export default function Workspace({
         return
       }
       if (action === 'stop' && state.screen === 'launcher') {
-        setTrigger({ action: 'stop', nonce: Date.now() })
+        setTrigger({ action: 'stop', nonce: Date.now(), issuedAt: performance.now() })
         return
       }
       if (
@@ -364,12 +408,12 @@ export default function Workspace({
       )
         return
       if (action === 'stop' || (action === 'record' && state.recording)) {
-        if (state.recording) setTrigger({ action: 'stop', nonce: Date.now() })
+        if (state.recording) setTrigger({ action: 'stop', nonce: Date.now(), issuedAt: performance.now() })
         return
       }
       if (state.recording || switching.current) return
       if (state.screen === 'editor') {
-        if (!['library', 'settings', 'screenshot', 'record'].includes(action)) return
+        if (!['library', 'settings', 'screenshot', 'display', 'record', 'replay'].includes(action)) return
         switching.current = true
         try {
           if (!(await beforeSwitch.current?.())) {
@@ -385,10 +429,10 @@ export default function Workspace({
       }
       if (action === 'library') home()
       if (action === 'settings') openSettings()
-      if (action === 'screenshot' || action === 'record') {
+      if (action === 'screenshot' || action === 'display' || action === 'record' || action === 'replay') {
         launch(action === 'record' ? 'video' : 'image')
         navigate('launcher')
-        setTrigger({ action, nonce: Date.now() })
+        setTrigger({ action, nonce: Date.now(), issuedAt: performance.now() })
       }
     })
     return () => {
@@ -400,6 +444,34 @@ export default function Workspace({
     try {
       const value = await (await import('./sample')).sample()
       openWork(value)
+    } catch (e) {
+      toast(message(e), true)
+    } finally {
+      loading('')
+    }
+  }
+  async function startDesign(request: StarterRequest) {
+    if (importing || deliveringRef.current || recordingRef.current) return
+    if (
+      request.id !== 'blank' &&
+      request.source &&
+      (!request.source.size || !/^image\/(?:png|jpeg|webp|bmp|heic|avif)$/i.test(request.source.type))
+    ) {
+      toast('Choose a PNG, JPEG, WebP, BMP, HEIC or AVIF image.', true)
+      return
+    }
+    loading(request.id === 'blank' ? 'Preparing canvas…' : 'Opening template…')
+    try {
+      const { makeStarter } = await import('./dashboard/recipes')
+      const work = await makeStarter(request)
+      if (
+        coordinator.current.screen === 'workspace' &&
+        !recordingRef.current &&
+        !coordinator.current.open &&
+        !coordinator.current.settings &&
+        !coordinator.current.migration
+      )
+        openWork(work)
     } catch (e) {
       toast(message(e), true)
     } finally {
@@ -593,6 +665,7 @@ export default function Workspace({
     function key(e: KeyboardEvent) {
       const state = coordinator.current
       if (
+        deliveringRef.current ||
         state.screen !== 'workspace' ||
         state.settings ||
         state.migration ||
@@ -634,11 +707,7 @@ export default function Workspace({
   }
   async function receive(value: CaptureResult) {
     if (deliveringRef.current) return
-    deliveringRef.current = true
     const permission = captureConsent.current
-    captureConsent.current = undefined
-    setTrigger(undefined)
-    if (!desktop) launch(undefined)
     const video = value.kind === 'video'
     const { title, style, tags } = describeCapture(value, captureDefaults.current)
     const auto = !value.interrupted && !value.action && !!permission && stillAllowed(permission)
@@ -648,6 +717,26 @@ export default function Workspace({
       ? async (source, signal, progress) =>
           (await import('./capture/composite')).renderTracked(source, value, signal, progress, style)
       : undefined
+    const output = () =>
+      compose
+        ? Promise.resolve(value.source).then(input => compose(input, new AbortController().signal, () => {}))
+        : value.source
+    // Keep clipboard.write in the original click, including when a look is
+    // applied. Permission can be denied before the PNG encoder finishes.
+    const copying = value.action === 'copy' ? copyImage(output()) : undefined
+    if (copying && value.source instanceof Promise) {
+      void copying.catch(() => {})
+      try {
+        await value.source
+      } catch {
+        // The picker reports the error and keeps the selection for retry.
+        return
+      }
+    }
+    deliveringRef.current = true
+    captureConsent.current = undefined
+    setTrigger(undefined)
+    if (!desktop) launch(undefined)
     announce(
       value.action === 'copy'
         ? 'Copying image…'
@@ -662,18 +751,11 @@ export default function Workspace({
       if (value.action === 'copy' || value.action === 'save') {
         let completed = false
         try {
-          // Keep the click active through the initial clipboard.write. The
-          // browser receives a deferred PNG, never a fallback unstyled image.
-          const output = compose
-            ? Promise.resolve(value.source).then(input =>
-                compose(input, new AbortController().signal, () => {}),
-              )
-            : value.source
-          if (value.action === 'copy') {
-            await copyImage(output)
+          if (copying) {
+            await copying
             toast('Image copied')
             completed = true
-          } else if (await save(await output, title)) {
+          } else if (await save(await output(), title)) {
             toast(desktop ? 'File saved' : 'Download started')
             completed = true
           }
@@ -836,6 +918,8 @@ export default function Workspace({
           screen === 'editor' ||
           settings ||
           publisher ||
+          importing ||
+          document.querySelector('dialog[open]') ||
           !e.dataTransfer.types.includes('Files')
         )
           return
@@ -857,6 +941,8 @@ export default function Workspace({
           screen !== 'editor' &&
           !settings &&
           !publisher &&
+          !importing &&
+          !document.querySelector('dialog[open]') &&
           e.dataTransfer.files[0]
         )
           void handleFile(e.dataTransfer.files[0])
@@ -924,6 +1010,7 @@ export default function Workspace({
                 migrate={() => showMigration(true)}
                 capture={recorder}
                 sample={example}
+                start={startDesign}
                 updated={uploaded}
               />
               {open && !desktop && (

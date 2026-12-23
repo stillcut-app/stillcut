@@ -19,14 +19,18 @@ hdiutil attach -nobrowse -readonly -quiet -mountpoint "$work/disk" "$image"
 trap 'hdiutil detach -quiet "$work/disk"' EXIT
 ditto "$work/disk/Stillcut.app" "$work/Stillcut.app"
 test -L "$work/disk/Applications"
-tar -xzf "$archive" -C "$work/update"
-for bundle in "$work"/{,update/}Stillcut.app; do
+bundles=("$work/Stillcut.app")
+exe=Contents/MacOS/stillcut-desktop
+if [ -f "$archive" ]; then
+  tar -xzf "$archive" -C "$work/update"
+  bundles+=("$work/update/Stillcut.app")
+  cmp "$work/Stillcut.app/$exe" "$work/update/Stillcut.app/$exe"
+fi
+for bundle in "${bundles[@]}"; do
   codesign --verify --deep --strict --verbose=2 "$bundle"
   lipo -verify_arch "$arch" "$bundle/Contents/MacOS/stillcut-desktop"
   test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "${RELEASE_TAG#v}"
 done
-exe=Contents/MacOS/stillcut-desktop
-cmp "$work/Stillcut.app/$exe" "$work/update/Stillcut.app/$exe"
 # The welcome screen only. No UI automation, privacy prompts or device access.
 "$work/Stillcut.app/$exe" >"$work/launch.log" 2>&1 &
 app=$!
@@ -39,7 +43,11 @@ guard let raw = ProcessInfo.processInfo.environment["pid"], let pid = Int32(raw)
       app.bundleIdentifier == "app.stillcut.desktop", app.terminate() else { exit(1) }
 '
 for i in {1..15}; do
-  kill -0 "$app" 2>/dev/null || { echo "Verified launch and exit on $arch"; exit 0; }
+  if ! kill -0 "$app" 2>/dev/null; then
+    wait "$app" || { tail -30 "$work/launch.log"; exit 1; }
+    echo "Verified launch and exit on $arch"
+    exit 0
+  fi
   sleep 1
 done
 echo "App did not quit after launch"

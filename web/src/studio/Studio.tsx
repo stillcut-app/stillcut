@@ -311,6 +311,7 @@ function Editor({
   const canvas = useRef<HTMLCanvasElement>(null),
     viewport = useRef<HTMLDivElement>(null),
     wrapper = useRef<HTMLDivElement>(null)
+  const layers = useRef<HTMLDivElement>(null)
   const preview = useRef<Preview | null>(null),
     drag = useRef<DragFn | null>(null)
   const lastSave = useRef(pendingOriginal(work)),
@@ -344,7 +345,7 @@ function Editor({
     onSize()
     const o = new ResizeObserver(onSize)
     o.observe(el)
-    const p = new Preview(canvas.current!, media, clock.publish, e => toast(message(e), true))
+    const p = new Preview(canvas.current!, media, clock.publish, e => toast(message(e), true), layers.current)
     preview.current = p
     p.update(initial)
     p.seek(work.cursor || 0)
@@ -1273,6 +1274,7 @@ function Editor({
                 onPointerUp={() => (drag.current = null)}
                 onPointerCancel={() => (drag.current = null)}
               />
+              <div className="st-live" aria-hidden="true" ref={layers} />
               {cropping && toolbox && (
                 <Crop
                   toolbox={toolbox}

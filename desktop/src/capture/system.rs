@@ -4,7 +4,7 @@
 use super::{
     Anchor, Bounds, Capabilities, Options, Source, Still, Target,
     encode::{Encoder, Encoding, program},
-    recording_fps, refresh_hz, video_size,
+    recording_fps, refresh_hz, video_size, wayland,
 };
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -14,6 +14,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
+        mpsc::RecvTimeoutError,
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -22,6 +23,7 @@ use xcap::{Monitor, Window};
 
 const FULL_HD: u32 = 1920 * 1080;
 const DIRECT_MAX_PIXELS: u64 = 2560 * 1440;
+const CHOOSE_DISPLAY: &str = "Choose a display first. Wayland has no unique main display.";
 
 fn pixels(area: Bounds) -> u64 {
     u64::from(area.width) * u64::from(area.height)
@@ -77,6 +79,9 @@ pub(super) fn caps() -> Capabilities {
         auto_pixel_budget: direct
             .then(|| auto_pixel_budget(thread::available_parallelism().map_or(4, |n| n.get()))),
         primary_pixels: None,
+        wayland: !direct,
+        requires_display_selection: false,
+        supports_window_recording: direct,
         supports_quality: true,
         supports_camera_overlay: local,
         supports_mic: true,
@@ -95,17 +100,77 @@ fn refresh(monitor: &Monitor) -> Option<u32> {
     refresh_hz(f64::from(monitor.frequency().ok()?))
 }
 
-pub(super) async fn primary_timing() -> (Option<u32>, Option<u64>) {
+// Wayland does not require compositors to designate a primary display.
+// Never infer one from list order, position, resolution or device name.
+fn primary_index<T>(
+    displays: &[T],
+    strict: bool,
+    primary: impl Fn(&T) -> Option<bool>,
+) -> Option<usize> {
+    match displays.len() {
+        0 => return None,
+        1 => return Some(0),
+        _ => {}
+    }
+    if !strict {
+        return Some(
+            displays
+                .iter()
+                .position(|m| primary(m) == Some(true))
+                .unwrap_or(0),
+        );
+    }
+    let mut selected = None;
+    for (index, display) in displays.iter().enumerate() {
+        if primary(display)? && selected.replace(index).is_some() {
+            return None;
+        }
+    }
+    selected
+}
+
+fn primary(displays: &[Monitor]) -> Option<usize> {
+    primary_index(displays, wayland(), |m| m.is_primary().ok())
+}
+
+// Only needed when WAYLAND_DISPLAY is the sole session hint. XCap could
+// otherwise enumerate an unrelated X server after the compositor exits.
+fn verify_backend() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    if super::display_session() == super::DisplaySession::WaylandByName {
+        const UNAVAILABLE: &str =
+            "The Wayland display is unavailable. Restart Stillcut in your desktop session.";
+        let mut path =
+            std::path::PathBuf::from(std::env::var_os("WAYLAND_DISPLAY").context(UNAVAILABLE)?);
+        if path.is_relative() {
+            let runtime = std::env::var_os("XDG_RUNTIME_DIR").context(UNAVAILABLE)?;
+            path = Path::new(&runtime).join(path);
+        }
+        std::os::unix::net::UnixStream::connect(path).context(UNAVAILABLE)?;
+    }
+    Ok(())
+}
+
+fn monitors() -> Result<Vec<Monitor>> {
+    verify_backend()?;
+    Ok(Monitor::all()?)
+}
+
+pub(super) async fn primary_timing() -> (Option<u32>, Option<u64>, bool) {
     // The X11 query can block while connecting to the display server.
     // No image or compositor stream is requested for this metadata.
     tauri::async_runtime::spawn_blocking(|| {
-        let monitor = display(Target::Primary).ok()?;
+        let displays = monitors().ok()?;
+        let Some(index) = primary(&displays) else {
+            return Some((None, None, displays.len() > 1));
+        };
+        let monitor = &displays[index];
         let size = if wayland() {
             None
         } else {
-            screen_bounds(&monitor).ok().map(pixels)
+            screen_bounds(monitor).ok().map(pixels)
         };
-        Some((refresh(&monitor), size))
+        Some((refresh(monitor), size, false))
     })
     .await
     .ok()
@@ -114,13 +179,9 @@ pub(super) async fn primary_timing() -> (Option<u32>, Option<u64>) {
 }
 
 fn display(target: Target) -> Result<Monitor> {
-    let mut displays = Monitor::all()?;
-    // Wayland compositors do not always designate a primary display.
+    let mut displays = monitors()?;
     if target == Target::Primary && !displays.is_empty() {
-        let index = displays
-            .iter()
-            .position(|m| m.is_primary().unwrap_or(false))
-            .unwrap_or(0);
+        let index = primary(&displays).context(CHOOSE_DISPLAY)?;
         return Ok(displays.swap_remove(index));
     }
     displays
@@ -133,6 +194,7 @@ fn display(target: Target) -> Result<Monitor> {
 }
 
 fn window(id: u32) -> Result<Window> {
+    verify_backend()?;
     Window::all()?
         .into_iter()
         .find(|w| w.id().is_ok_and(|v| v == id) && !w.is_minimized().unwrap_or(false))
@@ -153,10 +215,12 @@ fn screen_bounds(m: &Monitor) -> Result<Bounds> {
     })
 }
 
-pub(super) fn sources() -> Result<Vec<Source>> {
+pub(super) fn sources(include_windows: bool) -> Result<Vec<Source>> {
     let mut list = Vec::new();
+    let displays = monitors()?;
+    let main = primary(&displays);
     let mut monitors = Vec::new();
-    for m in Monitor::all()? {
+    for (index, m) in displays.into_iter().enumerate() {
         let bounds = screen_bounds(&m)?;
         let id = m.id()?;
         let refresh_rate = refresh(&m);
@@ -171,14 +235,15 @@ pub(super) fn sources() -> Result<Vec<Source>> {
                 .unwrap_or_else(|| format!("Display {}", list.len() + 1)),
             width: bounds.width,
             height: bounds.height,
-            primary: m.is_primary().unwrap_or_default(),
+            primary: main == Some(index),
             refresh_rate,
         });
     }
     list.sort_by_key(|s| !s.primary);
-    if let Some(first) = list.first_mut() {
-        first.primary = true;
+    if !include_windows {
+        return Ok(list);
     }
+    verify_backend()?;
     let window_capture = !wayland();
     for w in Window::all().unwrap_or_default() {
         if w.pid().is_ok_and(|v| v == std::process::id()) || w.is_minimized().unwrap_or_default() {
@@ -241,12 +306,6 @@ pub(super) fn screenshot(target: Target, preview: bool) -> Result<Still> {
         display,
         resolved,
     })
-}
-
-fn wayland() -> bool {
-    cfg!(target_os = "linux")
-        && (std::env::var_os("WAYLAND_DISPLAY").is_some()
-            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland"))
 }
 
 fn x11_display() -> Result<String> {
@@ -495,16 +554,63 @@ struct Pump {
 // On an unchanged Wayland desktop the compositor may stop sending frames.
 // One final sample gives a static scene its elapsed duration. With live audio,
 // cap the muxer's shortest-stream buffering with a hold once per second.
-fn hold_frame(since: Duration, interval: Duration, audio: bool, stopping: bool) -> bool {
-    (stopping && since >= interval) || (audio && since >= Duration::from_secs(1))
+// Replay also needs a frame to rotate segments on an idle desktop.
+fn hold_frame(since: Duration, interval: Duration, periodic: bool, stopping: bool) -> bool {
+    (stopping && since >= interval) || (periodic && since >= Duration::from_secs(1))
+}
+
+fn pipe_frames(
+    mut input: impl Write,
+    mut latest: xcap::Frame,
+    mut receive: impl FnMut(Duration) -> std::result::Result<xcap::Frame, RecvTimeoutError>,
+    done: &AtomicBool,
+    interval: Duration,
+    periodic: bool,
+) {
+    let (width, height) = (latest.width, latest.height);
+    let mut last = Instant::now();
+    let mut updated = true;
+    loop {
+        let stopping = done.load(Ordering::Acquire);
+        if updated || hold_frame(last.elapsed(), interval, periodic, stopping) {
+            if latest.width != width
+                || latest.height != height
+                || latest.raw.len() != width as usize * height as usize * 4
+            {
+                return;
+            }
+            last = Instant::now();
+            if input.write_all(&latest.raw).is_err() {
+                return;
+            }
+        }
+        if stopping {
+            return;
+        }
+        if let Some(wait) = interval.checked_sub(last.elapsed()) {
+            thread::park_timeout(wait);
+        }
+        updated = false;
+        if !done.load(Ordering::Acquire) {
+            match receive(Duration::from_millis(80)) {
+                Ok(next) => {
+                    latest = next;
+                    updated = true;
+                }
+                // PipeWire errors and revoked portal streams close XCap's
+                // frame queue. Drop stdin immediately, never hold the last
+                // image, retry the portal or switch to another display.
+                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        }
+    }
 }
 
 impl Pump {
-    fn start(opts: &Options, path: &Path) -> Result<(Encoder, Self, Anchor)> {
+    fn start(opts: &Options, path: &Path, replay: bool) -> Result<(Encoder, Self, Anchor)> {
         if matches!(opts.target, Target::Window(_)) {
-            bail!(
-                "On Wayland, record a display or an area. For single-window recording, open the web app."
-            );
+            bail!(super::WAYLAND_WINDOW);
         }
         let m = display(opts.target)?;
         opts.validate_display(screen_bounds(&m)?)?;
@@ -543,52 +649,21 @@ impl Pump {
             "crop={}:{}:{}:{},scale={width}:{height}:flags=bilinear",
             area.width, area.height, area.x, area.y
         );
-        let encoding = Encoding::for_capture(width, height, fps, opts.quality);
+        let mut encoding = Encoding::for_capture(width, height, fps, opts.quality);
+        encoding.replay = replay;
         let mut encoder = Encoder::spawn(&mut cmd, path, &filter, sources, true, encoding)?;
-        let mut input = encoder.input()?;
+        let input = encoder.input()?;
         let done = Arc::new(AtomicBool::new(false));
         let flag = done.clone();
         let task = thread::spawn(move || {
-            let interval = Duration::from_secs_f64(1. / f64::from(fps));
-            let mut latest = initial;
-            let mut last = Instant::now();
-            let mut updated = true;
-            loop {
-                let stopping = flag.load(Ordering::Acquire);
-                if updated || hold_frame(last.elapsed(), interval, sources > 0, stopping) {
-                    if latest.width != sw
-                        || latest.height != sh
-                        || latest.raw.len() != sw as usize * sh as usize * 4
-                    {
-                        break;
-                    }
-                    last = Instant::now();
-                    if input.write_all(&latest.raw).is_err() {
-                        break;
-                    }
-                }
-                if stopping {
-                    break;
-                }
-                if let Some(wait) = interval.checked_sub(last.elapsed()) {
-                    thread::park_timeout(wait);
-                }
-                updated = false;
-                if !flag.load(Ordering::Acquire) {
-                    match rx.recv_timeout(Duration::from_millis(80)) {
-                        Ok(next) => {
-                            latest = next;
-                            updated = true;
-                        }
-                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
-                            if !flag.load(Ordering::Acquire) =>
-                        {
-                            break;
-                        }
-                        Err(_) => {}
-                    }
-                }
-            }
+            pipe_frames(
+                input,
+                initial,
+                |wait| rx.recv_timeout(wait),
+                &flag,
+                Duration::from_secs_f64(1. / f64::from(fps)),
+                sources > 0 || replay,
+            );
         });
         Ok((
             encoder,
@@ -623,6 +698,21 @@ pub(super) struct Driver {
 }
 impl Driver {
     pub fn start(opts: &Options, path: &Path) -> Result<Self> {
+        Self::open(opts, path, false)
+    }
+
+    pub(super) fn start_replay(opts: &Options, dir: &Path) -> Result<Self> {
+        ensure!(
+            !matches!(opts.target, Target::Window(_))
+                && opts.region.is_none()
+                && opts.selection.is_none()
+                && opts.overlay.is_none(),
+            "Choose a full display without a camera overlay for Instant Replay."
+        );
+        Self::open(opts, dir, true)
+    }
+
+    fn open(opts: &Options, path: &Path, replay: bool) -> Result<Self> {
         ensure!(
             opts.overlay.is_none() || caps().supports_camera_overlay,
             "Camera overlay needs Windows or a local X11 display."
@@ -630,7 +720,7 @@ impl Driver {
         #[cfg(windows)]
         let mut output = None;
         let (mut encoder, pump, anchor, frame) = if wayland() {
-            let (encoder, pump, anchor) = Pump::start(opts, path)?;
+            let (encoder, pump, anchor) = Pump::start(opts, path, replay)?;
             (encoder, Some(pump), anchor, None)
         } else {
             let mut cmd = program();
@@ -655,6 +745,7 @@ impl Driver {
             );
             let mut encoding = Encoding::for_capture(w, h, fps, opts.quality);
             encoding.loopback = loopback;
+            encoding.replay = replay;
             if let Some(device) = &opts.overlay {
                 encoding.overlay = Some(super::camera::Overlay::new(w, h)?);
                 super::camera::append_input(&mut cmd, device)?;
@@ -672,7 +763,19 @@ impl Driver {
         if let Some(source) = &mut output {
             source.attach(encoder.input()?)?;
         }
-        encoder.ready()?;
+        if let Err(error) = encoder.ready() {
+            // In particular, do not leave a Wayland receiver polling an idle
+            // stream after FFmpeg startup fails or times out.
+            drop(encoder);
+            if let Some(pump) = pump {
+                pump.finish();
+            }
+            return Err(error);
+        }
+        ensure!(
+            !replay || !pump.as_ref().is_some_and(|p| p.task.is_finished()),
+            "Screen sharing stopped during startup. Check Wayland sharing permissions."
+        );
         #[cfg(windows)]
         ensure!(
             !output.as_ref().is_some_and(|source| source.ended()),
@@ -695,6 +798,23 @@ impl Driver {
         }
         self.encoder.ended() || self.pump.as_ref().is_some_and(|p| p.task.is_finished())
     }
+
+    pub(super) fn media_seconds(&self) -> f64 {
+        self.encoder.media_seconds()
+    }
+
+    // GDI and X11 capture fixed coordinates. Stop if that rectangle no
+    // longer describes the selected display. Wayland binds the stream to
+    // its source and the pump already stops on disconnection or size change.
+    pub(super) fn validate_replay_display(&self) -> Result<()> {
+        if let Some(frame) = self.frame {
+            ensure!(
+                frame == screen_bounds(&display(self.anchor.target)?)?,
+                "The display layout changed. Select a display to restart Instant Replay."
+            );
+        }
+        Ok(())
+    }
     pub fn pointer_frame(&self) -> Option<Bounds> {
         self.frame
     }
@@ -708,12 +828,13 @@ impl Driver {
         if let Some(source) = &mut output {
             source.stop()
         }
+        // Encoder::drop stops and waits for this child without asking FFmpeg
+        // to rewrite a large MP4 for fast-start playback. Close the recording
+        // inputs before waiting for a possible portal shutdown acknowledgement.
+        drop(self.encoder);
         if let Some(pump) = self.pump {
             pump.finish();
         }
-        // Encoder::drop stops and waits for this child without asking FFmpeg
-        // to rewrite a large MP4 for fast-start playback.
-        drop(self.encoder);
         #[cfg(windows)]
         if let Some(source) = output {
             source.join();
@@ -742,6 +863,22 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wayland_never_assumes_the_first_of_several_displays() {
+        let pick = |flags: &[Option<bool>]| primary_index(flags, true, |flag| *flag);
+        assert_eq!(pick(&[]), None);
+        assert_eq!(pick(&[None]), Some(0));
+        assert_eq!(pick(&[Some(false)]), Some(0));
+        assert_eq!(pick(&[Some(false), Some(true)]), Some(1));
+        assert_eq!(pick(&[Some(true), Some(false)]), Some(0));
+        assert_eq!(pick(&[Some(false), Some(false)]), None);
+        assert_eq!(pick(&[None, None]), None);
+        assert_eq!(pick(&[Some(true), None]), None);
+        assert_eq!(pick(&[Some(true), Some(true)]), None);
+        assert_eq!(primary_index(&[false, false], false, |v| Some(*v)), Some(0));
+        assert_eq!(primary_index(&[false, true], false, |v| Some(*v)), Some(1));
+    }
 
     #[test]
     fn direct_rates_follow_grab_size_refresh_and_cpu_budget() {
@@ -813,6 +950,31 @@ mod tests {
         assert!(hold_frame(Duration::from_secs(1), period, true, false));
         assert!(!hold_frame(Duration::from_millis(5), period, false, true));
         assert!(hold_frame(Duration::from_millis(100), period, false, true));
+    }
+
+    #[test]
+    fn wayland_replay_stops_on_revocation_even_after_an_idle_timeout() {
+        let mut stream = [
+            Err(RecvTimeoutError::Timeout),
+            Ok(xcap::Frame::new(1, 1, vec![2; 4])),
+            Err(RecvTimeoutError::Disconnected),
+        ]
+        .into_iter();
+        let mut written = Vec::new();
+        pipe_frames(
+            &mut written,
+            xcap::Frame::new(1, 1, vec![1; 4]),
+            |_| {
+                stream
+                    .next()
+                    .expect("a disconnected stream must not be retried")
+            },
+            &AtomicBool::new(false),
+            Duration::ZERO,
+            true,
+        );
+        assert_eq!(stream.len(), 0);
+        assert_eq!(written, [1, 1, 1, 1, 2, 2, 2, 2]);
     }
 
     #[test]

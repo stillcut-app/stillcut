@@ -64,7 +64,12 @@ jobs:
           jq -e --arg tag "$RELEASE_TAG" --argjson pre "$PRERELEASE" '.tagName == $tag and (.isDraft | not) and .isPrerelease == $pre' release.json
           files=("Stillcut-linux-$CPU.deb")
           if [[ "$RUNNER_OS" == 'macOS' ]]; then
-            files=("Stillcut-mac-$CPU.dmg" "Stillcut-mac-$CPU.app.tar.gz")
+            files=("Stillcut-mac-$CPU.dmg")
+            # Standalone Actions releases carry disk images only. If any
+            # updater asset is advertised, require both platform archives.
+            if jq -e 'any(.assets[]; .name == "latest.json" or (.name | endswith(".app.tar.gz") or endswith(".sig")))' release.json >/dev/null; then
+              files+=("Stillcut-mac-$CPU.app.tar.gz")
+            fi
           fi
           for file in SHA256SUMS "${files[@]}"; do
             gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --pattern "$file"
@@ -74,7 +79,7 @@ jobs:
               awk -v file="$file" -v hash="$digest" '$2 == file && $1 == hash {count++} END{exit count!=1}' SHA256SUMS
             fi
           done
-      - name: Compare disk image to updater, verify signatures and launch
+      - name: Verify the disk image, compare any updater and launch
         if: runner.os == 'macOS'
         run: |
           cd "$ASSETS"

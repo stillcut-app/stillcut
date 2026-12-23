@@ -263,7 +263,7 @@ export default function Looks({
       })
       setPreferred(look.id)
       // Exactly one history entry per change, regardless of the number of fields.
-      if (!same) edit(style)
+      if (!same) edit({ browserBrand: undefined, browserDark: undefined, ...style })
     } catch (e) {
       if (request === attempt.current) toast(message(e), true)
     }

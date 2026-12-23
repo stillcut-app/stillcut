@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "paths":{"@/*":["./src/*"]},
     "target":"ES2022","module":"ESNext","lib":["ES2023","DOM","DOM.Iterable"],
     "moduleResolution":"bundler", "strict":true, "jsx":"react-jsx",
     "noEmit":true,"allowImportingTsExtensions":true,"skipLibCheck":true,

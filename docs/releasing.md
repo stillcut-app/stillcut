@@ -37,6 +37,8 @@ Only the publish job requests `contents: write`. It downloads the [artifact from
 
 An existing release or draft for that tag stops publication. Inspect any draft left by an interrupted upload manually. The workflow never deletes or replaces assets. If an artifact expired or its source changed, stage again and review the new run before publishing.
 
+Run the macOS and Linux package checks on standalone releases too. They verify the disk images, installed apps and Linux packages. If the release also includes updater files, the checks require the matching Mac updater archives and compare their executables to the installed apps.
+
 For signed updater releases, publish as a prerelease first. Run the [Windows checks](windows-smoke.md) and [macOS and Linux checks](../.github/workflows/package-smoke.yml) against the tag with the prerelease option enabled. Each workflow tests both x64 and ARM64. Inspect all six results and compare the release digests with the local manifest before promoting the release to Latest. Repeat the checks against a stable tag with the prerelease option disabled.
 
 ## Maintain the builders

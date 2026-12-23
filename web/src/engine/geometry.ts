@@ -1,4 +1,6 @@
 import type { Caption, ExportOptions, Point, Project, Size, Zoom } from './model'
+import { pointerChanged } from './pointer.ts'
+import { browserHeight } from './browser-frame.ts'
 
 export const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x))
 export const radians = (d: number) => (d * Math.PI) / 180
@@ -10,7 +12,15 @@ function content(media: Size, project: Project) {
   const bar =
     project.frame === 'none'
       ? 0
-      : Math.min(width * (project.frame === 'mac' ? 0.036 : 0.061), imageHeight * 0.19)
+      : Math.min(
+          width *
+            (project.frame === 'mac'
+              ? 0.036
+              : project.browserBrand
+                ? browserHeight(project.browserBrand)
+                : 0.061),
+          imageHeight * 0.19,
+        )
   return { width, imageHeight, bar, height: imageHeight + bar }
 }
 
@@ -69,15 +79,10 @@ export function captionWeight(c: Caption, time: number) {
 /** A still shot only changes while an effect is entering or leaving. */
 export function stillChanged(project: Project, before: number, after: number) {
   if (before < 0) return true
-  const pointer = project.pointer
-  if (
-    pointer?.enabled &&
-    ((pointer.follow && pointer.path?.length) || (pointer.pulse && pointer.clicks?.length))
-  )
-    return true
   return (
     project.zooms.some(z => zoomWeight(z, before) !== zoomWeight(z, after)) ||
-    project.captions.some(c => captionWeight(c, before) !== captionWeight(c, after))
+    project.captions.some(c => captionWeight(c, before) !== captionWeight(c, after)) ||
+    pointerChanged(project, before, after)
   )
 }
 

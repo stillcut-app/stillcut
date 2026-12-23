@@ -101,11 +101,232 @@ export async function connect(origin: string) {
   publicSite = base
   bucketEndpoint = ''
 }
-export function onAction(fn: (v: string) => void) {
-  return listen<string>('stillcut-action', ev => fn(ev.payload))
+export const shortcutActions = ['screenshot', 'display', 'record', 'replay', 'toggle-replay'] as const
+export type ShortcutAction = (typeof shortcutActions)[number]
+export type ShortcutBindings = Record<ShortcutAction, string | null>
+export type ShortcutMap = Record<ShortcutAction, { binding: string | null; global: boolean }>
+export const defaultShortcuts: ShortcutBindings = {
+  screenshot: 'CmdOrCtrl+Shift+2',
+  display: null,
+  record: 'CmdOrCtrl+Shift+6',
+  replay: 'CmdOrCtrl+Shift+7',
+  'toggle-replay': null,
+}
+
+const protectedKeys = new Set([
+  'CmdOrCtrl+A',
+  'CmdOrCtrl+C',
+  'CmdOrCtrl+V',
+  'CmdOrCtrl+X',
+  'CmdOrCtrl+Z',
+  'CmdOrCtrl+Y',
+  'CmdOrCtrl+Q',
+  'CmdOrCtrl+W',
+  'CmdOrCtrl+R',
+  'CmdOrCtrl+S',
+  'CmdOrCtrl+Shift+Z',
+  'Alt+F4',
+])
+function printScreen(event: KeyboardEvent) {
+  return !mac && (event.code === 'PrintScreen' || event.key === 'PrintScreen')
+}
+
+export function keyBinding(event: KeyboardEvent): string | null {
+  if (event.isComposing || (!mac && event.metaKey)) return null
+  const key = printScreen(event) ? 'PrintScreen' : event.code.replace(/^(Key|Digit)/, '')
+  const fn = /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(key)
+  if (
+    !fn &&
+    !printScreen(event) &&
+    (!/^[A-Z0-9]$/.test(key) || !(event.altKey || event.ctrlKey || event.metaKey))
+  )
+    return null
+  const parts: string[] = []
+  if (mac ? event.metaKey : event.ctrlKey) parts.push('CmdOrCtrl')
+  if (mac && event.ctrlKey) parts.push('Control')
+  if (event.altKey) parts.push('Alt')
+  if (event.shiftKey) parts.push('Shift')
+  parts.push(key)
+  const binding = parts.join('+')
+  return protectedKeys.has(binding) ? null : binding
+}
+
+// Some Windows keyboards expose Print Screen only on release. Handle it
+// exactly once, retaining modifiers from the press when one was delivered.
+export function observeShortcutKeys(
+  handle: (event: KeyboardEvent, print?: string | null) => void,
+  capture = false,
+) {
+  let pressed: string | null | undefined
+  function key(event: KeyboardEvent) {
+    if (!event.isTrusted) return
+    if (!printScreen(event)) {
+      if (event.type === 'keydown') handle(event)
+    } else if (event.type === 'keydown') {
+      if (capture) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+      if (!event.repeat) pressed = keyBinding(event)
+    } else {
+      const binding = pressed === undefined ? keyBinding(event) : pressed
+      pressed = undefined
+      handle(event, binding)
+    }
+  }
+  const reset = () => {
+    pressed = undefined
+  }
+  window.addEventListener('keydown', key, capture)
+  window.addEventListener('keyup', key, capture)
+  window.addEventListener('blur', reset)
+  return () => {
+    window.removeEventListener('keydown', key, capture)
+    window.removeEventListener('keyup', key, capture)
+    window.removeEventListener('blur', reset)
+  }
+}
+
+export function bindingKeys(binding: string | null, spoken = false): string[] {
+  if (!binding) return []
+  const parts = binding.split('+')
+  const key = parts.pop()!
+  const modifiers = mac
+    ? [
+        ['Control', '⌃', 'Control'],
+        ['Alt', '⌥', 'Option'],
+        ['Shift', '⇧', 'Shift'],
+        ['CmdOrCtrl', '⌘', 'Command'],
+      ]
+    : [
+        ['CmdOrCtrl', 'Ctrl', 'Control'],
+        ['Alt', 'Alt', 'Alt'],
+        ['Shift', 'Shift', 'Shift'],
+      ]
+  const name = key === 'PrintScreen' ? (spoken ? 'Print Screen' : 'PrtSc') : key
+  return [...modifiers.filter(m => parts.includes(m[0])).map(m => m[spoken ? 2 : 1]), name]
+}
+
+export function shortcutKeys(shortcuts: ShortcutMap | undefined, action: ShortcutAction, spoken = false) {
+  return bindingKeys(shortcuts ? shortcuts[action].binding : defaultShortcuts[action], spoken)
+}
+
+export function shortcutLabel(shortcuts: ShortcutMap | undefined, action: ShortcutAction) {
+  return shortcutKeys(shortcuts, action).join(mac ? '' : '+')
+}
+
+let registered: ShortcutMap | undefined
+let pendingKeys: Promise<ShortcutMap | undefined> | undefined
+const shortcutListeners = new Set<() => void>()
+
+export function shortcutSnapshot() {
+  return registered
+}
+
+export function watchShortcuts(listener: () => void) {
+  shortcutListeners.add(listener)
+  void activeShortcuts()
+  return () => shortcutListeners.delete(listener)
+}
+
+function publishShortcuts(map: ShortcutMap) {
+  registered = map
+  for (const listener of shortcutListeners) listener()
+  return map
+}
+
+export async function activeShortcuts() {
+  if (!desktop || registered) return registered
+  return (pendingKeys ??= invoke<ShortcutMap>('active_shortcuts')
+    .then(map => registered ?? publishShortcuts(map))
+    .catch(() => undefined)
+    .finally(() => {
+      pendingKeys = undefined
+    }))
+}
+
+export async function saveShortcuts(bindings: ShortcutBindings) {
+  try {
+    return publishShortcuts(await invoke<ShortcutMap>('set_shortcuts', { bindings }))
+  } catch (error) {
+    // If a system grab was lost during rollback, report its real scope.
+    await invoke<ShortcutMap>('active_shortcuts')
+      .then(publishShortcuts)
+      .catch(() => {})
+    throw error
+  }
+}
+
+export function captureShortcut(active: boolean) {
+  return invoke<void>('shortcut_capture', { active })
+}
+
+export function listenForShortcut(receive: (binding: string) => void) {
+  return listen<string>('stillcut-shortcut-input', event => receive(event.payload))
+}
+
+export async function onAction(fn: (v: string) => void) {
+  const off = await listen<string>('stillcut-action', ev => fn(ev.payload))
+  await activeShortcuts()
+  // Consult the current map on every press. An accelerator that is already
+  // handled by the OS must not also run from the focused webview.
+  function local(event: KeyboardEvent, print?: string | null) {
+    if (
+      !registered ||
+      !event.isTrusted ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.isComposing ||
+      (event.target instanceof Element &&
+        event.target.closest('input,textarea,select,[contenteditable="true"]'))
+    )
+      return
+    const key = print === undefined ? keyBinding(event) : print
+    if (!key) return
+    const action = shortcutActions.find(name => {
+      const current = registered?.[name]
+      return current?.binding === key && !current.global
+    })
+    if (!action) return
+    event.preventDefault()
+    fn(action)
+  }
+  const stop = desktop && observeShortcutKeys(local)
+  return () => {
+    if (stop) stop()
+    off()
+  }
 }
 export function finishWindowClose(ticket: number, saved: boolean) {
   return invoke<void>('finish_close', { ticket, saved })
+}
+// A close accelerator is delivered over IPC. WebKitGTK can receive it
+// before the last keyboard events already waiting in its input queue.
+// Let the focused control finish processing those before disabling it.
+export function settleWindowInput(): Promise<boolean> {
+  const field = document.activeElement
+  if (!field?.matches('input, textarea, [contenteditable="true"]')) return Promise.resolve(true)
+  return new Promise(resolve => {
+    let quiet = 0
+    let composing = false
+    const events = ['keydown', 'input', 'compositionstart', 'compositionend']
+    const deadline = window.setTimeout(() => finish(false), 1200)
+    function finish(ready: boolean) {
+      clearTimeout(quiet)
+      clearTimeout(deadline)
+      for (const name of events) field?.removeEventListener(name, pending)
+      resolve(ready)
+    }
+    function pending(event?: Event) {
+      if (event?.type === 'compositionstart' || (event instanceof InputEvent && event.isComposing))
+        composing = true
+      if (event?.type === 'compositionend') composing = false
+      clearTimeout(quiet)
+      if (!composing) quiet = window.setTimeout(() => finish(true), 96)
+    }
+    for (const name of events) field.addEventListener(name, pending)
+    pending()
+  })
 }
 export function openBrowser(url: string) {
   if (desktop) return invoke('open_link', { url })
@@ -302,6 +523,13 @@ export function rememberOriginal(source: Blob, path: string) {
   projectFiles.set(source, path)
 }
 export async function pinBlob(data: Blob) {
+  // A rendered region is already a standalone PNG. Use a single bounded
+  // request instead of creating, appending and moving a temporary file.
+  // Preserve the original storage route for imported files and large frames.
+  if (!(data instanceof File) && data.type === 'image/png' && data.size > 0 && data.size <= 8 * 1024 * 1024) {
+    const saved = await invoke<string | null>('persist_png', await data.arrayBuffer())
+    if (saved) return saved
+  }
   const path = await stage(data)
   try {
     return await pinFile(path)

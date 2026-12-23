@@ -296,7 +296,14 @@ async function motionAndLocalTools() {
   )
   if ($('.wp-sheet .wp-grid')) {
     const tile = await wait(
-      () => all('.wp-sheet .wp-tile').find(el => !el.disabled && el.querySelector('img')?.naturalWidth),
+      () =>
+        all('.wp-sheet .wp-tile').find(
+          el =>
+            !el.disabled &&
+            !el.hasAttribute('data-download') &&
+            el.getAttribute('aria-pressed') !== 'true' &&
+            el.querySelector('img')?.naturalWidth,
+        ),
       'stock wallpaper thumbnail',
     )
     const selectedAt = performance.now()
@@ -304,7 +311,7 @@ async function motionAndLocalTools() {
     await wait(() => {
       const error = $('.wp-sheet [role=alert]')
       assert(!error, error?.textContent)
-      return !$('.wp-sheet') && $('.fill-label[aria-label="Image"][aria-pressed=true]')
+      return !$('.wp-sheet') && $('.fill-label[aria-label="Wallpaper"][aria-pressed=true]')
     }, 'installed wallpaper applied')
     const elapsed = Math.round(performance.now() - selectedAt)
     await click('.tl-tools [aria-label="Undo"]')
@@ -345,13 +352,22 @@ async function firstVisit() {
   await click('.tl-tools [aria-label="Redo"]')
   await wait(() => count() === 3, 'redo split')
   await step('seek, split, undo and redo')
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, title)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
+  const typeName = text => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  input.focus({ preventScroll: true })
+  typeName(title.slice(0, 3))
   await new Promise(resolve => setTimeout(resolve, 0))
-  assert(input.value === title, 'The edited title was not accepted')
+  assert(input.value === title.slice(0, 3), 'The edited title was not accepted')
   // Send the same close event as the OS immediately, before the 660 ms
   // autosave. The isolated host acknowledges without hiding its test surface.
-  await invoke('smoke_close_editor')
+  // GTK input can arrive in the renderer after the native shortcut.
+  const requested = invoke('smoke_close_editor')
+  await new Promise(resolve => setTimeout(resolve, 20))
+  typeName(title)
+  await requested
+  assert(input.value === title, 'Close interrupted the pending input')
   await checkDatabase()
   await step('native close saved the last edit before acknowledgement')
   await closeEditor()
@@ -414,6 +430,30 @@ async function revisit() {
   await click('.sc-onboarding button', 'Skip')
   await wait(() => $('.cr-launch'), 'dismissed reopened guide')
   await step('review setup from Settings and skip')
+  if (/Mac/.test(navigator.platform)) {
+    // The smoke identity maps screenshot exclusively to its own hidden orange
+    // test surface. Exercise the real launcher → region picker → editor.
+    await click('.cr-segment button', 'Screenshot')
+    await wait(() => $('.cr-primary')?.textContent.includes('Select area'), 'ready for own-window test')
+    await click('.cr-primary')
+    await click('.sc-region button[aria-label="Select all"]')
+    const edit = await wait(
+      () =>
+        $('.sc-region button[aria-label="Edit"]') ||
+        all('.sc-region-primary').find(el => el.textContent.trim() === 'Edit'),
+      'edit private frame',
+    )
+    edit.click()
+    await wait(() => {
+      const canvas = $('.st-art canvas[aria-label="Project preview"]')
+      if (!canvas || canvas.width < 10) return false
+      const [r, g, b, a] = canvas
+        .getContext('2d')
+        .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+      return r > 199 && g < 155 && b < 90 && a === 255
+    }, 'verified orange screenshot in editor')
+    await step('real ScreenCaptureKit app-owned frame through Select area and Edit')
+  }
   sessionStorage.removeItem(key)
   await request('/api/result', { ok: true, steps, storage: window.stillcutSmokeStorage })
 }

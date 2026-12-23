@@ -62,8 +62,14 @@ export default function Help() {
       </p>
       <h2 id="shortcuts">Keyboard shortcuts</h2>
       <p>
-        Use ⌘ on Mac and Ctrl on Windows or Linux. Global shortcuts need the desktop app running. If another
-        app uses the same combination, use the tray menu.
+        Use ⌘ on Mac and Ctrl on Windows or Linux. To change the desktop defaults, open Settings → General →
+        Keyboard shortcuts → Edit. Select an action, press the new keys and choose Save changes. Backspace
+        clears an assignment. Escape cancels the key change.
+      </p>
+      <p>
+        System-wide shortcuts work while Stillcut is running. For shortcuts marked In Stillcut, bring the
+        window to the front first. This includes Wayland desktops. If another screenshot tool uses Print
+        Screen on Windows or Linux, try a different combination.
       </p>
       <ul>
         <li>
@@ -71,6 +77,9 @@ export default function Help() {
         </li>
         <li>
           <kbd>⌘/Ctrl Shift 6</kbd> — Start or stop recording
+        </li>
+        <li>
+          <kbd>⌘/Ctrl Shift 7</kbd> — Save replay
         </li>
         <li>
           <kbd>⌘/Ctrl I</kbd> — Import into the library

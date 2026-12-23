@@ -1,5 +1,6 @@
 import type { Annotation, Background, Caption, Project, Size } from './model'
 import { drawPointer } from './pointer'
+import { drawBrowserHeader } from './browser-frame'
 import { captionWeight, radians, type Geometry } from './geometry'
 
 export type Context = CanvasRenderingContext2D
@@ -147,9 +148,23 @@ export function drawShadow(ctx: Context, g: Geometry, project: Project) {
   ctx.restore()
 }
 
-function drawHeader(ctx: Context, g: Geometry, p: Project) {
+function drawHeader(ctx: Context, g: Geometry, p: Project, sourceWidth: number, icon?: HTMLImageElement) {
   const { bar, width } = g
   if (!bar) return
+  if (p.frame === 'browser' && p.browserBrand) {
+    drawBrowserHeader(
+      ctx,
+      width,
+      bar,
+      p.browserBrand,
+      p.frameTitle,
+      !!p.browserDark,
+      icon,
+      (Math.min(g.width, g.height) * p.radius) / 1000,
+      sourceWidth,
+    )
+    return
+  }
   ctx.fillStyle = '#edeef1'
   ctx.fillRect(0, 0, width, bar + 0.5)
   const r = bar * (p.frame === 'mac' ? 0.159 : 0.11)
@@ -298,6 +313,7 @@ export function drawPlane(
   source: Picture,
   mosaic: HTMLCanvasElement,
   time = 0,
+  icon?: HTMLImageElement,
 ) {
   const { width, bar, height, imageHeight } = g
   const { x, y, width: cw, height: ch } = p.crop
@@ -311,7 +327,7 @@ export function drawPlane(
     rounded(ctx, 0, 0, width, height, unit * p.radius)
     ctx.clip()
   }
-  drawHeader(ctx, g, p)
+  drawHeader(ctx, g, p, sw, icon)
   paint(ctx, source, sx, sy, sw, sh, 0, bar, width, imageHeight)
   if (p.annotations.length || p.pointer?.enabled) {
     ctx.save()

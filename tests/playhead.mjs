@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { session } from './page.mjs'
 
 await session(async ({ load, waitCanvas, page, s, runtime }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   for (const route of ['/app?demo', '/#editor', 'movie']) {
     if (route === 'movie') {
       const src = join(s.dir, 'slow.mp4')
@@ -44,16 +45,48 @@ await session(async ({ load, waitCanvas, page, s, runtime }) => {
     }
     await head.focus()
     await page.keyboard.press('Home')
+    if (route === 'movie') {
+      await page.getByRole('button', { name: 'Add zoom (Z)', exact: true }).click()
+      await head.focus()
+      await page.keyboard.press('Home')
+    }
     await page.waitForTimeout(330)
     const result = await head.evaluate(async h => {
       const rail = h.closest('.tl-rail')
       const w = rail.getBoundingClientRect().width,
         offset = rail.getBoundingClientRect().left
       const length = Number(h.getAttribute('aria-valuemax'))
-      const x = () =>
-        ((h.getBoundingClientRect().left - offset + h.getBoundingClientRect().width / 2) * length) / w
+      const x = () => {
+        const r = h.getBoundingClientRect()
+        return ((r.left - offset + r.width / 2) * length) / w
+      }
       const time = () => Number(h.getAttribute('aria-valuenow'))
       const next = () => new Promise(r => requestAnimationFrame(r))
+      const series = values => {
+        const gaps = values
+          .slice(1)
+          .map((t, i) => t - values[i])
+          .sort((a, b) => a - b)
+        const ms = gaps.reduce((sum, gap) => sum + gap, 0)
+        return {
+          hz: Math.round((10000 * gaps.length) / ms) / 10,
+          median: gaps[Math.floor(gaps.length / 2)],
+          p95: gaps[Math.floor(gaps.length * 0.95)],
+          longest: gaps.at(-1),
+        }
+      }
+      const idle = []
+      for (let i = 0; i < 26; i++) idle.push(await next())
+      const baseline = series(idle)
+      const samples = []
+      let planeFrames = 0,
+        planeChanges = 0,
+        lastWidth,
+        previousMoment
+      let planeAnimation,
+        headAnimation,
+        headReplacements = 0,
+        composite = false
       document.querySelector('[aria-label="Play (Space)"]').click()
       let animated = false,
         moved = 0,
@@ -61,11 +94,30 @@ await session(async ({ load, waitCanvas, page, s, runtime }) => {
         prior,
         maxError = 0
       const start = performance.now()
-      while (performance.now() - start < 5500 && time() < 1.8) {
-        await next()
+      while (performance.now() - start < 5500 && time() < 2.2) {
+        const stamp = await next()
         if (time() < 0.16) continue
+        samples.push(stamp)
         const current = x()
-        animated ||= h.getAnimations().some(a => a.playState === 'running')
+        const playback = h.getAnimations()[0]
+        animated ||= playback?.playState === 'running'
+        if (playback && playback !== headAnimation) {
+          if (headAnimation) headReplacements++
+          headAnimation = playback
+        }
+        const plane = document.querySelector('.st-live-plane')
+        if (plane) {
+          planeAnimation ||= plane.getAnimations()[0]
+          composite ||= planeAnimation?.playState === 'running'
+          const width = plane.getBoundingClientRect().width
+          const moving = t => (t > 1.085 && t < 1.46) || (t > 1.72 && t < 2.08)
+          if (lastWidth !== undefined && moving(current) && moving(previousMoment)) {
+            planeFrames++
+            if (Math.abs(width - lastWidth) > 0.0001) planeChanges++
+          }
+          lastWidth = width
+          previousMoment = current
+        }
         maxError = Math.max(maxError, Math.abs(current - time()))
         if (prior !== undefined) {
           frames++
@@ -78,11 +130,38 @@ await session(async ({ load, waitCanvas, page, s, runtime }) => {
       const stop = x(),
         t = time()
       await new Promise(r => setTimeout(r, 160))
-      return { animated, moved, frames, maxError, stop, t, idle: x(), remaining: h.getAnimations().length }
+      return {
+        baseline,
+        playback: series(samples),
+        animated,
+        moved,
+        frames,
+        maxError,
+        stop,
+        t,
+        idle: x(),
+        composite,
+        headReplacements,
+        planeChanges,
+        planeFrames,
+        remaining: h.getAnimations().length + document.querySelectorAll('.st-live-plane').length,
+      }
     })
     console.log(runtime, route, JSON.stringify(result))
     assert(result.t > 1.5)
     assert(result.animated)
+    assert(result.composite, 'No display-timed camera in preview')
+    assert(
+      result.playback.hz > result.baseline.hz * 0.72,
+      'Playback lost more than a quarter of display opportunities',
+    )
+    if (route !== 'movie') {
+      assert.equal(result.headReplacements, 0)
+      assert(
+        result.planeFrames > 5 && result.planeChanges / result.planeFrames > 0.9,
+        'Camera skipped active animation frames',
+      )
+    }
     assert(result.frames > 5 && result.moved / result.frames > 0.9)
     assert(result.maxError < 0.13)
     assert.equal(result.remaining, 0)

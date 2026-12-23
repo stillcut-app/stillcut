@@ -1,0 +1,63 @@
+/* Only compile the public site's shadcn components. Preflight would reset
+   native controls, annotation glyphs and the timeline in the desktop app. */
+@import 'tailwindcss/theme.css' layer(theme) prefix(sc);
+@import 'tailwindcss/utilities.css' source(none) prefix(sc);
+@source "../components/ui";
+@custom-variant dark (&:is([data-theme="dark"] *));
+@theme inline {
+  --color-background: var(--card);
+  --color-foreground: var(--ink);
+  --color-primary: var(--paper-text);
+  --color-primary-foreground: var(--card);
+  --color-secondary: var(--soft);
+  --color-secondary-foreground: var(--ink);
+  --color-accent: var(--soft);
+  --color-accent-foreground: var(--ink);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--blue);
+  --color-muted: var(--soft);
+  --color-muted-foreground: var(--muted);
+  --color-destructive: var(--danger);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--ink);
+  --animate-accordion-down: sc-open 0.2s var(--ease);
+  --animate-accordion-up: sc-close 0.18s var(--ease);
+}
+@keyframes sc-open {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--accordion-panel-height);
+    opacity: 1;
+  }
+}
+@keyframes sc-close {
+  from {
+    height: var(--accordion-panel-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+.sc-site :is([data-slot='button'], [data-slot='input'], [data-slot='badge']) {
+  border-style: solid;
+}
+.sc-site [data-slot='button'] {
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s,
+    color 0.15s;
+}
+.sc-site [data-slot='button']:active:not(:disabled) {
+  transform: scale(0.978);
+}
+.sc-site [data-slot]:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}

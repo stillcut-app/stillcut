@@ -16,7 +16,12 @@ export interface RecorderProps {
   desktop: boolean
   autoUpload: boolean
   initial: 'image' | 'video' | 'camera'
-  trigger?: { action: 'screenshot' | 'record' | 'stop'; nonce: number }
+  trigger?: {
+    action: 'screenshot' | 'display' | 'record' | 'stop' | 'replay'
+    nonce: number
+    // Monotonic time at receipt, before React schedules the render.
+    issuedAt?: number
+  }
   maxBytes: number
   maxSeconds: number
   onAutoUpload: (enabled: boolean) => void
@@ -69,6 +74,8 @@ export interface CaptureOptions {
   result: 'edit' | 'copy' | 'save'
   crosshair: boolean
   dimensions: boolean
+  magnifier?: boolean
+  quickCopy?: boolean
   facing: 'user' | 'environment'
   micId: string
   cameraId: string
@@ -86,6 +93,9 @@ export interface Source {
 
 export interface NativeCaps {
   platform: 'macos' | 'windows' | 'linux'
+  wayland?: boolean
+  requiresDisplaySelection?: boolean
+  supportsWindowRecording?: boolean
   supportsMic: boolean
   supportsCameraOverlay?: boolean
   supportsSystemAudio: boolean

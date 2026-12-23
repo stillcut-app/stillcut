@@ -13,12 +13,14 @@ export async function envelope(media: Media, signal: AbortSignal) {
   signal.addEventListener('abort', dispose, { once: true })
   try {
     const tracks = (await input.getAudioTracks()).slice(0, 2)
-    if (!tracks.length) return
+    if (signal.aborted || !tracks.length) return
     const base = Math.max(0, await input.getFirstTimestamp())
     let peak = 0,
       last = performance.now()
     for (const track of tracks) {
+      if (signal.aborted) return
       if (!(await track.canDecode())) continue
+      if (signal.aborted) return
       const sink = new AudioBufferSink(track)
       for await (const { buffer, timestamp } of sink.buffers(base, base + media.duration)) {
         if (signal.aborted) return
@@ -34,8 +36,11 @@ export async function envelope(media: Media, signal: AbortSignal) {
             if (a > peak) peak = a
           }
         }
-        if (performance.now() - last > 8) {
+        // A 120 Hz display has only 8.3 ms per frame. Leave room for
+        // scrubbing, edits and an incoming play command even when idle.
+        if (performance.now() - last > 3) {
           await new Promise(resolve => setTimeout(resolve, 12))
+          if (signal.aborted) return
           last = performance.now()
         }
       }

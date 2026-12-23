@@ -110,6 +110,34 @@ export function pointerAt(pointer: PointerLayer, sourceTime: number): Point | un
 export function sourceSecond(doc: Project, time: number) {
   return frameTime(locate(doc, time))
 }
+
+const pulseDuration = 0.45
+function clickAt(pointer: PointerLayer, source: number) {
+  const { clicks } = pointer
+  if (!pointer.pulse || !clicks?.length) return
+  const click = clicks[atOrBefore(clicks, source)]
+  if (click && source - click.time < pulseDuration) return click
+}
+
+// A recorded path can be idle or hidden for minutes. Only rasterize a
+// repeated source frame when its visible pointer or click effect changes.
+export function pointerChanged(doc: Project, before: number, after: number) {
+  const pointer = doc.pointer
+  if (!pointer?.enabled || before === after) return false
+  const follow = !pointer.hidden && pointer.follow && pointer.path?.length
+  if (!follow && !(pointer.pulse && pointer.clicks?.length)) return false
+  const previous = sourceSecond(doc, before)
+  const current = sourceSecond(doc, after)
+  if (previous === current) return false
+  // Check both ends, including the first frame after the ring disappears.
+  // A hidden pointer can still have visible rings.
+  if (clickAt(pointer, previous) || clickAt(pointer, current)) return true
+  if (!follow) return false
+  const a = pointerAt(pointer, previous)
+  const b = pointerAt(pointer, current)
+  return a?.x !== b?.x || a?.y !== b?.y
+}
+
 const paths = new Map<string, Path2D>()
 export function drawPointer(ctx: CanvasRenderingContext2D, media: Size, doc: Project, time: number) {
   const pointer = doc.pointer
@@ -117,9 +145,8 @@ export function drawPointer(ctx: CanvasRenderingContext2D, media: Size, doc: Pro
   const source = sourceSecond(doc, time)
   const position = pointerAt(pointer, source)
   const unit = ((pointer.size / 100) * Math.min(media.width, media.height)) / 1000
-  const click =
-    pointer.pulse && pointer.clicks?.length ? pointer.clicks[atOrBefore(pointer.clicks, source)] : undefined
-  const age = click ? (source - click.time) / 0.45 : 1
+  const click = clickAt(pointer, source)
+  const age = click ? (source - click.time) / pulseDuration : 1
   const inCrop = (p: Point) =>
     p.x >= doc.crop.x &&
     p.x <= doc.crop.x + doc.crop.width &&
@@ -160,7 +187,8 @@ export function drawPointer(ctx: CanvasRenderingContext2D, media: Size, doc: Pro
     shape = new Path2D(style.d)
     paths.set(pointer.style, shape)
   }
-  const pixels = Math.max(0.15, Math.hypot(ctx.getTransform().a, ctx.getTransform().b))
+  const transform = ctx.getTransform()
+  const pixels = Math.max(0.15, Math.hypot(transform.a, transform.b))
   ctx.lineJoin = 'round'
   ctx.strokeStyle = style.stroke
   ctx.lineWidth = pointer.style === 'classic' ? 3.65 : 2.9

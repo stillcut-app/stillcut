@@ -16,7 +16,8 @@ import {
   ScanLine,
   Video,
 } from 'lucide-react'
-import { mac } from '../platform'
+import { mac, shortcutKeys, type ShortcutMap } from '../platform'
+import { useShortcuts } from '../ui'
 import { capabilities } from './native'
 import type { NativeCaps } from './types'
 import './onboarding.css'
@@ -66,20 +67,19 @@ function WelcomeArt() {
   )
 }
 
-function Shortcuts({ isMac }: { isMac: boolean }) {
+function Shortcuts({ shortcuts }: { shortcuts?: ShortcutMap }) {
   return (
     <div className="ob-shortcuts">
       {(['Select an area', 'Start or stop recording'] as const).map((text, index) => {
-        const key = index ? '6' : '2'
+        const key = index ? 'record' : 'screenshot'
+        const keys = shortcutKeys(shortcuts, key)
         return (
           <div className="ob-shortcut" key={key}>
             {index ? <Video size={17} /> : <ScanLine size={17} />}
             {text}
-            <span className="sr-only">{(isMac ? 'Shift Command ' : 'Control Shift ') + key}</span>
+            <span className="sr-only">{shortcutKeys(shortcuts, key, true).join(' ') || 'Off'}</span>
             <span className="ob-keys" aria-hidden="true">
-              <kbd>{isMac ? '⇧' : 'Ctrl'}</kbd>
-              <kbd>{isMac ? '⌘' : 'Shift'}</kbd>
-              <kbd>{key}</kbd>
+              {keys.length ? keys.map(k => <kbd key={k}>{k}</kbd>) : 'Off'}
             </span>
           </div>
         )
@@ -90,6 +90,7 @@ function Shortcuts({ isMac }: { isMac: boolean }) {
 
 export default function Onboarding({ onFinish }: Props) {
   const [index, setIndex] = useState(0)
+  const shortcuts = useShortcuts()
   const step = steps[index]
   const [platform, setPlatform] = useState<Platform>(
     mac ? 'macos' : /Windows/.test(navigator.userAgent) ? 'windows' : 'linux',
@@ -99,12 +100,14 @@ export default function Onboarding({ onFinish }: Props) {
   const [working, setWorking] = useState<Action>()
   const [error, setError] = useState('')
   const processing = useRef(false)
+  const returningFromSettings = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const isMac = platform === 'macos'
 
   const run = useCallback(async (action: Action) => {
     if (processing.current) return
     processing.current = true
+    returningFromSettings.current = action.type === 'settings'
     setWorking(action)
     setError('')
     try {
@@ -121,6 +124,7 @@ export default function Onboarding({ onFinish }: Props) {
       if (action.type === 'request' && action.kind === 'screen') setScreenRequested(true)
       setAccess(result)
     } catch {
+      returningFromSettings.current = false
       if (action.type === 'check') setAccess(undefined)
       setError(
         action.type === 'settings'
@@ -149,8 +153,12 @@ export default function Onboarding({ onFinish }: Props) {
     void run({ type: 'check' })
     let timer = 0
     function refresh() {
+      if (!returningFromSettings.current) return
       clearTimeout(timer)
-      if (!document.hidden) timer = window.setTimeout(() => void run({ type: 'check' }), 160)
+      if (!document.hidden)
+        timer = window.setTimeout(() => {
+          if (returningFromSettings.current) void run({ type: 'check' })
+        }, 160)
     }
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
@@ -175,7 +183,7 @@ export default function Onboarding({ onFinish }: Props) {
   const guidance = restricted
     ? 'Your device restricts some inputs. An administrator may need to allow access.'
     : isMac && access?.screen !== 'granted'
-      ? 'Continue to pick a screen each time, or allow Stillcut below for quick captures. Reopen if macOS asks.'
+      ? 'Continue to use the macOS picker. Allow screen recording only if you want to skip it.'
       : blocked && isMac
         ? 'Enable the inputs you want in System Settings → Privacy & Security. Reopen Stillcut if asked.'
         : access?.screen === 'onUse'
@@ -188,7 +196,13 @@ export default function Onboarding({ onFinish }: Props) {
     const settings = needsSettings(kind) || status === 'onUse'
     const canOpen = isMac || (platform === 'windows' && kind !== 'screen')
     const detail =
-      status === 'restricted' ? 'Restricted by your device' : status === 'denied' ? 'Access is off' : note
+      status === 'restricted'
+        ? 'Restricted by your device'
+        : isMac && kind === 'screen' && status && status !== 'granted'
+          ? 'Optional · Use the picker instead'
+          : status === 'denied'
+            ? 'Access is off'
+            : note
     return (
       <div className="ob-permission" data-permission={kind} data-state={status || 'unavailable'} key={kind}>
         <span className={'ob-icon ob-' + kind}>
@@ -302,12 +316,17 @@ export default function Onboarding({ onFinish }: Props) {
             </h1>
             <p>
               {access?.screen === 'granted' || access?.screen === 'onUse'
-                ? 'Choose a source in the recorder or use a shortcut while Stillcut is open.'
+                ? shortcuts && !shortcuts.screenshot.binding && !shortcuts.record.binding
+                  ? 'Choose a source in the recorder. You can turn on keyboard shortcuts in Settings.'
+                  : shortcuts &&
+                      [shortcuts.screenshot, shortcuts.record].some(key => key.binding && !key.global)
+                    ? 'Choose a source in the recorder. Use these shortcuts with the Stillcut window in front.'
+                    : 'Choose a source in the recorder or use a shortcut while Stillcut is open.'
                 : isMac
                   ? 'macOS will ask which display or window to use when you start a capture.'
                   : 'Screen capture needs access. You can still open a file or try the sample project.'}
             </p>
-            <Shortcuts isMac={isMac} />
+            <Shortcuts shortcuts={shortcuts} />
           </>
         )}
       </section>

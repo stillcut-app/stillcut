@@ -21,6 +21,14 @@ The amount is saved with the project. Preview, video exports and frame grabs use
 - `audio.ts` mixes up to eight decodable tracks to stereo at 48 kHz. A rolling buffer keeps one input packet per track and a 4096-frame output block. Speed changes also change pitch. Some platform players preview only the first audio track, even when both microphone and system audio are present in the exported mix.
 - `decoder.ts` reads local desktop media with a length request and bounded byte ranges. This avoids treating a partial response from the Tauri asset protocol as the whole file.
 
+## Playback timing
+
+The playhead, camera and timed text use the browser animation timeline where possible. During playback the live scene keeps the protected source and background on separate surfaces. It animates the projected plane without re-decoding a video or repainting a large static screenshot on every display refresh. Time comes from the media clock. Seeking, buffering, speed changes, stopping and resizing resynchronize the presentation. Camera keyframes are refined until their interpolated corners follow the export projection within a subpixel error budget.
+
+The editor uses the shared canvas renderer for motion blur and shots outside the live scene’s geometry, layer and memory budgets. The source refreshes when the decoder delivers new frames. A 24 fps movie still contains 24 source frames per second. Its zooms and playhead can move more frequently. The OS, WebView, display, foreground status and power settings can all limit refresh. No export or capture frame rate setting forces the compositor to run faster.
+
+Run `npm run test:playback` to compare callback intervals with the same browser at rest. The test samples the actual playhead and projected layer in the website demo and standalone editor. Run `node --experimental-strip-types --test tests/live-camera.test.mjs` for geometry tests at a range of simulated refresh intervals. Those samples are separate from physical display measurements.
+
 ## Compatibility
 
 The editor supports PNG, JPEG and WebP still export when available in the local browser. PNG and WebP can retain transparent backgrounds. JPEG and motion output use white under transparent regions. The renderer limits stills to roughly 16.8 megapixels and motion to 4K pixel count, fitting ultrawide captures within the same budget. Video dimensions align to an even pixel grid.

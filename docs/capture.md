@@ -8,21 +8,32 @@ The welcome screen offers a sample project, a short setup or **Skip**. The permi
 
 Open **Settings → General → Review setup** to revisit permissions and shortcuts. Web users go directly to the library.
 
+Open **Settings → General → Keyboard shortcuts → Edit** to [change the keys](shortcuts.md) and see their scope. On Wayland, bring Stillcut to the front and move focus out of text fields before using a shortcut. Other desktops also use this fallback if the system cannot register a global shortcut.
+
 ## Take a screenshot
 
-Choose **Screenshot**. In the desktop app, click the source name on the preview to select a specific display or window. The illustration changes with your selected source. A preview appears only after you choose one. In a browser, **Preview screen** and **Preview window** open the system source chooser. The browser has the final say on which surfaces appear there. Use **Stop preview** to end an active preview.
+Choose **Screenshot**. In the desktop app, click the source name to select a display or window. The illustration changes with your selection. On macOS, opening the recorder never asks for a screen image. Choose a preview explicitly. If a rebuilt copy lost screen access, use **Choose with macOS** or **Retry with macOS picker** to capture one source.
+
+In a browser, **Preview screen** and **Preview window** open the system source chooser. The browser controls which surfaces appear there. Use **Stop preview** to end an active preview.
 
 - **Area** freezes the display. Drag to select, move the selection by dragging inside it and resize it with the handles. The selection label shows the resulting image dimensions.
 - **Display** and **Window** take the selected image straight to your chosen next action.
 - **Camera** takes a photo. Camera access needs your permission and a compatible browser or webview.
 
+On Wayland, use **Show preview** to request a still explicitly. Opening options and coming back keeps the display selection without prompting again. If several displays are connected and the compositor has no clear primary display, choose one before capture. The system may ask you to confirm that display in its own picker. Choose the same one there. If a picker cannot confirm the source, Stillcut stops instead of recording a different screen.
+
 In **Options**, choose a delay and the action to take when auto-upload is off. Open the editor, copy an image, or pick a save destination. Selection guides and the pixel-size label can be hidden. The action and display preferences stay on this device. Microphone and capture-source permissions are not requested just by opening Stillcut.
+
+For fast local copies, choose **Area → Options → Copy on release** while auto-upload is off. Drag once with a mouse to put the crop on your clipboard. Hold Shift to review it first. Touch input always keeps the review step. The pixel magnifier shows a small patch and its position in the source image, even on a scaled display.
 
 ### Area shortcuts
 
 | Control | Action |
 | --- | --- |
 | ⌘/Ctrl + A | Select the full source |
+| Space while dragging | Move the box without changing its size |
+| M | Toggle the pixel magnifier |
+| L before drawing | Review the last area on a fresh capture of the same size in this window |
 | Arrows, with Shift for larger steps | Move the selection by 1 or 10 source pixels |
 | Alt/Option + arrows | Resize the right and bottom edges. Hold Shift for larger steps. |
 | V, A, R, P, H, B, T | Move, arrow, rectangle, pen, highlight, redact, text |
@@ -34,6 +45,8 @@ In **Options**, choose a delay and the action to take when auto-upload is off. O
 The solid rectangle tool permanently covers pixels in the rasterized selection. Highlighter and pen marks are not privacy controls. Check the image before sending a link.
 
 ## Record video
+
+For activity that already happened, turn on [Instant replay](replay.md) in advance and use your [save shortcut](shortcuts.md). Replay stays local. Use Record for longer takes, camera overlays and click effects.
 
 Choose **Record**, then choose your source. Click the resolution and frame rate to open recording options. A fresh setup uses 1080p and **Auto**. A manual selection stays on this device. The selected frame rate is a target. Actual dimensions, smoothness and compression depend on the source, platform and hardware.
 
@@ -67,7 +80,7 @@ Choose **Record**, then choose your source. Click the resolution and frame rate 
 - **Show cursor** includes the pointer in the original footage. Some browsers and compositors control cursor visibility themselves.
 - **Editable cursor**, **Highlight clicks** and **Zoom on click** start off. They work independently. An editable cursor stays out of the original video so you can restyle it later.
 - Stillcut samples the pointer only while actively recording. It hides the editable pointer outside your chosen area and across pauses. It saves relative positions and timing, with no keyboard input or absolute desktop coordinates.
-- Pause, resume, stop or discard from the visible controls. Available controls vary by build and platform. Desktop shortcuts are **⌘/Ctrl + Shift + 2** for an area screenshot and **⌘/Ctrl + Shift + 6** to start or stop recording. Another application or the OS may reserve a shortcut. Use the tray or launcher if that happens.
+- Pause, resume, stop or discard from the visible controls. Available controls vary by build and platform. The desktop defaults are **⌘/Ctrl + Shift + 2** for an area screenshot and **⌘/Ctrl + Shift + 6** to start or stop recording. Another application or the OS may reserve a shortcut. Use the tray or launcher if that happens.
 
 Keep the browser tab open while recording. A busy device or background tab can throttle composition, especially a camera overlay. In browsers without screen-sharing support, take a screenshot or recording through the device’s own controls, then choose the file in Stillcut. The available camera controls still work independently.
 

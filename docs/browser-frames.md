@@ -1,0 +1,28 @@
+# Browser frames
+
+Select **Browser** under **Window frame**, choose a browser and pick **Light** or **Dark**. Enter the address or label you want viewers to see. **Minimal** returns to the plain address bar.
+
+The frame is part of the picture. The controls are decorative, and choosing a style does not open a browser, change the network connection or confer any browser privacy features. Stillcut never visits the address you type or requests its favicon. Use a public label, since the text appears in previews and exports and is stored in the editable project.
+
+## Layouts
+
+These are independent canvas drawings of familiar macOS layouts. Browser versions, themes and toolbar settings vary. The heights below are design dimensions for a 1280-pixel-wide crop.
+
+| Style          | Header | Design reference                                                                                                                                                                                                                                                                                                                                     |
+| -------------- | -----: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Safari         |  56 px | Grouped window controls, a centered Smart Search field and share, new tab and overview buttons. [Apple’s Safari window guide](https://support.apple.com/guide/safari/ibrw1012/mac)                                                                                                                                                                   |
+| Google Chrome  |  88 px | The active tab curves into the toolbar above a rounded address field, extensions and a profile control. [Google’s desktop browser examples](https://www.google.com/chrome/)                                                                                                                                                                          |
+| Brave          |  86 px | A tab strip, a bookmark control and a wide address field with Shields and Rewards on the right. [Brave Shields screenshots](https://brave.com/shields/)                                                                                                                                                                                              |
+| Microsoft Edge |  88 px | A horizontal tab strip with a tab actions control, a separate toolbar and a horizontal menu. [Microsoft’s tab layouts](https://www.microsoft.com/en-us/edge/features/vertical-tabs)                                                                                                                                                                  |
+| Arc            |  46 px | The sidebar is collapsed. The visible toolbar sits on a tinted Space with a fine divider above the page. [Arc’s toolbar option](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) and [toolbar divider](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) |
+| Dia            |  50 px | A collapsed sidebar, an inline page label and a compact Chat control. [Dia’s macOS interface updates](https://www.diabrowser.com/changelog/mac)                                                                                                                                                                                                      |
+| Helium         |  48 px | The single-tab Dynamic layout has one centered address field. [Helium’s official layout screenshots](https://helium.computer/brand)                                                                                                                                                                                                                  |
+| Tor Browser    |  90 px | A floating horizontal tab, a separate address field and a purple circuit control. [Tor’s circuit display](https://blog.torproject.org/new-release-tor-browser-125/) and [desktop tab options](https://blog.torproject.org/new-release-tor-browser-150/)                                                                                              |
+
+Headers scale with the cropped picture. Increasing the corner radius moves the controls inward to keep them visible. Below 640 pixels of crop width, a compact row prioritizes the address. Two-row designs also switch to one row when a very shallow crop leaves less than 40 pixels of header space. Long labels end with an ellipsis. For an HTTP or HTTPS address the tab uses the host, while the field keeps the supplied address up to the available space.
+
+The drawing uses vector controls and system fonts. Where a browser mark is available locally, tab strips can use it for an empty tab and Brave can display it in the Shields position. Missing marks fall back to drawn controls. See [browser artwork](browser-brands.md) for icon sources. The original source pixels remain unchanged.
+
+## Checking the output
+
+With the Rust server and production web files built, run `node tests/browser-frames.mjs` to check the picker, saved projects and exported PNGs using a generated image. Set `STILLCUT_FRAME_PREVIEW` to an existing loopback development origin to check that instance instead. Set `STILLCUT_SCREENSHOTS` to a local review directory for a picker screenshot and a contact sheet of all eight styles in both themes. Keep any sheet containing local reference artwork private.

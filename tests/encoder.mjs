@@ -54,6 +54,27 @@ await session(async ({ load, page, click, button, shot, size }) => {
       transformCallback: () => 1,
       convertFileSrc: s => s,
       invoke: async (cmd, args = {}) => {
+        if (cmd === 'replay_inbox') return []
+        if (cmd === 'replay_status')
+          return {
+            active: false,
+            starting: false,
+            stopping: false,
+            saving: false,
+            seconds: 0,
+            available: 0,
+            bytes: 0,
+            mic: false,
+            systemAudio: false,
+          }
+        if (cmd === 'active_shortcuts')
+          return {
+            screenshot: { binding: 'CmdOrCtrl+Shift+2', global: true },
+            display: { binding: null, global: false },
+            record: { binding: 'CmdOrCtrl+Shift+6', global: true },
+            replay: { binding: 'CmdOrCtrl+Shift+7', global: true },
+            'toggle-replay': { binding: null, global: false },
+          }
         if (cmd === 'capture_caps')
           return { platform, supportsMic: true, supportsSystemAudio: !win, maxFps: 60, supportsQuality: true }
         if (cmd === 'server') return 'http://127.0.0.1:4123'

@@ -4743,6 +4743,15 @@
               "browser"
             ]
           },
+          "browserBrand": {
+            "type": "string",
+            "description": "Browser UI style when the frame is browser. Omit for a minimal address bar.",
+            "enum": ["safari", "chrome", "brave", "edge", "arc", "dia", "helium", "tor"]
+          },
+          "browserDark": {
+            "type": "boolean",
+            "description": "Use the dark variant of the selected browser frame."
+          },
           "frameTitle": {
             "type": "string",
             "maxLength": 1024

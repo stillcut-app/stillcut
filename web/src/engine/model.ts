@@ -19,6 +19,8 @@ export type PointerLayer = Point & {
 }
 export type Rect = Point & { width: number; height: number }
 export type Size = { width: number; height: number }
+export const browserBrands = ['safari', 'chrome', 'brave', 'edge', 'arc', 'dia', 'helium', 'tor'] as const
+export type BrowserBrand = (typeof browserBrands)[number]
 export type MediaInfo = Size & { video: boolean; duration: number }
 export type Media = MediaInfo & {
   element: HTMLImageElement | HTMLVideoElement
@@ -101,6 +103,9 @@ export type Project = {
   borderColor: string
   shadow: number // 0..100
   frame: 'none' | 'mac' | 'browser'
+  /** Omitted for the minimal browser bar used in earlier projects. */
+  browserBrand?: BrowserBrand
+  browserDark?: boolean
   frameTitle: string
   watermark: string // empty hides it
   rotate: number // degrees

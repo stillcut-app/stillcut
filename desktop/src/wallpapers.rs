@@ -1,7 +1,10 @@
-//! Local, installed desktop artwork only. The webview can select an entry
-//! from a closed catalogue. It cannot provide a path or a URL.
+//! Local desktop artwork and optional Apple packages listed by macOS itself.
+//! The webview can select a catalogue ID, never a path or URL.
+#[cfg(target_os = "macos")]
+mod apple;
+
 use crate::{Cmd, local_page};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -35,12 +38,16 @@ pub(crate) struct Wallpaper {
     id: String,
     title: String,
     system: &'static str,
+    #[serde(rename = "downloadBytes", skip_serializing_if = "Option::is_none")]
+    download_bytes: Option<u64>,
 }
 
 struct Entry {
     info: Wallpaper,
     path: PathBuf,
     size: u64,
+    #[cfg(target_os = "macos")]
+    package: Option<apple::Package>,
 }
 
 fn trusted_component(path: &Path) -> Option<fs::Metadata> {
@@ -69,7 +76,14 @@ fn trusted_component(path: &Path) -> Option<fs::Metadata> {
 
 fn stock_file(path: &Path) -> Option<u64> {
     let meta = trusted_component(path)?;
-    if !meta.is_file() || !(1..=64 << 20).contains(&meta.len()) {
+    let limit = 64 << 20;
+    #[cfg(target_os = "macos")]
+    let limit = if path.starts_with(apple::STORE) {
+        apple::MAX_PACKAGE
+    } else {
+        limit
+    };
+    if !meta.is_file() || !(1..=limit).contains(&meta.len()) {
         return None;
     }
     // Recheck the entire trust chain on use, including cached entries.
@@ -105,8 +119,12 @@ fn roots() -> Vec<(PathBuf, usize)> {
 
 #[cfg(target_os = "macos")]
 fn roots() -> Vec<(PathBuf, usize)> {
-    let root = PathBuf::from("/System/Library/Desktop Pictures");
-    vec![(root.clone(), 0), (root.join(".wallpapers"), 1)]
+    let root = PathBuf::from(apple::PICTURES);
+    vec![
+        (root.clone(), 0),
+        (root.join(".wallpapers"), 1),
+        (PathBuf::from("/System/Library/Wallpapers/.default"), 0),
+    ]
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -193,8 +211,18 @@ fn collect(root: &Path, depth: usize, entries: &mut BTreeMap<String, Entry>) {
             id: id_for(&path),
             title,
             system: SYSTEM,
+            download_bytes: None,
         };
-        entries.insert(key, Entry { info, path, size });
+        entries.insert(
+            key,
+            Entry {
+                info,
+                path,
+                size,
+                #[cfg(target_os = "macos")]
+                package: None,
+            },
+        );
     }
 }
 
@@ -205,7 +233,11 @@ fn catalogue() -> &'static [Entry] {
         for (root, depth) in roots() {
             collect(&root, depth, &mut entries);
         }
-        entries.into_values().collect()
+        #[cfg(target_os = "macos")]
+        apple::extend(&mut entries);
+        let mut ordered: Vec<_> = entries.into_values().collect();
+        ordered.sort_by_key(|entry| entry.info.download_bytes.is_some());
+        ordered
     })
 }
 
@@ -254,9 +286,33 @@ fn fitted(mut image: DynamicImage, mut edge: u32, budget: usize) -> Result<Vec<u
 mod mac {
     use super::*;
     use std::{
-        os::unix::fs::DirBuilderExt,
+        ffi::{CString, c_char},
+        os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
         process::{Command, Stdio},
     };
+
+    unsafe extern "C" {
+        fn StillcutWallpaper(
+            path: *const c_char,
+            edge: u32,
+            out: *mut u8,
+            capacity: usize,
+        ) -> usize;
+    }
+
+    pub(super) fn image_io(source: &Path, edge: u32) -> Option<Vec<u8>> {
+        let name = CString::new(source.as_os_str().as_bytes()).ok()?;
+        let mut bytes = vec![0; if edge <= 208 { 256 << 10 } else { MAX_JPEG }];
+        // SAFETY: name is NUL-terminated. Image I/O writes at most the given
+        // capacity and retains neither pointer after this synchronous call.
+        let count =
+            unsafe { StillcutWallpaper(name.as_ptr(), edge, bytes.as_mut_ptr(), bytes.len()) };
+        if count < 4 || count > bytes.len() || !bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+            return None;
+        }
+        bytes.truncate(count);
+        Some(bytes)
+    }
 
     struct Output(PathBuf);
     impl Drop for Output {
@@ -270,6 +326,10 @@ mod mac {
         let parent = path.parent()?;
         let candidate = if parent.ends_with("Desktop Pictures") {
             parent.join(".thumbnails").join(path.file_name()?)
+        } else if path.starts_with(apple::STORE) {
+            Path::new(apple::PICTURES)
+                .join(".thumbnails")
+                .join(path.file_name()?)
         } else {
             parent.join(format!("{} Thumbnail@2x.png", path.file_stem()?.to_str()?))
         };
@@ -278,13 +338,16 @@ mod mac {
     }
 
     pub(super) fn render(path: &Path, edge: u32, thumbnail: bool) -> Result<Vec<u8>> {
+        let preview = thumbnail.then(|| sidecar(path)).flatten();
+        let source = preview.as_deref().unwrap_or(path);
+        if let Some(jpeg) = image_io(source, edge) {
+            return Ok(jpeg);
+        }
         let tmp =
             std::env::temp_dir().join(format!("stillcut-art-{}", crate::files::random_name()?));
         fs::DirBuilder::new().mode(0o700).create(&tmp)?;
         let tmp = Output(tmp);
         let output = tmp.0.join("frame.jpg");
-        let preview = thumbnail.then(|| sidecar(path)).flatten();
-        let source = preview.as_deref().unwrap_or(path);
         let status = Command::new("/usr/bin/sips")
             .args([
                 "-Z",
@@ -315,17 +378,35 @@ mod mac {
     }
 }
 
-fn render(id: &str, thumbnail: bool) -> Result<String> {
-    let entry = lookup(id).context(MISSING)?;
+fn render(entry: &Entry, thumbnail: bool) -> Result<Vec<u8>> {
+    // For download offers the only local path is a system thumbnail. Never
+    // upscale that thumbnail to silently substitute for the original.
+    ensure!(thumbnail || entry.info.download_bytes.is_none(), MISSING);
     ensure!(stock_file(&entry.path) == Some(entry.size), MISSING);
     let edge = if thumbnail { 208 } else { 2560 };
     #[cfg(target_os = "macos")]
     let bytes = mac::render(&entry.path, edge, thumbnail)?;
     #[cfg(not(target_os = "macos"))]
     let bytes = fitted(decode(&entry.path)?, edge, MAX_JPEG)?;
+    Ok(bytes)
+}
+
+fn data_uri(bytes: &[u8]) -> Result<String> {
     let uri = format!("{PREFIX}{}", STANDARD.encode(bytes));
     ensure!(uri.len() <= MAX_URI, MISSING);
     Ok(uri)
+}
+
+fn listing() -> Vec<Wallpaper> {
+    catalogue()
+        .iter()
+        .map(|entry| {
+            let info = entry.info.clone();
+            #[cfg(target_os = "macos")]
+            let info = apple::availability(info);
+            info
+        })
+        .collect()
 }
 
 fn trusted(window: &WebviewWindow) -> Cmd<()> {
@@ -338,7 +419,7 @@ fn trusted(window: &WebviewWindow) -> Cmd<()> {
 #[tauri::command]
 pub(crate) async fn system_wallpapers(window: WebviewWindow) -> Cmd<Vec<Wallpaper>> {
     trusted(&window)?;
-    tauri::async_runtime::spawn_blocking(|| catalogue().iter().map(|e| e.info.clone()).collect())
+    tauri::async_runtime::spawn_blocking(listing)
         .await
         .map_err(|_| MISSING.into())
 }
@@ -377,17 +458,66 @@ pub(crate) async fn system_wallpaper(
     window: WebviewWindow,
     id: String,
     thumbnail: bool,
+    download: Option<bool>,
 ) -> Cmd<String> {
     trusted(&window)?;
+    let download = download.unwrap_or(false);
+    #[cfg(all(debug_assertions, target_os = "macos"))]
+    let download = download && tauri::Manager::try_state::<crate::smoke::Hidden>(&window).is_none();
+    let bytes = requested(id, thumbnail, download).await?;
+    data_uri(&bytes).map_err(|_| MISSING.into())
+}
+
+async fn requested(id: String, thumbnail: bool, download: bool) -> Cmd<Vec<u8>> {
+    let entry = tauri::async_runtime::spawn_blocking(move || lookup(&id))
+        .await
+        .map_err(|_| MISSING)?
+        .ok_or(MISSING)?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = download;
     static SLOTS: RenderSlots = RenderSlots::new(if cfg!(target_os = "macos") { 2 } else { 1 });
     let slot = SLOTS.acquire(thumbnail).await.map_err(|_| MISSING)?;
+    #[cfg(target_os = "macos")]
+    if !thumbnail && let Some(package) = &entry.package {
+        return apple::full(entry, package, download).await;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = slot;
-        render(&id, thumbnail)
+        render(entry, thumbnail)
     })
     .await
     .map_err(|_| MISSING)?
     .map_err(|_| MISSING.into())
+}
+
+// For this Mac's local website preview. No window, tray, device, model or
+// server starts. No destination paths are accepted. Only download opts in.
+#[cfg(all(debug_assertions, target_os = "macos"))]
+pub(crate) fn preview_cli() {
+    use std::io::Write;
+    fn run() -> Cmd<()> {
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        let mut output = std::io::stdout().lock();
+        let [mode, id] = args.as_slice() else {
+            if matches!(args.as_slice(), [mode] if mode == "list") {
+                return serde_json::to_writer(&mut output, &listing()).map_err(|_| MISSING.into());
+            }
+            return Err("Use list, thumb ID, full ID, or download ID.".into());
+        };
+        if mode != "thumb" && mode != "full" && mode != "download" {
+            return Err("Unknown wallpaper operation.".into());
+        }
+        let bytes = tauri::async_runtime::block_on(requested(
+            id.to_str().ok_or(MISSING)?.to_owned(),
+            mode == "thumb",
+            mode == "download",
+        ))?;
+        output.write_all(&bytes).map_err(|_| MISSING.into())
+    }
+    if let Err(message) = run() {
+        eprintln!("{message}");
+        std::process::exit(1)
+    }
 }
 
 #[cfg(test)]
@@ -416,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn only_installed_ids_are_selectable() {
+    fn only_catalogue_ids_are_selectable() {
         for invalid in [
             "",
             "/tmp/file.png",
@@ -428,7 +558,10 @@ mod tests {
         }
         for item in catalogue() {
             let value = serde_json::to_value(&item.info).unwrap();
-            assert_eq!(value.as_object().unwrap().len(), 3);
+            assert_eq!(
+                value.as_object().unwrap().len(),
+                3 + usize::from(item.info.download_bytes.is_some())
+            );
             assert_eq!(item.info.id.len(), 22);
             assert_eq!(lookup(&item.info.id).unwrap().path, item.path);
             assert!(stock_file(&item.path).is_some());
@@ -464,11 +597,16 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn installed_picture_renders_without_distributing_it() {
-        let Some(item) = catalogue().first() else {
+        let Some(item) = catalogue()
+            .iter()
+            .find(|item| item.info.download_bytes.is_none())
+        else {
             return;
         };
+        assert!(mac::image_io(&item.path, 208).is_some());
+        assert!(mac::image_io(&item.path, 4096).is_none());
         for (thumb, max) in [(true, 208), (false, 2560)] {
-            let data = render(&item.info.id, thumb).unwrap();
+            let data = data_uri(&render(item, thumb).unwrap()).unwrap();
             assert!(data.len() <= MAX_URI);
             let jpeg = STANDARD.decode(data.strip_prefix(PREFIX).unwrap()).unwrap();
             let (w, h) = ImageReader::new(std::io::Cursor::new(jpeg))

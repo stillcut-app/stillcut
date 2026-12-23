@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod browser_icon;
 mod capture;
 mod client;
 mod encoder;
@@ -62,13 +63,17 @@ fn local_page(url: &url::Url) -> bool {
 }
 
 fn main() {
+    #[cfg(all(debug_assertions, target_os = "macos"))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--preview-wallpapers")) {
+        return wallpapers::preview_cli();
+    }
     let context = tauri::generate_context!();
     #[cfg(debug_assertions)]
     if smoke::requested(&context) {
         return smoke::run(context);
     }
 
-    pin::install(tauri::Builder::default())
+    let builder = pin::install(tauri::Builder::default())
         .on_page_load(|_window, _page| {
             #[cfg(target_os = "linux")]
             if _window.label() == "main" && _page.event() == tauri::webview::PageLoadEvent::Started
@@ -89,8 +94,15 @@ fn main() {
                     }
                 })
                 .build(),
-        )
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        );
+    // The global shortcut plugin uses X11 on Linux. An XWayland grab
+    // cannot provide global shortcuts for native Wayland applications.
+    let builder = if capture::wayland() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_global_shortcut::Builder::new().build())
+    };
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -101,12 +113,14 @@ fn main() {
         )
         .manage(ui::Shell::default())
         .manage(capture::Recorder::default())
+        .manage(capture::replay::Replay::default())
         .manage(assistant::Assistant::default())
         .manage(updates::Updates::default())
         .manage(transcode::Mp4Job::default())
         .setup(|app| {
             encoder::init(app.handle());
             app.manage(files::Work::new(app.handle())?);
+            capture::replay::prepare(app.handle());
             app.manage(client::Server::new(app.handle())?);
             ui::install(app.handle())?;
             Ok(())
@@ -117,7 +131,12 @@ fn main() {
             #[cfg(target_os = "linux")]
             playback::close_video,
             pin::pin_image,
+            ui::shortcuts::active_shortcuts,
+            ui::shortcuts::set_shortcuts,
+            ui::shortcuts::shortcut_capture,
             ui::layout,
+            #[cfg(target_os = "macos")]
+            ui::frame_ready,
             ui::closing::finish_close,
             encoder::encoder_status,
             encoder::encoder_check,
@@ -140,6 +159,7 @@ fn main() {
             permissions::request_permission,
             permissions::open_permission_settings,
             wallpapers::system_wallpapers,
+            browser_icon::browser_icon,
             wallpapers::system_wallpaper,
             client::server,
             client::connect,
@@ -149,6 +169,7 @@ fn main() {
             client::cancel_upload,
             files::work_new,
             files::work_append,
+            files::persist_png,
             files::persist_work,
             files::duplicate_work,
             files::work_remove,
@@ -163,6 +184,12 @@ fn main() {
             capture::capture_sources,
             capture::screenshot,
             capture::camera_activity,
+            capture::replay::replay_status,
+            capture::replay::replay_start,
+            capture::replay::replay_save,
+            capture::replay::replay_stop,
+            capture::replay::replay_inbox,
+            capture::replay::replay_ack,
             capture::start_recording,
             capture::pause_recording,
             capture::stop_recording,
@@ -208,6 +235,9 @@ fn main() {
             RunEvent::ExitRequested { api, .. } if app.state::<capture::Recorder>().active() => {
                 api.prevent_exit();
                 ui::action(app, "stop");
+            }
+            RunEvent::ExitRequested { api, .. } if capture::replay::stop(app, true) => {
+                api.prevent_exit();
             }
             RunEvent::ExitRequested { api, .. }
                 if ui::closing::defer(app, ui::closing::Intent::Quit) =>

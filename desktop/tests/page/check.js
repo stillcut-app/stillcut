@@ -48,9 +48,42 @@ try {
   canvas.width = 17
   canvas.height = 11
   const ctx = canvas.getContext('2d')
+  if (caps.platform === 'macos') {
+    const own = await invoke('screenshot')
+    paths.add(own)
+    const orange = new Image()
+    // Match RegionPicker and loadImage. Tauri assets use a distinct origin.
+    orange.crossOrigin = 'anonymous'
+    orange.src = convertFileSrc(own)
+    await orange.decode()
+    assert(orange.naturalWidth === 1440 && orange.naturalHeight === 960, 'Real ScreenCaptureKit still')
+    ctx.drawImage(orange, 0, 0, 17, 11)
+    const [r, g, b, a] = ctx.getImageData(8, 5, 1, 1).data
+    assert(r > 199 && g < 155 && b < 90 && a === 255, 'Correct pixels from the private test surface')
+    await invoke('work_remove', { path: own })
+    paths.delete(own)
+    steps.push('ScreenCaptureKit own-window capture, PNG and WKWebView pixel readback')
+  }
   ctx.fillStyle = '#2671fa'
   ctx.fillRect(0, 0, 17, 11)
   const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+  const frame = await png.arrayBuffer()
+  const direct = await invoke('persist_png', frame)
+  assert(typeof direct === 'string' && direct.endsWith('.png'), 'One-request PNG storage')
+  paths.add(direct)
+  assert((await invoke('persist_work', { path: direct })) === direct, 'Already in the project folder')
+  const directFile = await fetch(convertFileSrc(direct))
+  const readback = new Uint8Array(await directFile.arrayBuffer())
+  assert(
+    directFile.ok &&
+      readback.length === frame.byteLength &&
+      new Uint8Array(frame).every((value, i) => value === readback[i]),
+    'Stored crop must exactly match the flattened PNG',
+  )
+  await invoke('work_remove', { path: direct })
+  paths.delete(direct)
+  assert((await invoke('persist_png', frame.slice(0, -1))) === null, 'Incomplete PNG uses fallback')
+  steps.push('single-call PNG storage and byte identity')
   const temp = await stage(await png.arrayBuffer(), 'png')
   steps.push('binary IPC')
   const path = await invoke('persist_work', { path: temp })

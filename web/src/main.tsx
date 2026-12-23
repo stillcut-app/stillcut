@@ -3,16 +3,9 @@ import '@fontsource-variable/geist'
 import './base.css'
 import { desktop } from './platform'
 import { App } from './app'
-let requested: string | null = null
-try {
-  requested = localStorage.getItem('sc-theme')
-} catch {
-  /* Storage may be disabled in a private window. */
-}
-document.documentElement.dataset.theme =
-  requested === 'dark' || (requested === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-    ? 'dark'
-    : 'light'
+import { followAppearance } from './theme'
+const stopFollowing = followAppearance()
+if (import.meta.hot) import.meta.hot.dispose(stopFollowing)
 document.documentElement.classList.toggle('desktop', desktop)
 const root = document.getElementById('root')!
 if (!desktop && root.hasChildNodes()) hydrateRoot(root, <App />)

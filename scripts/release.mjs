@@ -59,6 +59,7 @@ const repoFiles = [
   'server',
   'web',
   'tests',
+  'tools/mcp',
   'workshop',
   'launch',
   'release/.gitkeep',
@@ -79,6 +80,7 @@ const excluded = new Set([
   'build',
   'bin',
   'private',
+  'local-wallpapers',
 ])
 const output = resolve('release')
 mkdirSync(output, { recursive: true })
@@ -226,6 +228,7 @@ try {
     files.push('Stillcut-launch.mp4')
   }
   function includeServerFiles(directory) {
+    copy('tools/mcp', join(directory, 'tools', 'mcp'))
     for (const name of ['LICENSE', 'NOTICE']) copyFileSync(name, join(directory, name))
     mkdirSync(join(directory, 'release'))
     for (const name of ['Stillcut-extension.zip', 'Stillcut-launch.mp4']) {
@@ -254,7 +257,7 @@ try {
     copyFileSync(bin, join(host, 'stillcut'))
     cpSync('web/dist', join(host, 'web', 'dist'), {
       recursive: true,
-      filter: p => basename(p) !== '.DS_Store',
+      filter: p => !['.DS_Store', 'local-wallpapers'].includes(basename(p)),
     })
     copy('docs', join(host, 'docs'))
     copy('README.md', join(host, 'README.md'))
@@ -291,7 +294,7 @@ exec ./stillcut serve
       copyFileSync(binary, join(dir, 'stillcut'))
       cpSync('web/dist', join(dir, 'web', 'dist'), {
         recursive: true,
-        filter: p => basename(p) !== '.DS_Store',
+        filter: p => !['.DS_Store', 'local-wallpapers'].includes(basename(p)),
       })
       copy('docs', join(dir, 'docs'))
       copy('README.md', join(dir, 'README.md'))

@@ -67,10 +67,9 @@ export function PanelHeader({
 }
 
 export function Message({ error, close, state }: { error: string; close: () => void; state: RecorderState }) {
-  const mac =
-    state.caps?.platform === 'macos' &&
-    state.native &&
-    /macOS picker|Screen & System Audio|screen recording permission/i.test(error)
+  const mac = state.caps?.platform === 'macos' && state.native
+  const picker = mac && /macOS picker|Screen & System Audio|screen recording permission/i.test(error)
+  const settings = mac && /System Settings|Screen & System Audio|screen recording permission/i.test(error)
   return (
     <div className="cr-message" role="alert">
       <CircleAlert size={18} />
@@ -91,29 +90,41 @@ export function Message({ error, close, state }: { error: string; close: () => v
               </button>
             </span>
           )}
-        {mac && (
+        {(state.retryStill || picker || settings) && (
           <span className="cr-recover">
-            <button
-              type="button"
-              onClick={() => {
-                state.select(macPicker(state.options.source === 'window' ? 'window' : 'display'))
-                close()
-              }}
-            >
-              Use macOS picker
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void screenSettings().catch(() =>
-                  state.setError(
-                    'Open Privacy & Security in System Settings and check Screen & System Audio Recording.',
-                  ),
-                )
-              }
-            >
-              Open Settings
-            </button>
+            {state.retryStill ? (
+              <button type="button" onClick={state.retryStill}>
+                {mac ? 'Retry with macOS picker' : 'Try again'}
+              </button>
+            ) : picker ? (
+              <button
+                type="button"
+                onClick={() => {
+                  state.select(
+                    macPicker(
+                      !state.displaysOnly && state.options.source === 'window' ? 'window' : 'display',
+                    ),
+                  )
+                  close()
+                }}
+              >
+                Use macOS picker
+              </button>
+            ) : null}
+            {settings && (
+              <button
+                type="button"
+                onClick={() =>
+                  void screenSettings().catch(() =>
+                    state.setError(
+                      'Open Privacy & Security in System Settings and check Screen & System Audio Recording.',
+                    ),
+                  )
+                }
+              >
+                Open Settings
+              </button>
+            )}
           </span>
         )}
       </span>
@@ -129,15 +140,21 @@ export function SourcePanel({ state }: { state: RecorderState }) {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [reload, setReload] = useState(0)
-  const [kind, setKind] = useState<'display' | 'window'>(
+  const [preferred, setKind] = useState<'display' | 'window'>(
     state.pane === 'windows' || state.options.source === 'window' ? 'window' : 'display',
   )
+  const kind = state.displaysOnly ? 'display' : preferred
+  const mac = state.caps?.platform === 'macos'
+  const [requested, setRequested] = useState<Source['kind']>()
+  const listEnabled = !!state.caps && (!mac || requested === kind)
+  const includeWindows = mac ? kind === 'window' : !state.displaysOnly
   const search = useRef<HTMLInputElement>(null)
   useEffect(() => {
     let active = true
     setSources(undefined)
     setError('')
-    void getSources()
+    if (!listEnabled) return
+    void getSources(includeWindows)
       .then(result => {
         if (active) setSources(result)
       })
@@ -147,7 +164,7 @@ export function SourcePanel({ state }: { state: RecorderState }) {
     return () => {
       active = false
     }
-  }, [reload])
+  }, [reload, listEnabled, includeWindows])
 
   const list = sources?.filter(
     src => src.kind === kind && src.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -159,50 +176,58 @@ export function SourcePanel({ state }: { state: RecorderState }) {
   return (
     <section className="cr-panel" aria-label="Choose a source">
       <PanelHeader title="Choose a source" back={() => state.setPane('main')}>
-        <button
-          className="cr-icon"
-          type="button"
-          title="Refresh sources"
-          aria-label="Refresh sources"
-          onClick={retry}
-        >
-          <RotateCw />
-        </button>
+        {listEnabled && (
+          <button
+            className="cr-icon"
+            type="button"
+            title="Refresh sources"
+            aria-label="Refresh sources"
+            disabled={!sources && !error}
+            onClick={retry}
+          >
+            <RotateCw />
+          </button>
+        )}
       </PanelHeader>
-      <ToggleGroup
-        className="cr-segment"
-        aria-label="Source type"
-        value={[kind]}
-        onValueChange={([next]) => {
-          if (next) {
-            setKind(next)
-            setQuery('')
-          }
-        }}
-      >
-        <span
-          className="cr-slide"
-          aria-hidden="true"
-          style={{ transform: kind === 'window' ? 'translateX(100%)' : 'none' }}
-        />
-        <Toggle value="display">
-          <Monitor /> Displays
-        </Toggle>
-        <Toggle value="window">
-          <AppWindow /> Windows
-        </Toggle>
-      </ToggleGroup>
-      {state.caps?.platform === 'macos' && (
+      {state.displaysOnly ? (
+        <p className="cr-displays-only">{state.windowHint}</p>
+      ) : (
+        <ToggleGroup
+          className="cr-segment"
+          aria-label="Source type"
+          value={[kind]}
+          onValueChange={([next]) => {
+            if (next && next !== kind) {
+              setRequested(undefined)
+              setKind(next)
+              setQuery('')
+            }
+          }}
+        >
+          <span
+            className="cr-slide"
+            aria-hidden="true"
+            style={{ transform: kind === 'window' ? 'translateX(100%)' : 'none' }}
+          />
+          <Toggle value="display">
+            <Monitor /> Displays
+          </Toggle>
+          <Toggle value="window">
+            <AppWindow /> Windows
+          </Toggle>
+        </ToggleGroup>
+      )}
+      {mac && (
         <button type="button" className="cr-picker" onClick={() => state.select(macPicker(kind))}>
-          <Monitor size={17} />
+          {kind === 'window' ? <AppWindow size={17} /> : <Monitor size={17} />}
           <span>
             <strong>Choose with macOS</strong>
-            <small>Pick one {kind} when you start.</small>
+            <small>Pick one {kind} when you start. No permanent access needed.</small>
           </span>
           <ChevronRight size={16} />
         </button>
       )}
-      {kind === 'window' && !error && (
+      {listEnabled && kind === 'window' && !error && (
         <label className="cr-search">
           <Search size={16} />
           <input
@@ -227,7 +252,16 @@ export function SourcePanel({ state }: { state: RecorderState }) {
           />
         </label>
       )}
-      {error ? (
+      {mac && !listEnabled ? (
+        <button type="button" className="cr-picker" onClick={() => setRequested(kind)}>
+          <Search size={17} />
+          <span>
+            <strong>List {kind}s</strong>
+            <small>Browse in Stillcut with screen recording access.</small>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      ) : error ? (
         <div className="cr-empty" role="alert">
           <CircleAlert size={23} />
           <p>{error}</p>
@@ -534,6 +568,10 @@ export function OptionsPanel({ state }: { state: RecorderState }) {
         )}
         {options.source === 'area' && (
           <>
+            {!video &&
+              !state.autoUpload &&
+              toggle('quickCopy', 'Copy on release', 'Drag to copy instantly. Hold Shift to mark up first.')}
+            {toggle('magnifier', 'Pixel magnifier')}
             {toggle('crosshair', 'Crosshair guides')}
             {toggle('dimensions', 'Show selection size')}
           </>

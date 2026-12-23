@@ -1,6 +1,6 @@
 //! Debug-only launcher for desktop/tests. The embedded identity, runtime
 //! identity, window flags and loopback origin must all agree before a
-//! webview can exist. No live capture, clipboard or update commands are installed.
+//! webview can exist. No user screen, clipboard or update commands are installed.
 use crate::{
     Cmd, capture, client, files, local_page,
     permissions::{Access, Kind, Report},
@@ -62,9 +62,33 @@ fn simulated_status(access: State<'_, SimulatedPermissions>) -> Report {
     access.read(None)
 }
 
+// No selection or window ID comes from the webview. The only possible
+// source is the process-local fixture owned by this isolated debug build.
+#[cfg(stillcut_mac_fixture)]
+#[tauri::command(rename = "screenshot")]
+async fn smoke_frame(work: State<'_, files::Work>) -> Cmd<std::path::PathBuf> {
+    let path = crate::friendly(work.allocate("png"))?;
+    tauri::async_runtime::spawn_blocking(move || capture::fixture::own_window(path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}
+
 #[tauri::command(rename = "update_check")]
 fn simulated_release() -> serde_json::Value {
     serde_json::json!({"current":env!("CARGO_PKG_VERSION"),"version":"1.0.1"})
+}
+
+// Boot may query replay metadata. Never start a recorder or touch the
+// desktop profile's saved receipts in this isolated webview.
+#[tauri::command(rename = "replay_status")]
+fn simulated_replay_status() -> capture::replay::Status {
+    capture::replay::Status::default()
+}
+
+#[tauri::command(rename = "replay_inbox")]
+fn simulated_replay_inbox() -> Vec<serde_json::Value> {
+    Vec::new()
 }
 
 #[tauri::command(rename = "request_permission")]
@@ -209,6 +233,7 @@ pub(crate) fn run(context: Context<Wry>) {
         .manage(Hidden)
         .manage(SimulatedPermissions::default())
         .manage(ui::Shell::default())
+        .manage(ui::shortcuts::Registry::isolated())
         .manage(capture::Recorder::default())
         .setup(move |app| {
             let client = client::Server::new(app.handle())?;
@@ -232,6 +257,10 @@ pub(crate) fn run(context: Context<Wry>) {
             #[cfg(target_os = "linux")]
             crate::playback::close_video,
             smoke_status,
+            #[cfg(target_os = "macos")]
+            ui::frame_ready,
+            #[cfg(stillcut_mac_fixture)]
+            smoke_frame,
             smoke_library_action,
             smoke_close_editor,
             ui::closing::finish_close,
@@ -240,6 +269,8 @@ pub(crate) fn run(context: Context<Wry>) {
             simulated_status,
             simulated_request,
             simulated_release,
+            simulated_replay_status,
+            simulated_replay_inbox,
             crate::wallpapers::system_wallpapers,
             crate::wallpapers::system_wallpaper,
             crate::read_text::read_text,
@@ -251,10 +282,14 @@ pub(crate) fn run(context: Context<Wry>) {
             client::cancel_upload,
             files::work_new,
             files::work_append,
+            files::persist_png,
             files::persist_work,
             files::duplicate_work,
             files::work_remove,
             capture::capture_caps,
+            ui::shortcuts::active_shortcuts,
+            ui::shortcuts::set_shortcuts,
+            ui::shortcuts::shortcut_capture,
             capture::camera_activity,
         ]))
         .build(context)

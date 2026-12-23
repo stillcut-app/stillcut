@@ -28,10 +28,13 @@ Use the [checksums](https://github.com/huntiezz/stillcut/releases/latest/downloa
 
 | Task | Tools |
 | --- | --- |
+| [Organize your workspace](docs/library.md) | Search with ⌘K or Ctrl+K, start from six editable examples or a blank canvas, organize local collections and tag a selection. |
 | [Capture](docs/capture.md) | Draw a region, mark it up, copy it or save it in one step. Record your screen with optional sound, microphone, camera and editable pointer on supported systems. |
+| [Instant replay](docs/replay.md) | Keep the last 15 seconds to 5 minutes of one display. Save a local clip with a [custom shortcut](docs/shortcuts.md) while the buffer continues. |
 | [Edit](docs/editor.md) | Crop and redact, read text locally, add a frame or wallpaper, trim clips, smooth a zoom and save a look to reuse. Switch between a still and a motion project. |
 | [Make clips](docs/clips.md) | Cut by time or transcript, edit captions, and export an MP4, WebM or [GIF](docs/gif.md). [Optional integrations](docs/desktop-ai.md) can suggest edits for review. |
 | [Bring your library](docs/imports.md) | Import exported files from Loom and Cap, along with supported titles, notes and subtitle files. |
+| [Edit with MCP](docs/mcp.md) | Give a local client access to selected cloud projects. Preview trims, zooms and redactions, then approve a revision-checked edit or undo it. Starts read-only. |
 | [Work across devices](docs/self-hosting.md) | Pair your devices, store private projects in SQLite and local storage or a private S3-compatible bucket, and edit from the dashboard. |
 | [Share](docs/sharing.md) | Send an unlisted link or QR code, add chapters and captions, collect timed feedback, and revoke access. The server serves image and video metadata for chat previews. |
 
@@ -72,7 +75,7 @@ Before public use, review the [terms](web/src/site/Policy.tsx), acceptable use a
 
 ## Capture, edit and share
 
-1. Use **⌘/Ctrl Shift 2** for an area screenshot or **⌘/Ctrl Shift 6** to start and stop recording on desktop. Use the tray when another app owns a shortcut. Browser capture uses its own source picker.
+1. Use **⌘/Ctrl Shift 2** for an area screenshot or **⌘/Ctrl Shift 6** to start and stop recording on desktop. Change keys under **Settings → General → Keyboard shortcuts**. In the browser, choose a source in its own picker.
 2. Select your source. On supported devices you can add microphone audio, system sound, a delay and camera input. Permission prompts depend on the OS and browser. See [the platform notes](docs/desktop.md) and [recorder controls](docs/capture.md).
 3. Switch between **Static** and **Motion**. Crop and annotate, add a frame or wallpaper, adjust perspective, trim or split clips, place manual zooms and type timed captions. On macOS, Windows and local X11, **Zoom on click** can follow clicks in display or area recordings. Open **Export → View original** to inspect the source.
 4. The editor keeps incoming originals locally while decoding. **Done** commits the edits. **Export** renders a separate image or video. If another window changed the same project, choose **Save a copy** to keep both versions. Back up important work before clearing app or site data.

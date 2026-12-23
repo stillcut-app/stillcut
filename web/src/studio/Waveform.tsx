@@ -107,7 +107,7 @@ export const Filmstrip = memo(function Filmstrip({
   )
 })
 
-export function usePeaks(media: Media) {
+export function usePeaks(media: Media, clock: ReturnType<typeof playbackClock>) {
   const [peaks, set] = useState<Float32Array>()
   const computed = useRef(new WeakMap<Media, Float32Array>())
   useEffect(() => {
@@ -121,23 +121,53 @@ export function usePeaks(media: Media) {
       (media.input instanceof Blob && media.input.size > 128 * 1024 * 1024)
     )
       return
-    const c = new AbortController()
-    const handle = window.setTimeout(async () => {
-      try {
-        const { envelope } = await import('./envelope')
-        const result = await envelope(media, c.signal)
-        if (!result || c.signal.aborted) return
-        computed.current.set(media, result)
-        set(result)
-      } catch {
-        /* Non-decodable audio is left to the system player. */
-      }
-    }, 450)
-    return () => {
-      clearTimeout(handle)
-      c.abort()
+    // Keep decoding off the playback path. Subscribe to play/pause edges
+    // directly so clock ticks never rerender the whole timeline.
+    let playing = clock.read().playing
+    let task: AbortController | undefined
+    let timer = 0
+    function cancel() {
+      if (!task) return
+      clearTimeout(timer)
+      task.abort()
+      task = undefined
     }
-  }, [media])
+    function schedule() {
+      if (playing || document.hidden) return cancel()
+      if (task) return
+      const owner = (task = new AbortController())
+      timer = window.setTimeout(async () => {
+        try {
+          const { envelope } = await import('./envelope')
+          if (owner.signal.aborted) return
+          const result = await envelope(media, owner.signal)
+          if (!result || owner.signal.aborted) return
+          computed.current.set(media, result)
+          set(result)
+        } catch {
+          /* Non-decodable audio is left to the system player. */
+        } finally {
+          if (!owner.signal.aborted) detach()
+        }
+      }, 450)
+    }
+    const unsubscribe = clock.subscribe(() => {
+      const next = clock.read().playing
+      if (next === playing) return
+      playing = next
+      schedule()
+    })
+    function detach() {
+      unsubscribe()
+      document.removeEventListener('visibilitychange', schedule)
+    }
+    document.addEventListener('visibilitychange', schedule)
+    schedule()
+    return () => {
+      detach()
+      cancel()
+    }
+  }, [media, clock])
   return peaks
 }
 

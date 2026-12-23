@@ -12,6 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
+import { previewLayers } from './preview-layers.mjs'
 
 const root = fileURLToPath(new URL('../web/', import.meta.url))
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'stillcut-engine-'))
@@ -31,6 +32,7 @@ async function devServer() {
   vite = await createServer({
     root,
     configFile: false,
+    cacheDir: path.join(tmp, 'vite'),
     logLevel: 'error',
     appType: 'custom',
     server: { host: '127.0.0.1', port: 5216, hmr: false, watch: null },
@@ -196,6 +198,7 @@ try {
     }),
   )
   await page.goto(base + '/engine-check')
+  await page.evaluate(previewLayers)
   const run = await page.evaluate(
     async ({ source, format, benchmark, emulateAssets, live }) => {
       const E = await import('/src/engine/index.ts')
