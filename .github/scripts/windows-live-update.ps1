@@ -1,5 +1,25 @@
 # Dot-sourced by windows-smoke.ps1 on disposable Windows runners only.
 # This exercises the unmodified public app, including the signed update feed.
+function Test-UpdateConfirmation($Root, [string]$Expected) {
+    # WebView2 can expose the release number as its own text run. Match the
+    # entire confirmation sentence, including the exact version and suffix.
+    $scope = [Windows.Automation.TreeScope]::Descendants
+    $type = [Windows.Automation.AutomationElement]::ControlTypeProperty
+    $sentence = $Expected -replace '\s+', ''
+    $staticText = [Windows.Automation.PropertyCondition]::new($type, [Windows.Automation.ControlType]::Text)
+    $runs = $Root.FindAll($scope, $staticText) | ForEach-Object { $_.Current.Name }
+    if ((($runs -join '') -replace '\s+', '').Contains($sentence)) { return $true }
+    $document = [Windows.Automation.PropertyCondition]::new($type, [Windows.Automation.ControlType]::Document)
+    foreach ($view in $Root.FindAll($scope, $document)) {
+        $pattern = $null
+        if ($view.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$pattern)) {
+            $content = $pattern.DocumentRange.GetText(16384)
+            if (($content -replace '\s+', '').Contains($sentence)) { return $true }
+        }
+    }
+    return $false
+}
+
 function Invoke-UpdateButton([Diagnostics.Process]$App, [string[]]$Names, [string]$ExpectedText = '') {
     $scope = [Windows.Automation.TreeScope]::Descendants
     $buttons = [Windows.Automation.PropertyCondition]::new(
@@ -23,12 +43,8 @@ function Invoke-UpdateButton([Diagnostics.Process]$App, [string[]]$Names, [strin
             })
             if ($matchesName.Count -eq 0) { continue }
             if ($matchesName.Count -ne 1) { throw 'Ambiguous update control.' }
-            if ($ExpectedText) {
-                $text = [Windows.Automation.PropertyCondition]::new(
-                    [Windows.Automation.AutomationElement]::NameProperty, $ExpectedText)
-                if (-not $root.FindFirst($scope, $text)) {
-                    throw "The app did not offer the exact release. Expected '$ExpectedText'."
-                }
+            if ($ExpectedText -and -not (Test-UpdateConfirmation $root $ExpectedText)) {
+                continue
             }
             $button = $matchesName[0]
             $label = $button.Current.Name
@@ -40,6 +56,7 @@ function Invoke-UpdateButton([Diagnostics.Process]$App, [string[]]$Names, [strin
         $action.Invoke()
         return $label
     }
+    if ($ExpectedText) { throw "No enabled installation control with '$ExpectedText'." }
     throw "No enabled button for $($Names -join ' or ')."
 }
 
