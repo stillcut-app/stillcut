@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" role="img" aria-label="Stillcut">
+  <defs>
+    <linearGradient id="top" x1="0.97" x2="0.04" y1="0" y2="1">
+      <stop stop-color="#35D9FF"/><stop offset=".54" stop-color="#139FFF"/><stop offset="1" stop-color="#1265F3"/>
+    </linearGradient>
+    <linearGradient id="base" x1=".85" x2=".35" y1="0" y2="1">
+      <stop stop-color="#068BFF"/><stop offset=".74" stop-color="#1754F3"/><stop offset="1" stop-color="#253DE8"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#top)" d="M37 5.7c.8-1 .08-2.7-1.42-2.7H15C8.37 3 3 8.37 3 15v7.1c0 2.73 3.2 4.25 5.31 2.52L21.5 13.8c.65-.53 1.48-.83 2.32-.83h5.69c1.25 0 2.45-.57 3.24-1.55L37 5.7Z"/>
+  <path fill="url(#base)" d="M3 34.3C2.2 35.3 2.92 37 4.42 37H25c6.63 0 12-5.37 12-12v-7.1c0-2.73-3.2-4.25-5.31-2.52L18.5 26.2c-.65.53-1.48.83-2.32.83h-5.69c-1.25 0-2.45.57-3.24 1.55L3 34.3Z"/>
+</svg>

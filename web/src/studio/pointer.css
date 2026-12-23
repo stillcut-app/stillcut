@@ -1,0 +1,13 @@
+.cursor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.cursor-grid button{display:grid;justify-items:center;gap:3px;background:var(--soft);border:1.5px solid transparent;border-radius:10px;font-size:11.5px;font-weight:510;color:var(--muted);padding:7px 0;transition:border-color .15s,background .15s}
+.cursor-grid button:hover{background:var(--hover)}
+.cursor-grid button[aria-pressed=true]{border-color:var(--picked);background:color-mix(in srgb,var(--picked) 8%,var(--card));color:var(--ink)}
+.cursor-grid button svg{width:37px;height:29px;filter:drop-shadow(0 1px 1.5px #11224135)}
+@media(max-width:450px){
+ .sc-studio .ins-rail .icon-btn > span{font-size:9px}
+ .sc-studio .ins-rail .icon-btn{padding-inline:1px}
+ .sc-studio .ins-rail:has(.icon-btn:nth-child(8)) .icon-btn>span{display:none}
+}
+@media(max-width:374px){
+ .sc-studio .ins-rail .icon-btn > span{display:none}
+}

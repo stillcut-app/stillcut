@@ -1,0 +1,114 @@
+.st-header .st-private-button {
+  flex: none;
+}
+@media (max-width: 1330px) {
+  .st-header .st-private-button span {
+    display: none;
+  }
+}
+@media (max-width: 1170px) {
+  .st-header .st-read-text span {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .st-header .st-actions:has(.st-private-button) .separator {
+    display: none;
+  }
+}
+.sc-dialog.st-reading {
+  width: min(474px, calc(100vw - 24px));
+}
+.st-reading .dialog-heading {
+  margin-bottom: 10px;
+}
+.st-reading .st-text-hint,
+.st-reading .st-text-consent,
+.st-reading .st-text-state {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.st-reading .st-text-consent,
+.st-reading .st-text-state,
+.st-reading .st-text-local {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.st-reading .st-text-consent {
+  margin-top: 16px;
+}
+.st-reading .st-text-state {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 16px;
+  background: var(--bg);
+  border-radius: 12px;
+}
+.st-reading .st-text-glyph {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--wash);
+}
+.st-reading .st-text-state svg,
+.st-reading .st-text-glyph {
+  color: var(--blue);
+}
+.st-reading textarea {
+  display: block;
+  width: 100%;
+  margin: 14px 0 10px;
+  padding: 12px 14px;
+  min-height: 84px;
+  height: clamp(84px, 35dvh, 300px);
+  max-height: 55dvh;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: normal;
+  user-select: text;
+  -webkit-user-select: text;
+  tab-size: 4;
+}
+.st-reading textarea:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.st-reading .st-text-local {
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.st-reading .st-text-warning {
+  margin-bottom: 8px;
+  color: var(--warning);
+  font-size: 13px;
+}
+.st-reading .error-text {
+  margin-top: 12px;
+}
+.st-reading .dialog-actions {
+  margin-top: 18px;
+}
+@media (max-width: 380px), (max-height: 470px) {
+  .sc-dialog.st-reading {
+    padding: 16px;
+  }
+  .st-reading .dialog-actions {
+    margin-top: 13px;
+  }
+  .st-reading .btn {
+    padding-inline: 10px;
+  }
+}

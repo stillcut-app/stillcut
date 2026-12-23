@@ -1,0 +1,25 @@
+.integrations {display:grid;gap:0;overflow-wrap:anywhere;min-width:0}
+.integration-block {display:grid;grid-template-columns:100%;align-items:center;justify-items:start;gap:10px;padding-block:17px}
+.integration-block+.integration-block {border-top:1px solid var(--line)}
+.integration-block h3,.integration-head,.connected-account,.connected-account span,.integration-block .link{display:flex;align-items:center;gap:7px}
+.integration-block h3{font-size:14px;letter-spacing:-.025em;font-weight:600}
+.integration-head,.connected-account{width:100%;justify-content:space-between;flex-wrap:wrap;font-size:13px}
+.integration-block p,.integration-block small{color:var(--muted);font-size:13px;line-height:1.5}
+.integration-block p a,.integration-block .link{font-size:13px;color:var(--blue);font-weight:510}
+.integration-block .chatgpt-signin{min-height:41px;border-radius:24px;padding-inline:19px;color:var(--card);background:var(--ink);font-weight:530;font-size:14px}
+.integration-block .chatgpt-signin:hover{opacity:.9}
+.connected-account{background:var(--bg);padding:10px;border-radius:10px}
+.connected-account span{max-width:80%;min-width:0;overflow-wrap:anywhere}
+.connected-account svg{color:#1a945d;flex:none}
+.key-entry {display:grid;gap:12px;padding:14px;grid-template-columns:100%;width:100%;border-radius:12px;background:var(--bg);font-size:13px}
+.key-entry>.btn{justify-self:end}
+.key-options {display:grid;gap:12px;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+.key-options label,.key-item div{display:grid;gap:6px;min-width:0}
+.key-options select,.key-options .sc-select{width:100%;min-width:0}
+.key-entry .dialog-actions{margin-top:0}
+.key-item div{gap:3px;flex:1}
+.key-item b{font-weight:590}
+.key-item small{font-size:12px}
+.key-item{padding:10px 0 0;border-top:1px solid var(--line)}
+.key-item .icon-btn:hover{color:var(--danger)}
+@media(max-width:420px){.key-options{grid-template-columns:100%}}

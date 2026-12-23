@@ -1,0 +1,180 @@
+.sc-recorder .sc-encoder {
+  padding: 6px 18px 17px;
+  gap: 12px;
+}
+.sc-recorder .sc-encoder .cr-panel-head {
+  padding-top: 0;
+  flex: none;
+}
+.sc-encoder .ec-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 13px;
+  padding: 3px 4px 8px;
+  margin-inline: -3px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.sc-encoder .ec-summary,
+.sc-encoder .ec-actions,
+.sc-encoder .ec-command,
+.sc-encoder .ec-path > div,
+.sc-encoder .ec-list span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sc-encoder .ec-summary {
+  align-items: flex-start;
+  gap: 12px;
+}
+.sc-encoder .ec-mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--cr-highlight);
+  color: var(--cr-blue);
+  flex: none;
+}
+.sc-encoder .ec-mark svg {
+  width: 22px;
+  height: 22px;
+}
+.sc-encoder .ec-summary[data-ready='true'] .ec-mark {
+  color: #0da477;
+  background: #14b58718;
+}
+.sc-encoder h4 {
+  font-size: 16px;
+  letter-spacing: -0.03em;
+  margin: 0 0 4px;
+  font-weight: 610;
+}
+.sc-encoder p,
+.sc-encoder .ec-install > span {
+  font-size: 13px;
+  font-weight: 445;
+  line-height: 1.45;
+  color: var(--cr-detail);
+  overflow-wrap: anywhere;
+}
+.sc-encoder .ec-path,
+.sc-encoder .ec-command,
+.sc-encoder .ec-list,
+.sc-encoder .ec-reset {
+  background: var(--cr-tint);
+  border-radius: 11px;
+  padding: 11px 12px;
+}
+.sc-encoder .ec-path {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.sc-encoder .ec-path > div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sc-encoder .ec-path span {
+  color: var(--cr-detail);
+  overflow-wrap: anywhere;
+}
+.sc-encoder :is(code, bdi) {
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+  font:
+    500 12px/1.45 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: -0.015em;
+  min-width: 0;
+}
+.sc-encoder .ec-path bdi {
+  color: var(--cr-detail);
+}
+.sc-encoder .ec-list {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+.sc-encoder .ec-list svg {
+  width: 15px;
+  height: 15px;
+  color: #0da477;
+}
+.sc-encoder .ec-install {
+  display: grid;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cr-line);
+}
+.sc-encoder .ec-command {
+  margin-block: 3px;
+  padding: 10px 8px 10px 12px;
+  justify-content: space-between;
+}
+.sc-encoder .ec-command code {
+  user-select: all;
+  -webkit-user-select: all;
+}
+.sc-encoder .ec-command .cr-icon:hover:enabled {
+  color: var(--cr-blue);
+  background: var(--cr-canvas);
+}
+.sc-encoder .ec-install > span {
+  font-size: 12px;
+}
+.sc-recorder .sc-encoder .ec-link {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 29px;
+  justify-content: flex-start;
+  color: var(--cr-blue);
+  border-radius: 6px;
+  gap: 4px;
+  font-size: 13px;
+}
+.sc-encoder .ec-link svg {
+  width: 14px;
+  height: 14px;
+}
+.sc-encoder .ec-link:hover:enabled {
+  text-decoration: underline;
+}
+.sc-encoder .ec-reset {
+  display: grid;
+  gap: 4px;
+}
+.sc-encoder .ec-failure {
+  color: var(--danger);
+}
+.sc-encoder .ec-actions {
+  flex: none;
+}
+.sc-encoder .ec-actions > button {
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 375px) {
+  .sc-recorder .sc-encoder {
+    padding-inline: 13px;
+  }
+  .sc-recorder .sc-encoder .ec-actions > button {
+    font-size: 13px;
+    padding: 0 6px;
+  }
+}
+@media (max-width: 325px) {
+  .sc-encoder .ec-actions > button svg {
+    display: none;
+  }
+}

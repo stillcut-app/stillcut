@@ -1,0 +1,140 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUSTUP_TOOLCHAIN: '1.100.1'
+  CARGO_BUILD_JOBS: '2'
+
+jobs:
+  web:
+    name: Build the web app and public pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: Type-check and build production pages
+        run: npm run build:web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  checks:
+    needs: web
+    name: Media server, API and browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: web/dist
+      - name: Install media and test dependencies
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy --no-self-update
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          npm ci --no-audit --no-fund
+      - name: Check both Rust workspaces and lint the server
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path desktop/Cargo.toml -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Run Rust, API and TypeScript tests
+        run: npm test
+      - name: Exercise capture, editing and sharing with synthetic media
+        env:
+          STILLCUT_BROWSER: chrome
+        run: |
+          npm run test:ui
+          node tests/handoff.mjs
+          node tests/qr.mjs
+          node tests/guides.mjs
+          node tests/encoder.mjs
+          npm run test:cloud
+
+  desktop:
+    needs: web
+    name: Desktop on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: web/dist
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --no-self-update
+      - name: Install GTK, WebKit and capture headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+            pkg-config libclang-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev \
+            libxrandr-dev libdbus-1-dev libpipewire-0.3-dev libwayland-dev \
+            xvfb xauth dbus-x11 ffmpeg gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+      - name: Check the native capture adapter and embedded frontend
+        if: runner.os != 'macOS'
+        run: cargo check --manifest-path desktop/Cargo.toml --locked --all-targets --features custom-protocol
+      - name: Lint and test the desktop bridge without opening the app
+        if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          cargo clippy --manifest-path desktop/Cargo.toml --locked --all-targets -- -D warnings
+          cargo test --manifest-path desktop/Cargo.toml --locked -- --test-threads=1
+      - name: Run synthetic audio and interruption checks
+        if: runner.os != 'macOS'
+        run: cargo test --manifest-path desktop/Cargo.toml --locked capture::loopback -- --test-threads=1
+      - name: Open the isolated native editor with the bundled sample
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then
+            export WEBKIT_DISABLE_DMABUF_RENDERER=1
+            xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- node desktop/tests/app.mjs
+          else
+            if [[ "$RUNNER_OS" == 'macOS' ]]; then export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer; fi
+            node desktop/tests/app.mjs
+          fi

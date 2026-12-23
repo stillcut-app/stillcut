@@ -1,0 +1,14 @@
+**
+!Cargo.lock
+!Cargo.toml
+!package.json
+!package-lock.json
+!server/
+!server/**
+!web/
+!web/**
+web/dist
+**/node_modules
+**/.DS_Store
+**/.env*
+**/target

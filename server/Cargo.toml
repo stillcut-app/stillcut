@@ -1,0 +1,25 @@
+[package]
+name = "stillcut"
+version = "1.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query", "macros"] }
+tokio = { version = "1", features = ["macros","rt-multi-thread","fs","process","net","signal","time","io-util","sync"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs","timeout"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+getrandom = "0.3"
+sha2 = "0.10"
+anyhow = "1"
+url = "2"
+fs2 = "0.4"
+http-body-util = "0.1"
+reqwest = {version = "0.12", default-features=false, features=["rustls-tls","stream","json","multipart"]}
+tokio-util = {version="0.7", features=["io"]}
+rusty-s3 = {version="0.12.0", default-features=false,features=["rustcrypto"]}

@@ -1,0 +1,20 @@
+name: Feature idea
+description: Suggest a workflow or improvement.
+title: "[Idea] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: present
+    attributes:
+      label: How do you handle it today?
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: How would you like Stillcut to work?
+    validations:
+      required: true

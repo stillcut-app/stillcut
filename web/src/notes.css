@@ -1,0 +1,18 @@
+.rn-entry{padding:22px 0 17px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.rn-entry>div,.rn-current,.rn-confirm div,.rn-confirm b,.release-panel>.link{display:flex;align-items:center;gap:7px}
+.rn-entry>div{justify-content:space-between;font-size:12px;flex-wrap:wrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.rn-entry>div b{font-weight:550;color:var(--accent-text,var(--ink))}
+.rn-entry>h3{margin:8px 0;font-size:18px;font-weight:600;letter-spacing:-.4px}
+.rn-entry>ul{margin:0;padding:0 0 0 17px;font-size:13px;color:var(--muted);line-height:1.55}
+.rn-entry li+li{margin-top:5px}
+.rn-current{padding:16px;background:var(--soft);border-radius:14px;gap:12px;flex-wrap:wrap}
+.rn-current div{display:grid;gap:3px;margin-right:auto}
+.rn-current small{color:var(--muted)}
+.release-panel>.link{margin:0 0 16px}
+.rn-confirm{margin:10px 0;padding:14px;border:1px solid var(--line);border-radius:14px}
+.rn-confirm p{font-size:13px;color:var(--muted);line-height:1.6;margin:8px 0 15px}
+.rn-confirm div{justify-content:flex-end}
+.release-panel progress{width:100%;margin-top:10px}
+.site-doc .release-notes{margin-top:26px}
+.site-doc .rn-entry ul{font-size:16px}
+.site-doc .rn-entry h3{font-size:24px}

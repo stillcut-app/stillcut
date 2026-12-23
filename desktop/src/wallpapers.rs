@@ -1,0 +1,434 @@
+//! Local, installed desktop artwork only. The webview can select an entry
+//! from a closed catalogue. It cannot provide a path or a URL.
+use crate::{Cmd, local_page};
+use anyhow::{Context, Result, ensure};
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+};
+use image::{DynamicImage, ImageReader, codecs::jpeg::JpegEncoder};
+use ring::digest::{SHA256, digest};
+use serde::Serialize;
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
+use tauri::WebviewWindow;
+use tokio::sync::Semaphore;
+
+const PREFIX: &str = "data:image/jpeg;base64,";
+const MAX_URI: usize = 1_400_000;
+const MAX_JPEG: usize = (MAX_URI - PREFIX.len()) / 4 * 3;
+const MISSING: &str = "This system wallpaper is unavailable. Choose another background.";
+const SYSTEM: &str = if cfg!(target_os = "macos") {
+    "macOS"
+} else if cfg!(windows) {
+    "Windows"
+} else {
+    "Linux"
+};
+
+#[derive(Clone, Serialize)]
+pub(crate) struct Wallpaper {
+    id: String,
+    title: String,
+    system: &'static str,
+}
+
+struct Entry {
+    info: Wallpaper,
+    path: PathBuf,
+    size: u64,
+}
+
+fn trusted_component(path: &Path) -> Option<fs::Metadata> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if meta.is_symlink() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // A theme directory writable by ordinary users is not a stock source.
+        if meta.uid() != 0 || meta.mode() & 0o022 != 0 {
+            return None;
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // Reject NTFS junctions and other reparse points as well.
+        if meta.file_attributes() & 0x400 != 0 {
+            return None;
+        }
+    }
+    Some(meta)
+}
+
+fn stock_file(path: &Path) -> Option<u64> {
+    let meta = trusted_component(path)?;
+    if !meta.is_file() || !(1..=64 << 20).contains(&meta.len()) {
+        return None;
+    }
+    // Recheck the entire trust chain on use, including cached entries.
+    for dir in path.ancestors().skip(1) {
+        if !trusted_component(dir)?.is_dir() {
+            return None;
+        }
+    }
+    Some(meta.len())
+}
+
+#[cfg(windows)]
+fn roots() -> Vec<(PathBuf, usize)> {
+    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetSystemWindowsDirectoryW(dir: *mut u16, count: u32) -> u32;
+    }
+    let mut buffer = [0u16; 512];
+    // SAFETY: the OS writes at most the supplied number of UTF-16 code units.
+    // Ask Windows directly instead of honoring a process environment override.
+    let len =
+        unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+    if len == 0 || len >= buffer.len() {
+        return vec![];
+    }
+    let root = PathBuf::from(OsString::from_wide(&buffer[..len])).join("Web");
+    vec![
+        (root.join("Wallpaper"), 2),
+        (root.join("4K").join("Wallpaper"), 2),
+    ]
+}
+
+#[cfg(target_os = "macos")]
+fn roots() -> Vec<(PathBuf, usize)> {
+    let root = PathBuf::from("/System/Library/Desktop Pictures");
+    vec![(root.clone(), 0), (root.join(".wallpapers"), 1)]
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn roots() -> Vec<(PathBuf, usize)> {
+    vec![
+        ("/usr/share/backgrounds".into(), 3),
+        ("/usr/share/wallpapers".into(), 3),
+        ("/usr/share/xfce4/backdrops".into(), 1),
+    ]
+}
+
+fn title(path: &Path) -> Option<String> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if !(matches!(ext.as_str(), "jpg" | "jpeg" | "png")
+        || (cfg!(target_os = "macos") && matches!(ext.as_str(), "heic" | "heif")))
+    {
+        return None;
+    }
+    let stem = path.file_stem()?.to_str()?;
+    if stem.starts_with('.') || stem.to_ascii_lowercase().contains("thumbnail") {
+        return None;
+    }
+    let parent = path.parent()?;
+    // The same KDE or Windows scene often ships in several resolutions.
+    let name = if parent.ends_with("contents/images") {
+        parent.parent()?.parent()?.file_name()?.to_str()?.to_owned()
+    } else if let Some(number) = stem.split('_').next()?.strip_prefix("img")
+        && !number.is_empty()
+        && number.bytes().all(|c| c.is_ascii_digit())
+    {
+        let folder = parent.file_name()?.to_str()?;
+        if number == "0" {
+            folder.to_owned()
+        } else {
+            format!("{folder} {number}")
+        }
+    } else {
+        stem.to_owned()
+    };
+    let name = name
+        .replace(['_', '-'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!name.is_empty() && !name.chars().any(char::is_control)).then_some(name)
+}
+
+fn id_for(path: &Path) -> String {
+    let hash = digest(&SHA256, path.as_os_str().as_encoded_bytes());
+    URL_SAFE_NO_PAD.encode(&hash.as_ref()[..16])
+}
+
+fn collect(root: &Path, depth: usize, entries: &mut BTreeMap<String, Entry>) {
+    if !root
+        .ancestors()
+        .all(|p| trusted_component(p).is_some_and(|m| m.is_dir()))
+    {
+        return;
+    }
+    let Ok(items) = fs::read_dir(root) else {
+        return;
+    };
+    for item in items.flatten().take(512) {
+        if entries.len() >= 128 {
+            break;
+        }
+        let path = item.path();
+        if item.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        if depth > 0 && item.file_type().is_ok_and(|t| t.is_dir()) {
+            collect(&path, depth - 1, entries);
+            continue;
+        }
+        let Some(title) = title(&path) else { continue };
+        let Some(size) = stock_file(&path) else {
+            continue;
+        };
+        let key = title.to_lowercase();
+        if entries.get(&key).is_some_and(|e| e.size >= size) {
+            continue;
+        }
+        let info = Wallpaper {
+            id: id_for(&path),
+            title,
+            system: SYSTEM,
+        };
+        entries.insert(key, Entry { info, path, size });
+    }
+}
+
+fn catalogue() -> &'static [Entry] {
+    static INSTALLED: OnceLock<Vec<Entry>> = OnceLock::new();
+    INSTALLED.get_or_init(|| {
+        let mut entries = BTreeMap::new();
+        for (root, depth) in roots() {
+            collect(&root, depth, &mut entries);
+        }
+        entries.into_values().collect()
+    })
+}
+
+fn lookup(id: &str) -> Option<&'static Entry> {
+    if id.len() != 22
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return None;
+    }
+    catalogue().iter().find(|entry| entry.info.id == id)
+}
+
+fn decode(path: &Path) -> Result<DynamicImage> {
+    let mut reader = ImageReader::open(path)?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(12_288);
+    limits.max_image_height = Some(12_288);
+    limits.max_alloc = Some(192 << 20);
+    reader.limits(limits);
+    Ok(reader.decode()?)
+}
+
+fn fitted(mut image: DynamicImage, mut edge: u32, budget: usize) -> Result<Vec<u8>> {
+    let mut quality = 88;
+    loop {
+        if image.width().max(image.height()) > edge {
+            image = image.thumbnail(edge, edge);
+        }
+        let rgb = image.into_rgb8();
+        let mut jpeg = Vec::new();
+        JpegEncoder::new_with_quality(&mut jpeg, quality).encode_image(&rgb)?;
+        if jpeg.len() <= budget {
+            return Ok(jpeg);
+        }
+        // Reduce both axes proportionally for unusually detailed wallpapers.
+        edge = rgb.width().max(rgb.height()) * 3 / 4;
+        ensure!(edge >= 128, MISSING);
+        image = DynamicImage::ImageRgb8(rgb);
+        quality = 80;
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+    use std::{
+        os::unix::fs::DirBuilderExt,
+        process::{Command, Stdio},
+    };
+
+    struct Output(PathBuf);
+    impl Drop for Output {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(self.0.join("frame.jpg"));
+            let _ = fs::remove_dir(&self.0);
+        }
+    }
+
+    fn sidecar(path: &Path) -> Option<PathBuf> {
+        let parent = path.parent()?;
+        let candidate = if parent.ends_with("Desktop Pictures") {
+            parent.join(".thumbnails").join(path.file_name()?)
+        } else {
+            parent.join(format!("{} Thumbnail@2x.png", path.file_stem()?.to_str()?))
+        };
+        stock_file(&candidate)?;
+        Some(candidate)
+    }
+
+    pub(super) fn render(path: &Path, edge: u32, thumbnail: bool) -> Result<Vec<u8>> {
+        let tmp =
+            std::env::temp_dir().join(format!("stillcut-art-{}", crate::files::random_name()?));
+        fs::DirBuilder::new().mode(0o700).create(&tmp)?;
+        let tmp = Output(tmp);
+        let output = tmp.0.join("frame.jpg");
+        let preview = thumbnail.then(|| sidecar(path)).flatten();
+        let source = preview.as_deref().unwrap_or(path);
+        let status = Command::new("/usr/bin/sips")
+            .args([
+                "-Z",
+                &edge.to_string(),
+                "-s",
+                "format",
+                "jpeg",
+                "-s",
+                "formatOptions",
+                "87",
+            ])
+            .arg(source)
+            .arg("--out")
+            .arg(&output)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?;
+        ensure!(status.success(), MISSING);
+        let bytes = fs::metadata(&output)?.len();
+        ensure!((4..=32 << 20).contains(&bytes), MISSING);
+        if bytes <= MAX_JPEG as u64 {
+            let jpeg = fs::read(&output)?;
+            ensure!(jpeg.starts_with(&[0xff, 0xd8, 0xff]), MISSING);
+            return Ok(jpeg);
+        }
+        fitted(decode(&output)?, edge, MAX_JPEG)
+    }
+}
+
+fn render(id: &str, thumbnail: bool) -> Result<String> {
+    let entry = lookup(id).context(MISSING)?;
+    ensure!(stock_file(&entry.path) == Some(entry.size), MISSING);
+    let edge = if thumbnail { 208 } else { 2560 };
+    #[cfg(target_os = "macos")]
+    let bytes = mac::render(&entry.path, edge, thumbnail)?;
+    #[cfg(not(target_os = "macos"))]
+    let bytes = fitted(decode(&entry.path)?, edge, MAX_JPEG)?;
+    let uri = format!("{PREFIX}{}", STANDARD.encode(bytes));
+    ensure!(uri.len() <= MAX_URI, MISSING);
+    Ok(uri)
+}
+
+fn trusted(window: &WebviewWindow) -> Cmd<()> {
+    if window.label() != "main" || !window.url().is_ok_and(|url| local_page(&url)) {
+        return Err("Open the Stillcut editor to use system backgrounds.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn system_wallpapers(window: WebviewWindow) -> Cmd<Vec<Wallpaper>> {
+    trusted(&window)?;
+    tauri::async_runtime::spawn_blocking(|| catalogue().iter().map(|e| e.info.clone()).collect())
+        .await
+        .map_err(|_| MISSING.into())
+}
+
+#[tauri::command]
+pub(crate) async fn system_wallpaper(
+    window: WebviewWindow,
+    id: String,
+    thumbnail: bool,
+) -> Cmd<String> {
+    trusted(&window)?;
+    // Bound concurrent decoder allocations and sips processes, even when the
+    // inspector requests its entire thumbnail grid at once.
+    static SLOTS: Semaphore = Semaphore::const_new(if cfg!(target_os = "macos") { 2 } else { 1 });
+    let slot = SLOTS.acquire().await.map_err(|_| MISSING)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _slot = slot;
+        render(&id, thumbnail)
+    })
+    .await
+    .map_err(|_| MISSING)?
+    .map_err(|_| MISSING.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_installed_ids_are_selectable() {
+        for invalid in [
+            "",
+            "/tmp/file.png",
+            "../picture.jpg",
+            "file:///background",
+            "aaaaaaaaaaaaaaaaaaaaaa",
+        ] {
+            assert!(lookup(invalid).is_none());
+        }
+        for item in catalogue() {
+            let value = serde_json::to_value(&item.info).unwrap();
+            assert_eq!(value.as_object().unwrap().len(), 3);
+            assert_eq!(item.info.id.len(), 22);
+            assert_eq!(lookup(&item.info.id).unwrap().path, item.path);
+            assert!(stock_file(&item.path).is_some());
+        }
+    }
+
+    #[test]
+    fn titles_filter_download_placeholders_and_sidecars() {
+        assert!(title(Path::new("/stock/Desktop.madesktop")).is_none());
+        assert!(title(Path::new("/stock/Test Thumbnail@2x.png")).is_none());
+        assert_eq!(
+            title(Path::new("/stock/Light/contents/images/3840x2160.jpg")).unwrap(),
+            "Light"
+        );
+        assert_eq!(
+            title(Path::new("/stock/Windows/img0_3840x2160.jpg")).unwrap(),
+            "Windows"
+        );
+    }
+
+    #[test]
+    fn fitted_jpeg_keeps_aspect_ratio_and_enforces_budget() {
+        let src = image::RgbImage::from_fn(900, 600, |x, y| {
+            image::Rgb([(x * y) as u8, x as u8, y as u8])
+        });
+        let bytes = fitted(DynamicImage::ImageRgb8(src), 768, 40_000).unwrap();
+        assert!(bytes.len() <= 40_000);
+        let decoded = image::load_from_memory(&bytes).unwrap();
+        assert!(decoded.width() <= 768);
+        assert!(decoded.width().abs_diff(decoded.height() * 3 / 2) <= 1);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn installed_picture_renders_without_distributing_it() {
+        let Some(item) = catalogue().first() else {
+            return;
+        };
+        for (thumb, max) in [(true, 208), (false, 2560)] {
+            let data = render(&item.info.id, thumb).unwrap();
+            assert!(data.len() <= MAX_URI);
+            let jpeg = STANDARD.decode(data.strip_prefix(PREFIX).unwrap()).unwrap();
+            let (w, h) = ImageReader::new(std::io::Cursor::new(jpeg))
+                .with_guessed_format()
+                .unwrap()
+                .into_dimensions()
+                .unwrap();
+            assert!(w.max(h) <= max && w.min(h) > 0);
+        }
+    }
+}

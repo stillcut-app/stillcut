@@ -1,0 +1,11 @@
+[
+  {
+    "version": "1.0.0",
+    "date": "2026-12-23",
+    "title": "Welcome to our capture library",
+    "changes": [
+      "Use Settings → Server to connect the desktop app.",
+      "Open a project and choose Save to cloud to keep editing on another device."
+    ]
+  }
+]

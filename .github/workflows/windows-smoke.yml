@@ -1,0 +1,62 @@
+name: Windows installer smoke test
+run-name: Windows x64 smoke test for ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        description: Published stable version in this repository, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Install, open, update and remove Stillcut
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Require a disposable GitHub runner and the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          HOST: ${{ runner.environment }}
+        run: |
+          if ($env:HOST -cne 'github-hosted' -or $env:RUNNER_ARCH -cne 'X64') {
+            throw 'Only GitHub-hosted Windows x64 runners may run this test.'
+          }
+          if ($env:GITHUB_REF -cne "refs/heads/$env:DEFAULT_BRANCH") {
+            throw 'Run this workflow from the default branch.'
+          }
+          if ($env:RELEASE_TAG -cnotmatch '\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+            throw 'Enter a tag such as v1.0.0.'
+          }
+      - name: Check out only the trusted smoke harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/windows-smoke.ps1
+          sparse-checkout-cone-mode: false
+      - name: Fetch the specified published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json 'tagName,isDraft,isPrerelease' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.tagName -cne $env:RELEASE_TAG -or $release.isDraft -or $release.isPrerelease) {
+            throw 'Expected an existing published stable release in this repository.'
+          }
+          $assets = Join-Path $env:RUNNER_TEMP 'stillcut-release'
+          New-Item -ItemType Directory -Path $assets | Out-Null
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --dir $assets `
+            --pattern 'SHA256SUMS' --pattern 'Stillcut-windows-x64.exe' --pattern 'Stillcut-windows-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Release assets unavailable.' }
+      - name: Verify the shipped packages and exercise the per-user installer
+        run: |
+          & "$env:GITHUB_WORKSPACE\.github\scripts\windows-smoke.ps1"

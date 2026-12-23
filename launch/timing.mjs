@@ -1,0 +1,37 @@
+// Timeline units are always sixtieths of a second. Visible contacts and dry
+// foley share one set of marks. A few edits are deliberately left silent.
+export const T = Object.freeze({
+  mode: 30,
+  record: 125,
+  source: 144,
+  visit: 220,
+  reveal: 258,
+  clips: 349,
+  cutLeft: 382,
+  cutRight: 430,
+  trim: 465,
+  release: 495,
+  lane: 567,
+  add: 622,
+  focus: 744,
+  clay: 828,
+  plain: 864,
+  mist: 900,
+  menu: 971,
+  share: 1016,
+  upload: 1070,
+  open: 1134,
+  playback: 1170,
+  secondVisit: 1242,
+  viewer: 1410,
+  signature: 1497,
+  rest: 1554,
+  end: 1620,
+})
+export const script = [
+  [24, 139, 'Record a walkthrough'],
+  [374, 544, 'Keep four seconds'],
+  [650, 797, 'Show where to click'],
+  [949, 1152, 'Send one link'],
+  [1522, 1620, 'Stillcut'],
+]

@@ -1,0 +1,90 @@
+name: stillcut
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    environment:
+      STILLCUT_ORIGIN: "https://${STILLCUT_DOMAIN:?Set STILLCUT_DOMAIN in .env to a bare domain}"
+      # Unset selects the dashboard subdomain. An explicit empty value keeps one host.
+      STILLCUT_WEB_ORIGIN: &dashboard "${STILLCUT_WEB_ORIGIN-https://web.${STILLCUT_DOMAIN}}"
+      STILLCUT_OPERATOR: "${STILLCUT_OPERATOR:?Set a public operator name in .env}"
+      STILLCUT_CONTACT: "${STILLCUT_CONTACT:?Set a public contact email in .env}"
+      STILLCUT_LOCATION: "${STILLCUT_LOCATION:-}"
+      STILLCUT_UPLOAD_KEY: "${STILLCUT_UPLOAD_KEY:?Set an upload key in .env}"
+      STILLCUT_UPLOAD_MB: "${STILLCUT_UPLOAD_MB:-512}"
+      STILLCUT_LIBRARY_MB: "${STILLCUT_LIBRARY_MB:-2048}"
+      STILLCUT_STORAGE_MB: "${STILLCUT_STORAGE_MB:-16384}"
+      STILLCUT_MAX_SECONDS: "${STILLCUT_MAX_SECONDS:-1800}"
+      STILLCUT_WORKERS: "${STILLCUT_WORKERS:-1}"
+      STILLCUT_TRUST_PROXY: "1"
+      STILLCUT_R2_ACCOUNT_ID: "${STILLCUT_R2_ACCOUNT_ID:-}"
+      STILLCUT_S3_ENDPOINT: "${STILLCUT_S3_ENDPOINT:-}"
+      STILLCUT_S3_BUCKET: "${STILLCUT_S3_BUCKET:-}"
+      STILLCUT_S3_REGION: "${STILLCUT_S3_REGION:-auto}"
+      STILLCUT_S3_ACCESS_KEY_ID: "${STILLCUT_S3_ACCESS_KEY_ID:-}"
+      STILLCUT_S3_SECRET_ACCESS_KEY: "${STILLCUT_S3_SECRET_ACCESS_KEY:-}"
+      STILLCUT_TRANSCRIBE: "${STILLCUT_TRANSCRIBE:-off}"
+      STILLCUT_WHISPER_BIN: "${STILLCUT_WHISPER_BIN:-/opt/whisper/whisper-cli}"
+      STILLCUT_WHISPER_MODEL: "${STILLCUT_WHISPER_MODEL:-/opt/whisper/model.bin}"
+      STILLCUT_EDIT_PROVIDER: "${STILLCUT_EDIT_PROVIDER:-off}"
+      STILLCUT_EDIT_MODEL: "${STILLCUT_EDIT_MODEL:-}"
+      STILLCUT_OLLAMA_ORIGIN: "${STILLCUT_OLLAMA_ORIGIN:-http://127.0.0.1:11434}"
+      STILLCUT_OPENAI_API_KEY: "${STILLCUT_OPENAI_API_KEY:-}"
+    volumes:
+      - media:/data
+      - ./release:/srv/stillcut/release:ro
+      - "${STILLCUT_WHISPER_DIR:-whisper}:/opt/whisper:ro"
+    networks: ["${STILLCUT_APP_NETWORK:-private}"]
+    pids_limit: 192
+    stop_grace_period: 60s
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      STILLCUT_DOMAIN: "${STILLCUT_DOMAIN:?Set a public domain}"
+      STILLCUT_WEB_ORIGIN: *dashboard
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - proxy_config:/config
+    networks: [private, egress]
+  # Optional local editor. Its API listens only on the app's loopback interface.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    restart: unless-stopped
+    network_mode: service:app
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      app:
+        condition: service_healthy
+        restart: true
+    environment:
+      OLLAMA_HOST: "127.0.0.1:11434"
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+networks:
+  private:
+    internal: true
+  egress: {}
+volumes:
+  media: {}
+  whisper: {}
+  ollama_models: {}
+  certificates: {}
+  proxy_config: {}

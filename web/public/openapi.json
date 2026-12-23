@@ -1,0 +1,4985 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Stillcut API",
+    "version": "1.0.0",
+    "description": "Use webOrigin from GET /api/config for dashboard and private cloud operations. Paired devices control both cloud projects and published captures. Use origin to build public links. Every POST, PATCH and DELETE requires x-stillcut with value 1. Browser requests must be same-origin. A bearer token carries exactly one permission, documented on each supported operation. Device management and optional processing require a session cookie. Timestamps are Unix seconds and sizes are bytes."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Configured Stillcut origin"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Server"
+    },
+    {
+      "name": "Library"
+    },
+    {
+      "name": "Devices"
+    },
+    {
+      "name": "Keys"
+    },
+    {
+      "name": "Uploads"
+    },
+    {
+      "name": "Public links"
+    },
+    {
+      "name": "Feedback"
+    },
+    {
+      "name": "Projects"
+    },
+    {
+      "name": "Storage"
+    },
+    {
+      "name": "Optional processing"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "health",
+        "summary": "Check server health",
+        "description": "Returns plain text. The configured Host is still required.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service responding.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "const": "ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/config": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "config",
+        "summary": "Discover deployment settings",
+        "description": "Discover the canonical public and dashboard origins, configured storage and optional processing services, quotas, operator information and available downloads without opening a library.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Config"
+                },
+                "example": {
+                  "product": "Stillcut",
+                  "origin": "https://shots.example.org",
+                  "webOrigin": "https://web.shots.example.org",
+                  "features": {
+                    "transcript": "off",
+                    "plan": "off"
+                  },
+                  "storage": {
+                    "direct": false,
+                    "endpoint": null
+                  },
+                  "operator": "Example Studio",
+                  "location": "",
+                  "contact": "operator@example.org",
+                  "uploadKey": true,
+                  "limit": 536870912,
+                  "seconds": 1800,
+                  "libraryLimit": 2147483648,
+                  "maxItems": 500,
+                  "downloads": [],
+                  "version": "1.0.0"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/downloads/{file}": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "downloadRelease",
+        "summary": "Download a release file",
+        "description": "Use a filename listed by GET /api/config.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReleaseFile"
+          },
+          {
+            "$ref": "#/components/parameters/Range"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete resource.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/gzip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              },
+              "Content-Range": {
+                "$ref": "#/components/headers/Range"
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/gzip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Resource unchanged."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "416": {
+            "description": "Requested byte range is unavailable."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "inspectRelease",
+        "summary": "Inspect a release file",
+        "description": "Use a filename listed by GET /api/config.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReleaseFile"
+          },
+          {
+            "$ref": "#/components/parameters/Range"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete resource.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              }
+            }
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              },
+              "Content-Range": {
+                "$ref": "#/components/headers/Range"
+              }
+            }
+          },
+          "304": {
+            "description": "Resource unchanged."
+          },
+          "400": {
+            "description": "Invalid parameters, file, title, configuration or quota."
+          },
+          "404": {
+            "description": "Resource missing, expired, disabled or inaccessible."
+          },
+          "416": {
+            "description": "Requested byte range is unavailable."
+          },
+          "500": {
+            "description": "Unexpected server error."
+          },
+          "503": {
+            "description": "Server busy or optional service unavailable."
+          }
+        }
+      }
+    },
+    "/api/library": {
+      "post": {
+        "tags": [
+          "Library"
+        ],
+        "operationId": "openLibrary",
+        "summary": "Open or create a device library",
+        "description": "Resume the current session when its cookie is valid, extending it by 365 days. Otherwise create a new library with a new session. Restricted servers require accessKey for creation. A fresh request never recovers an existing owner without a cookie or pairing code.",
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenLibrary"
+              },
+              "example": {
+                "device": "My laptop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/SetCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Library"
+        ],
+        "operationId": "eraseLibrary",
+        "summary": "Permanently erase the hosted library",
+        "description": "Deletes every hosted share, cloud project, API key and paired session belonging to this library. This cannot be undone. On-device projects are separate.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDeleted"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/SetCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/pair": {
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "operationId": "createPair",
+        "summary": "Create a pairing code",
+        "description": "Replaces any pending code for this library. The new code expires after ten minutes and can be used once.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairCode"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/pair/cancel": {
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "operationId": "cancelPair",
+        "summary": "Cancel a pairing code",
+        "description": "Invalidates any pending pairing code for this library.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No pending code remains."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/link": {
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "operationId": "linkDevice",
+        "summary": "Link this device by code",
+        "description": "Consumes the one-time pairing code and sets a new session cookie. A device with hosted captures, cloud projects or API keys must first be unlinked. A library supports at most 20 paired devices.",
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkDevice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/SetCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}": {
+      "delete": {
+        "tags": [
+          "Devices"
+        ],
+        "operationId": "unlinkDevice",
+        "summary": "Disconnect a linked device",
+        "description": "Removes a paired device and clears pending pairing codes. The last active session cannot be removed this way. Removing the current session also expires its cookie.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/DeviceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disconnected"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/SetCookie"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/keys": {
+      "post": {
+        "tags": [
+          "Keys"
+        ],
+        "operationId": "issueKey",
+        "summary": "Issue an application key",
+        "description": "Creates one single-permission key. At most 20 active keys per library. This response is the only time the full token is returned.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueKey"
+              },
+              "example": {
+                "label": "Share captures",
+                "scope": "upload",
+                "days": 30
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Keys"
+        ],
+        "operationId": "listKeys",
+        "summary": "List active application keys",
+        "description": "Returns key metadata newest first. Secret tokens are omitted.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Key"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/keys/{id}": {
+      "delete": {
+        "tags": [
+          "Keys"
+        ],
+        "operationId": "revokeKey",
+        "summary": "Revoke an application key",
+        "description": "Use the public key ID from the key list. Existing projects and public links are retained.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/KeyId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Key revoked."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/uploads": {
+      "post": {
+        "tags": [
+          "Uploads"
+        ],
+        "operationId": "publish",
+        "summary": "Publish an unlisted capture",
+        "description": "Use the upload permission or a device session. Send raw media or finish a media ticket. Images become PNG, videos become MP4. Use only a reviewed render. Anyone with the resulting link can view the file.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "upload",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/Kind"
+          },
+          {
+            "$ref": "#/components/parameters/Expiry"
+          },
+          {
+            "$ref": "#/components/parameters/Ticket"
+          },
+          {
+            "$ref": "#/components/parameters/Name"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Media"
+        },
+        "responses": {
+          "201": {
+            "description": "Published. Construct the share link from the public origin and /s/{id}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "507": {
+            "$ref": "#/components/responses/StorageFull"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Uploads"
+        ],
+        "operationId": "listUploads",
+        "summary": "List active shared captures",
+        "description": "Requires the read permission or a device session. Results are ordered newest first. Expired shares are excluded.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Item"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/uploads/{id}": {
+      "patch": {
+        "tags": [
+          "Uploads"
+        ],
+        "operationId": "editUpload",
+        "summary": "Edit a shared capture",
+        "description": "Rename a link, change its remaining lifetime, allow or disable feedback, or clear all feedback. Disabling feedback preserves existing comments and reactions unless clearFeedback is true. On a video, set guide to publish chapters and a transcript. Changes require the latest guide revision. Set both arrays empty to remove a guide. Other edits leave it unchanged.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ItemId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditUpload"
+              },
+              "example": {
+                "ttl": 86400,
+                "title": "Release walkthrough"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Uploads"
+        ],
+        "operationId": "deleteUpload",
+        "summary": "Revoke a shared link",
+        "description": "Removes the hosted capture, comments and reactions. Copies downloaded by viewers are outside the server.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ItemId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Capture removed."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/public/{id}": {
+      "get": {
+        "tags": [
+          "Public links"
+        ],
+        "operationId": "getPublicCapture",
+        "summary": "Read public capture metadata",
+        "description": "An unlisted share ID is sufficient to read this metadata. Expired or revoked IDs return 404.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ItemId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/s/{id}": {
+      "get": {
+        "tags": [
+          "Public links"
+        ],
+        "operationId": "sharePage",
+        "summary": "Open the public share page",
+        "description": "Server-rendered Open Graph and Twitter metadata plus a fallback viewer for an unlisted share. Chat clients control unfurling and playback.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ItemId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Share page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "description": "Unavailable share page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/m/{id}/{file}": {
+      "get": {
+        "tags": [
+          "Public links"
+        ],
+        "operationId": "getPublicMedia",
+        "summary": "Read public media",
+        "description": "Returns the media matching the share kind, or its JPEG preview. Byte ranges are supported for seeking.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ItemId"
+          },
+          {
+            "$ref": "#/components/parameters/MediaFile"
+          },
+          {
+            "$ref": "#/components/parameters/Range"
+          },
+          {
+            "$ref": "#/components/parameters/Attachment"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete resource.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              },
+              "Content-Range": {
+                "$ref": "#/components/headers/Range"
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Resource unchanged."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "416": {
+            "description": "Requested byte range is unavailable."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Public links"
+        ],
+        "operationId": "inspectPublicMedia",
+        "summary": "Inspect public media",
+        "description": "Returns the media matching the share kind, or its JPEG preview. Byte ranges are supported for seeking.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ItemId"
+          },
+          {
+            "$ref": "#/components/parameters/MediaFile"
+          },
+          {
+            "$ref": "#/components/parameters/Range"
+          },
+          {
+            "$ref": "#/components/parameters/Attachment"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete resource.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              }
+            }
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              },
+              "Content-Range": {
+                "$ref": "#/components/headers/Range"
+              }
+            }
+          },
+          "304": {
+            "description": "Resource unchanged."
+          },
+          "400": {
+            "description": "Invalid parameters, file, title, configuration or quota."
+          },
+          "404": {
+            "description": "Resource missing, expired, disabled or inaccessible."
+          },
+          "416": {
+            "description": "Requested byte range is unavailable."
+          },
+          "500": {
+            "description": "Unexpected server error."
+          },
+          "502": {
+            "description": "Upstream provider returned an unusable response."
+          },
+          "503": {
+            "description": "Server busy or optional service unavailable."
+          }
+        }
+      }
+    },
+    "/api/reports": {
+      "post": {
+        "tags": [
+          "Public links"
+        ],
+        "operationId": "report",
+        "summary": "Submit an abuse report",
+        "description": "Use the share ID and a factual description. Reports go to the server operator.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Report"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/public/{id}/feedback": {
+      "get": {
+        "tags": [
+          "Feedback"
+        ],
+        "operationId": "readFeedback",
+        "summary": "Read comments and reactions",
+        "description": "A share must have feedback enabled. A private per-link visitor ID identifies your own feedback. An optional owning session marks comments as removable.",
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ItemId"
+          },
+          {
+            "$ref": "#/components/parameters/FeedbackRead"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Feedback"
+        ],
+        "operationId": "changeFeedback",
+        "summary": "Post or remove feedback",
+        "description": "A share must have feedback enabled. Use a distinct random visitor UUID per share. Visitors may remove their own comments. A signed-in owner can also moderate others. At most 100 comments and 10,000 reactions per share.",
+        "security": [
+          {},
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/ItemId"
+          },
+          {
+            "$ref": "#/components/parameters/FeedbackWrite"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeFeedback"
+              },
+              "example": {
+                "action": "comment",
+                "text": "This part is clear."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/storage/tickets": {
+      "post": {
+        "tags": [
+          "Storage"
+        ],
+        "operationId": "createUploadTicket",
+        "summary": "Create a direct storage ticket",
+        "description": "Requires storage.direct and a device session or a matching API token. Use the upload permission for purpose media or the projects permission for purpose projects. PUT the specified number of bytes to the returned URL with the returned Content-Type. Finalize using the same credential and purpose. Tickets expire after 15 minutes. A library may have six pending tickets.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": {
+          "media": "upload",
+          "projects": "projects"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketRequest"
+              },
+              "example": {
+                "purpose": "media",
+                "bytes": 1048576
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "507": {
+            "$ref": "#/components/responses/StorageFull"
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "createProject",
+        "summary": "Save a private original",
+        "description": "Requires the projects permission or a device session. Send the original media as raw bytes or finalize a projects ticket. This creates a private project with revision 1 and an empty edit snapshot. Original bytes can include content covered by later redactions. An omitted title defaults to Untitled.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/Kind"
+          },
+          {
+            "$ref": "#/components/parameters/Ticket"
+          },
+          {
+            "$ref": "#/components/parameters/Name"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Media"
+        },
+        "responses": {
+          "201": {
+            "description": "Project saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "507": {
+            "$ref": "#/components/responses/StorageFull"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "listProjects",
+        "summary": "List private projects",
+        "description": "Requires the projects permission or a device session. Returns summaries in descending update order without large edit snapshots.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProject",
+        "summary": "Read a private project",
+        "description": "Requires the projects permission or a device session. Includes the saved snapshot and current revision.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "editProject",
+        "summary": "Save a project revision",
+        "description": "Requires the projects permission or a device session. Submit the last read revision. A stale revision yields 409. Every successful update increments the revision. A new snapshot replaces the entire previous snapshot.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditProject"
+              },
+              "example": {
+                "revision": 1,
+                "title": "New project title"
+              }
+            }
+          },
+          "description": "Maximum request size 2 MiB. Maximum serialized snapshot size 1,900,000 bytes."
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "507": {
+            "$ref": "#/components/responses/StorageFull"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "deleteProject",
+        "summary": "Delete a cloud project",
+        "description": "Requires the projects permission or a paired device session. Send the reviewed revision as JSON to prevent removing a newer version. A mismatch returns 409. Without a body, the current private original and edits are deleted regardless of revision. Public renders retain their own lifecycle.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Project removed."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Last reviewed server revision."
+                  }
+                },
+                "required": [
+                  "revision"
+                ]
+              },
+              "example": {
+                "revision": 2
+              }
+            }
+          },
+          "description": "To request a guarded deletion, send both Content-Type: application/json and the last reviewed revision. To delete regardless of revision, omit the body and Content-Type."
+        }
+      }
+    },
+    "/api/projects/{id}/thumbnail": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectThumbnail",
+        "summary": "Get a project thumbnail",
+        "description": "Requires the projects permission or a device session. Returns a JSON object with the saved JPEG data URL, or an empty string if no thumbnail exists.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thumbnail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/source": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectSource",
+        "summary": "Read original project bytes",
+        "description": "Requires the projects permission or a device session. This is the private unedited original, including any content hidden in the editor.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "$ref": "#/components/parameters/Range"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete resource.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/quicktime": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              },
+              "Content-Range": {
+                "$ref": "#/components/headers/Range"
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/quicktime": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Resource unchanged."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "416": {
+            "description": "Requested byte range is unavailable."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "inspectProjectSource",
+        "summary": "Inspect original project bytes",
+        "description": "Requires the projects permission or a device session. This is the private unedited original, including any content hidden in the editor.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "x-stillcut-bearer-permission": "projects",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "$ref": "#/components/parameters/Range"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete resource.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              }
+            }
+          },
+          "206": {
+            "description": "Requested byte range.",
+            "headers": {
+              "Content-Length": {
+                "$ref": "#/components/headers/Length"
+              },
+              "Accept-Ranges": {
+                "$ref": "#/components/headers/AcceptRanges"
+              },
+              "Content-Range": {
+                "$ref": "#/components/headers/Range"
+              }
+            }
+          },
+          "304": {
+            "description": "Resource unchanged."
+          },
+          "400": {
+            "description": "Invalid parameters, file, title, configuration or quota."
+          },
+          "401": {
+            "description": "Requires an active device session or an allowed bearer token with the matching permission."
+          },
+          "404": {
+            "description": "Resource missing, expired, disabled or inaccessible."
+          },
+          "409": {
+            "description": "The active device changed or the project revision is stale."
+          },
+          "416": {
+            "description": "Requested byte range is unavailable."
+          },
+          "500": {
+            "description": "Unexpected server error."
+          },
+          "502": {
+            "description": "Upstream provider returned an unusable response."
+          },
+          "503": {
+            "description": "Server busy or optional service unavailable."
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/transcript": {
+      "post": {
+        "tags": [
+          "Optional processing"
+        ],
+        "operationId": "transcribeProject",
+        "summary": "Request a transcript",
+        "description": "Requires a device session from the library owning the project. Any Authorization header is rejected. Uses the configured service to transcribe audio mixed from all original tracks, including muted and trimmed sections. Times are approximate source seconds. A disabled service returns 503. Limited to six requests per minute per IP.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3000,
+                  "items": {
+                    "$ref": "#/components/schemas/Cue"
+                  }
+                },
+                "example": [
+                  {
+                    "start": 1.5,
+                    "end": 5.8,
+                    "text": "The release now supports local subtitles."
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/api/assist/plan": {
+      "post": {
+        "tags": [
+          "Optional processing"
+        ],
+        "operationId": "suggestHighlights",
+        "summary": "Request highlight suggestions",
+        "description": "Requires a device session. Any Authorization header is rejected. The provider receives numbered transcript lines and an optional instruction. The server maps suggestions to source times and returns up to six non-overlapping highlights without changing a project. A disabled service returns 503. Limited to 12 requests per minute per IP.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopbackSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Write"
+          },
+          {
+            "$ref": "#/components/parameters/Device"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              },
+              "example": {
+                "instruction": "Find the key change.",
+                "cues": [
+                  {
+                    "start": 0,
+                    "end": 6,
+                    "text": "The release now supports local subtitles."
+                  }
+                ]
+              }
+            }
+          },
+          "description": "Maximum request size 2 MiB, up to 3,000 cues and 90,000 cue text characters."
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "$ref": "#/components/schemas/Highlight"
+                  }
+                },
+                "example": [
+                  {
+                    "start": 0,
+                    "end": 6,
+                    "title": "Local subtitles",
+                    "reason": "The speaker introduces the new subtitle feature."
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/Unsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/Upstream"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/changelog": {
+      "get": {
+        "operationId": "listReleaseNotes",
+        "summary": "List server announcements in display order",
+        "tags": [
+          "Server"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Public plain-text entries published by the server operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 40,
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseNote"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The changelog is unavailable"
+          }
+        }
+      }
+    },
+    "/api/public/{id}/guide": {
+      "get": {
+        "tags": [
+          "Public links"
+        ],
+        "operationId": "readVideoGuide",
+        "summary": "Read published chapters and transcript",
+        "description": "Only explicitly published lines and chapters, in seconds from the beginning of the rendered file. Missing, expired, deleted or unpublished guides return 404.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ItemId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoGuide"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Stillcut API key",
+        "description": "Send the complete sc_ token using the Bearer scheme. Keys have exactly one of read, upload or projects. An invalid bearer is never replaced with a session on operations accepting keys."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-stillcut",
+        "description": "HTTPS device session from POST /api/library or POST /api/link. Host-only, HttpOnly, SameSite=Lax and Secure."
+      },
+      "loopbackSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "stillcut",
+        "description": "Device session cookie used for loopback HTTP only."
+      }
+    },
+    "parameters": {
+      "Write": {
+        "name": "x-stillcut",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "1"
+        },
+        "description": "Required on every POST, PATCH and DELETE. Browser Origin must match this host."
+      },
+      "Device": {
+        "name": "x-stillcut-device",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/DeviceId"
+        },
+        "description": "Optional expected device ID when using a session. A changed device returns 409. Ignored for bearer authentication."
+      },
+      "Name": {
+        "name": "x-stillcut-name",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "description": "A title of 1–100 characters encoded as UTF-8 then base64url without padding."
+      },
+      "FeedbackRead": {
+        "name": "x-stillcut-feedback",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "description": "Optional private UUID generated separately for this share, used to identify your own reaction and comments."
+      },
+      "FeedbackWrite": {
+        "name": "x-stillcut-feedback",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "description": "Private visitor UUID for this share, including when moderating as the owner."
+      },
+      "Range": {
+        "name": "Range",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "examples": [
+            "bytes=0-1023"
+          ]
+        },
+        "description": "Request a single range of bytes."
+      },
+      "ItemId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "description": "Shared upload ID."
+      },
+      "ProjectId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "description": "Private project ID."
+      },
+      "DeviceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/DeviceId"
+        },
+        "description": "Device ID returned in the library."
+      },
+      "KeyId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "description": "API key ID. This is separate from the secret bearer token."
+      },
+      "Kind": {
+        "name": "kind",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "image",
+            "video"
+          ]
+        },
+        "description": "Expected media type."
+      },
+      "Expiry": {
+        "name": "ttl",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/Expiry"
+        },
+        "description": "Lifetime in seconds. The default is no expiry."
+      },
+      "Ticket": {
+        "name": "ticket",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "description": "After a direct PUT, pass this one-time ticket from the same credential and purpose. Omit the file body in that case."
+      },
+      "Attachment": {
+        "name": "download",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "const": 1
+        },
+        "description": "Use exactly ?download=1 for a file attachment."
+      },
+      "MediaFile": {
+        "name": "file",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "clip.mp4",
+            "shot.png",
+            "preview.jpg"
+          ]
+        },
+        "description": "clip.mp4 for videos, shot.png for images, preview.jpg for either."
+      },
+      "ReleaseFile": {
+        "name": "file",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Exact name from the downloads array returned by GET /api/config."
+      }
+    },
+    "requestBodies": {
+      "Media": {
+        "required": false,
+        "description": "Send raw file bytes with the matching MIME type or application/octet-stream. Required unless a direct-upload ticket is supplied. Multipart form data is unsupported.",
+        "content": {
+          "image/png": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "image/jpeg": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "image/webp": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "video/mp4": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "video/quicktime": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "video/webm": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "application/octet-stream": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid parameters, file, title, configuration or quota.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          },
+          "text/plain": {
+            "schema": {
+              "type": "string",
+              "description": "Framework validation errors can be plain text."
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Requires an active device session or an allowed bearer token with the matching permission.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Missing write header or disallowed request origin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Missing": {
+        "description": "Resource missing, expired, disabled or inaccessible.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "The active device changed or the project revision is stale.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "Request or processed capture exceeds the applicable size limit.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          },
+          "text/plain": {
+            "schema": {
+              "type": "string",
+              "description": "Framework validation errors can be plain text."
+            }
+          }
+        }
+      },
+      "Unsupported": {
+        "description": "Expected an application/json body.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          },
+          "text/plain": {
+            "schema": {
+              "type": "string",
+              "description": "Framework validation errors can be plain text."
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "Unreadable media, invalid JSON fields, no speech detected or no usable highlights returned.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          },
+          "text/plain": {
+            "schema": {
+              "type": "string",
+              "description": "Framework validation errors can be plain text."
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "A Stillcut per-IP minute limit or an upstream processing quota has been reached. Wait before retrying.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "Unexpected server error.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Upstream": {
+        "description": "Upstream provider returned an unusable response.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Server busy or optional service unavailable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Timeout": {
+        "description": "Transcription exceeded the 850-second deadline. Try a shorter recording.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "StorageFull": {
+        "description": "Not enough space on the server.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "description": "Opaque resource identifier.",
+        "pattern": "^[A-Za-z0-9_-]{22}$",
+        "minLength": 22,
+        "maxLength": 22
+      },
+      "DeviceId": {
+        "type": "string",
+        "description": "Identifier of a paired device.",
+        "pattern": "^[A-Za-z0-9_-]{16}$",
+        "minLength": 16,
+        "maxLength": 16
+      },
+      "Timestamp": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Unix timestamp in seconds."
+      },
+      "Bytes": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Size in bytes."
+      },
+      "Title": {
+        "type": "string",
+        "description": "Whitespace is trimmed. Empty titles, control characters, directional overrides and isolates are rejected.",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "Expiry": {
+        "type": "integer",
+        "enum": [
+          0,
+          3600,
+          86400,
+          604800,
+          2592000
+        ],
+        "description": "Lifetime in seconds from the operation. Zero removes expiration."
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable message."
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Features": {
+        "type": "object",
+        "description": "Optional server processing services. The values identify the configured providers, without testing their availability.",
+        "properties": {
+          "transcript": {
+            "type": "string",
+            "enum": [
+              "off",
+              "whisper",
+              "openai"
+            ],
+            "description": "Transcribe original project audio."
+          },
+          "plan": {
+            "type": "string",
+            "enum": [
+              "off",
+              "ollama",
+              "openai"
+            ],
+            "description": "Suggest highlights from transcript lines."
+          }
+        },
+        "required": [
+          "transcript",
+          "plan"
+        ]
+      },
+      "StorageConfig": {
+        "type": "object",
+        "properties": {
+          "direct": {
+            "type": "boolean",
+            "description": "A direct-upload bucket is configured."
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Object storage origin.",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "direct",
+          "endpoint"
+        ]
+      },
+      "Config": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string",
+            "const": "Stillcut"
+          },
+          "origin": {
+            "type": "string",
+            "description": "Public origin used in share metadata.",
+            "format": "uri"
+          },
+          "webOrigin": {
+            "type": "string",
+            "description": "App and dashboard origin.",
+            "format": "uri"
+          },
+          "features": {
+            "$ref": "#/components/schemas/Features"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageConfig",
+            "description": "Only the object store origin is disclosed. Long-lived credentials stay on the server."
+          },
+          "operator": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "contact": {
+            "type": "string",
+            "description": "An empty string means no email is configured."
+          },
+          "uploadKey": {
+            "type": "boolean",
+            "description": "New libraries require the operator’s upload key."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1048576,
+            "description": "Maximum incoming bytes per upload.",
+            "maximum": 4294967296
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "description": "Video duration limit in seconds.",
+            "maximum": 14400
+          },
+          "libraryLimit": {
+            "type": "integer",
+            "minimum": 1048576,
+            "description": "Combined storage allowance for uploads, originals and edits.",
+            "maximum": 1099511627776
+          },
+          "maxItems": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Combined limit for live shares and private cloud projects per library."
+          },
+          "downloads": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "A file available under /downloads/."
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "Installed server version."
+          }
+        },
+        "required": [
+          "product",
+          "origin",
+          "webOrigin",
+          "features",
+          "storage",
+          "operator",
+          "location",
+          "contact",
+          "uploadKey",
+          "limit",
+          "seconds",
+          "libraryLimit",
+          "maxItems",
+          "downloads",
+          "version"
+        ]
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "$ref": "#/components/schemas/Title"
+          },
+          "video": {
+            "type": "boolean"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pixels."
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds. Zero for screenshots."
+          },
+          "bytes": {
+            "$ref": "#/components/schemas/Bytes"
+          },
+          "created": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expires": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedback": {
+            "type": "boolean",
+            "description": "When true, anyone with the link can read and post feedback."
+          },
+          "guideRevision": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{16}$",
+            "description": "Present when the owner has published chapters or a searchable transcript for this video."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "video",
+          "width",
+          "height",
+          "duration",
+          "bytes",
+          "created",
+          "expires",
+          "feedback"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "name": {
+            "type": "string",
+            "description": "Device label.",
+            "maxLength": 50
+          },
+          "current": {
+            "type": "boolean",
+            "description": "True for the requesting session."
+          },
+          "created": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "current",
+          "created"
+        ]
+      },
+      "Library": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "maxItems": 20
+          },
+          "used": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Bytes used by shared captures, thumbnails, cloud originals and saved snapshots."
+          }
+        },
+        "required": [
+          "items",
+          "devices",
+          "used"
+        ]
+      },
+      "OpenLibrary": {
+        "type": "object",
+        "properties": {
+          "accessKey": {
+            "type": "string",
+            "description": "Required only when starting a restricted library. Do not send this server secret as a bearer token.",
+            "writeOnly": true
+          },
+          "device": {
+            "type": "string",
+            "description": "Label for a new session. Trimmed to 50 characters."
+          }
+        }
+      },
+      "PairCode": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Single-use pairing code. Share it only with the intended device.",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "minLength": 12,
+            "maxLength": 12
+          },
+          "expires": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "code",
+          "expires"
+        ]
+      },
+      "LinkDevice": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "An active pairing code. Spaces are ignored.",
+            "minLength": 12
+          },
+          "device": {
+            "type": "string",
+            "description": "Label for the new session."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "Disconnected": {
+        "type": "object",
+        "properties": {
+          "disconnected": {
+            "type": "boolean",
+            "description": "True if the session used to make this request was removed."
+          }
+        },
+        "required": [
+          "disconnected"
+        ]
+      },
+      "LibraryDeleted": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "deleted"
+        ]
+      },
+      "Scope": {
+        "type": "string",
+        "description": "One permission per token. read lists shared uploads, upload publishes new media, projects manages private projects.",
+        "enum": [
+          "read",
+          "upload",
+          "projects"
+        ]
+      },
+      "IssueKey": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Trimmed label without control characters or directional overrides.",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Lifetime in days.",
+            "maximum": 365
+          }
+        },
+        "required": [
+          "label",
+          "scope",
+          "days"
+        ]
+      },
+      "IssuedKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "token": {
+            "type": "string",
+            "description": "Returned only at creation. Store privately.",
+            "pattern": "^sc_[A-Za-z0-9_-]{43}$",
+            "readOnly": true
+          },
+          "expires": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "expires"
+        ]
+      },
+      "Key": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "label": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "created": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expires": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "lastUsed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "scope",
+          "created",
+          "expires",
+          "lastUsed"
+        ]
+      },
+      "EditUpload": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Title"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ttl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Expiry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "description": "Allow feedback on this link."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clearFeedback": {
+            "type": "boolean",
+            "description": "Delete all existing comments and reactions on this link."
+          },
+          "guide": {
+            "$ref": "#/components/schemas/VideoGuide"
+          }
+        },
+        "description": "Omitted or null optional title, expiry or feedback values leave those settings unchanged. Use ttl 0 to remove expiry."
+      },
+      "Reaction": {
+        "type": "string",
+        "enum": [
+          "like",
+          "love",
+          "celebrate",
+          "funny",
+          "idea"
+        ],
+        "description": "Use null in a reaction change to clear the current reaction."
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Comment identifier.",
+            "pattern": "^[A-Za-z0-9_-]{16}$",
+            "minLength": 16,
+            "maxLength": 16
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "description": "Optional time in seconds for video."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "removable": {
+            "type": "boolean",
+            "description": "The viewer wrote this comment or owns the capture."
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "time",
+          "created",
+          "mine",
+          "removable"
+        ]
+      },
+      "Feedback": {
+        "type": "object",
+        "properties": {
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "maxItems": 100
+          },
+          "reactions": {
+            "type": "object",
+            "properties": {
+              "like": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Reaction count."
+              },
+              "love": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Reaction count."
+              },
+              "celebrate": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Reaction count."
+              },
+              "funny": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Reaction count."
+              },
+              "idea": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Reaction count."
+              }
+            },
+            "additionalProperties": false
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reaction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "comments",
+          "reactions",
+          "current"
+        ]
+      },
+      "ChangeFeedback": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "comment"
+              },
+              "text": {
+                "type": "string",
+                "description": "Trimmed comment.",
+                "minLength": 1,
+                "maxLength": 600
+              },
+              "time": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Optional video timestamp in seconds, up to the video duration. Omit for images."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "action",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "react"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Reaction"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "description": "Set one reaction per visitor. A missing or null value removes the reaction.",
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "delete"
+              },
+              "comment": {
+                "type": "string",
+                "description": "ID of a comment this visitor can remove.",
+                "pattern": "^[A-Za-z0-9_-]{16}$",
+                "minLength": 16,
+                "maxLength": 16
+              }
+            },
+            "required": [
+              "action",
+              "comment"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "privacy",
+              "copyright",
+              "abuse",
+              "safety",
+              "illegal",
+              "spam",
+              "other"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "5 to 2,000 characters after trimming.",
+            "minLength": 5,
+            "maxLength": 2000
+          },
+          "email": {
+            "type": "string",
+            "description": "Optional contact address. If nonempty it must contain @, use at most 254 bytes, and contain no whitespace or control characters.",
+            "maxLength": 254
+          }
+        },
+        "required": [
+          "item",
+          "reason",
+          "detail"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "type": "string",
+            "description": "Report receipt identifier.",
+            "pattern": "^[A-Za-z0-9_-]{14}$",
+            "minLength": 14,
+            "maxLength": 14
+          }
+        },
+        "required": [
+          "receipt"
+        ]
+      },
+      "TicketRequest": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "description": "Use media for a share or projects for a private original.",
+            "enum": [
+              "media",
+              "projects"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Exact byte length of the file."
+          }
+        },
+        "required": [
+          "purpose",
+          "bytes"
+        ]
+      },
+      "Ticket": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "url": {
+            "type": "string",
+            "description": "Short-lived signed PUT URL. Do not send Stillcut credentials to this host.",
+            "format": "uri"
+          },
+          "contentType": {
+            "type": "string",
+            "const": "application/octet-stream"
+          },
+          "expires": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "required": [
+          "ticket",
+          "url",
+          "contentType",
+          "expires"
+        ]
+      },
+      "ProjectSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "$ref": "#/components/schemas/Title"
+          },
+          "video": {
+            "type": "boolean"
+          },
+          "mime": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "video/mp4",
+              "video/quicktime",
+              "video/webm"
+            ]
+          },
+          "bytes": {
+            "$ref": "#/components/schemas/Bytes"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pixels."
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds. Zero for photos or when original duration is unavailable."
+          },
+          "created": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "updated": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Optimistic concurrency token. New projects start at 1."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "video",
+          "mime",
+          "bytes",
+          "width",
+          "height",
+          "duration",
+          "created",
+          "updated",
+          "revision"
+        ]
+      },
+      "Project": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProjectSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "snapshot": {
+                "$ref": "#/components/schemas/Snapshot"
+              }
+            },
+            "required": [
+              "snapshot"
+            ]
+          }
+        ]
+      },
+      "Thumb": {
+        "type": "string",
+        "description": "Empty string or a JPEG data URL. Maximum 420,000 UTF-8 bytes.",
+        "maxLength": 420000,
+        "pattern": "^(?:data:image/jpeg;base64,[A-Za-z0-9+/=]+|)$"
+      },
+      "Thumbnail": {
+        "type": "object",
+        "properties": {
+          "thumb": {
+            "$ref": "#/components/schemas/Thumb"
+          }
+        },
+        "required": [
+          "thumb"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "thumb": {
+            "$ref": "#/components/schemas/Thumb"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "static",
+              "motion"
+            ]
+          },
+          "clip": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 172800
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "maxItems": 128
+          },
+          "star": {
+            "type": "boolean"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": -5,
+                  "maximum": 5
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -5,
+                  "maximum": 5
+                },
+                "time": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 172800
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "time"
+              ]
+            }
+          },
+          "doc": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 172800
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 172800
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 12000
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "text"
+              ]
+            },
+            "maxItems": 4096
+          },
+          "importDetails": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "loom",
+                  "cap",
+                  "other"
+                ]
+              },
+              "fileName": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 100000
+              },
+              "transcript": {
+                "type": "string",
+                "maxLength": 800000
+              },
+              "chapters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "time": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 172800
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "time",
+                    "title"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "provider",
+              "fileName"
+            ]
+          }
+        },
+        "description": "Version 1 editor snapshot. New projects start with an empty object. Maximum serialized size is 1,900,000 UTF-8 bytes. Preserve additional fields when updating a project. The editor applies the Document schema and track checks before opening these edits."
+      },
+      "EditProject": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The current server revision."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Title"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Snapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "description": "Omit title or snapshot to leave it unchanged. A supplied object replaces the full snapshot."
+      },
+      "Cue": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Start time in seconds.",
+            "exclusiveMaximum": 172800
+          },
+          "end": {
+            "type": "number",
+            "description": "Exclusive end time in seconds.",
+            "exclusiveMinimum": 0,
+            "maximum": 172800
+          },
+          "text": {
+            "type": "string",
+            "description": "Spoken text, containing at least one non-whitespace character.",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "Source timeline in seconds. End must be after start. Supply cues in order without overlaps."
+      },
+      "PlanRequest": {
+        "type": "object",
+        "properties": {
+          "cues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cue"
+            },
+            "minItems": 1,
+            "maxItems": 3000,
+            "description": "One to 3,000 cues, ordered by start time without overlaps. Cue text is limited to 90,000 characters across all lines."
+          },
+          "instruction": {
+            "type": "string",
+            "description": "Describe the highlights to find.",
+            "maxLength": 900,
+            "default": ""
+          }
+        },
+        "required": [
+          "cues"
+        ],
+        "additionalProperties": false
+      },
+      "Highlight": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Start time in seconds.",
+            "exclusiveMaximum": 172800
+          },
+          "end": {
+            "type": "number",
+            "description": "Exclusive end time in seconds.",
+            "maximum": 172800,
+            "exclusiveMinimum": 0
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 90
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "title",
+          "reason"
+        ],
+        "description": "One proposed clip on the source timeline, aligned to the selected transcript lines."
+      },
+      "Clip": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 172800
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 172800
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 16
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "muted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end",
+          "speed",
+          "volume",
+          "muted"
+        ],
+        "description": "Source range in seconds with end greater than start. Consecutive clips play back in array order."
+      },
+      "Caption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 172800
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 172800
+          },
+          "x": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "y": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 96
+          },
+          "background": {
+            "type": "string",
+            "maxLength": 96
+          },
+          "size": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "none",
+              "fade",
+              "rise",
+              "pop"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end",
+          "x",
+          "y",
+          "text",
+          "color",
+          "background",
+          "size"
+        ]
+      },
+      "Zoom": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 172800
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 172800
+          },
+          "x": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "y": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "ease": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "tiltX": {
+            "type": "number",
+            "minimum": -80,
+            "maximum": 80
+          },
+          "tiltY": {
+            "type": "number",
+            "minimum": -80,
+            "maximum": 80
+          },
+          "rotate": {
+            "type": "number",
+            "minimum": -3600,
+            "maximum": 3600
+          },
+          "auto": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end",
+          "x",
+          "y",
+          "scale",
+          "ease"
+        ]
+      },
+      "Annotation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "x": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "y": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "pen",
+              "arrow",
+              "box",
+              "ellipse",
+              "highlighter",
+              "pin",
+              "text",
+              "redact",
+              "pixelate"
+            ]
+          },
+          "size": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 2000
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 96
+          },
+          "fill": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "x2": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "y2": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": -5,
+                  "maximum": 5
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -5,
+                  "maximum": 5
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "type",
+          "size",
+          "color"
+        ],
+        "description": "Pen and highlighter annotations require a nonempty points array.",
+        "if": {
+          "properties": {
+            "type": {
+              "enum": [
+                "pen",
+                "highlighter"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "points"
+          ],
+          "properties": {
+            "points": {
+              "type": "array",
+              "minItems": 1
+            }
+          }
+        }
+      },
+      "Background": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "none",
+              "color",
+              "gradient",
+              "image"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 96
+          },
+          "end": {
+            "type": "string",
+            "maxLength": 96
+          },
+          "angle": {
+            "type": "number",
+            "minimum": -3600,
+            "maximum": 3600
+          },
+          "image": {
+            "type": "string",
+            "description": "Built-in local wallpaper path or a base64 JPEG, WebP or PNG data URL.",
+            "pattern": "^(?:/(?:glacier\\.svg|iris\\.svg|ember\\.svg|tide\\.svg|valley\\.webp|summit\\.webp)|data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+|)$"
+          },
+          "blur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "noise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "type",
+          "color",
+          "end",
+          "angle",
+          "blur",
+          "noise"
+        ]
+      },
+      "Document": {
+        "type": "object",
+        "properties": {
+          "crop": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": -5,
+                "maximum": 5
+              },
+              "y": {
+                "type": "number",
+                "minimum": -5,
+                "maximum": 5
+              },
+              "width": {
+                "type": "number",
+                "minimum": 0.000001,
+                "maximum": 1.001
+              },
+              "height": {
+                "type": "number",
+                "minimum": 0.000001,
+                "maximum": 1.001
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ]
+          },
+          "ratio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "padding": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 49
+          },
+          "radius": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
+          },
+          "border": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "borderColor": {
+            "type": "string",
+            "maxLength": 96
+          },
+          "shadow": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 150
+          },
+          "background": {
+            "$ref": "#/components/schemas/Background"
+          },
+          "frame": {
+            "type": "string",
+            "enum": [
+              "none",
+              "mac",
+              "browser"
+            ]
+          },
+          "frameTitle": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "watermark": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "rotate": {
+            "type": "number",
+            "minimum": -3600,
+            "maximum": 3600
+          },
+          "tiltX": {
+            "type": "number",
+            "minimum": -80,
+            "maximum": 80
+          },
+          "tiltY": {
+            "type": "number",
+            "minimum": -80,
+            "maximum": 80
+          },
+          "x": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "y": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 20
+          },
+          "clips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Clip"
+            },
+            "minItems": 1,
+            "maxItems": 4096
+          },
+          "captions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Caption"
+            },
+            "minItems": 0,
+            "maxItems": 4096
+          },
+          "zooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Zoom"
+            },
+            "minItems": 0,
+            "maxItems": 4096
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Annotation"
+            },
+            "minItems": 0,
+            "maxItems": 4096
+          }
+        },
+        "required": [
+          "crop",
+          "ratio",
+          "padding",
+          "radius",
+          "border",
+          "borderColor",
+          "shadow",
+          "background",
+          "frame",
+          "frameTitle",
+          "watermark",
+          "rotate",
+          "tiltX",
+          "tiltY",
+          "x",
+          "y",
+          "scale",
+          "clips",
+          "captions",
+          "zooms",
+          "annotations"
+        ],
+        "description": "Shape required to reopen the project in Stillcut. The HTTP server performs structural checks and the editor additionally validates these fields. Each track needs unique IDs. Combined playback length cannot exceed 172,800 seconds."
+      },
+      "ReleaseNote": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "date",
+          "title",
+          "changes"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]{1,32}$"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 360
+            }
+          }
+        }
+      },
+      "VideoGuide": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{16}$",
+            "description": "The version of the published guide. Omit for a new guide. Include the current value to edit or delete it."
+          },
+          "chapters": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "$ref": "#/components/schemas/Title"
+                },
+                "time": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "title",
+                "time"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Unique start times inside the recording, in ascending order."
+          },
+          "cues": {
+            "type": "array",
+            "maxItems": 3000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Start time in seconds.",
+                  "exclusiveMaximum": 172800
+                },
+                "end": {
+                  "type": "number",
+                  "description": "Exclusive end time in seconds.",
+                  "exclusiveMinimum": 0,
+                  "maximum": 172800
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Spoken text, containing at least one non-whitespace character.",
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "maxLength": 512
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "text"
+              ],
+              "additionalProperties": false,
+              "description": "Times in the final, published recording. Use non-overlapping lines in ascending order."
+            }
+          }
+        },
+        "required": [
+          "chapters",
+          "cues"
+        ],
+        "additionalProperties": false,
+        "description": "Public optional companion to one recording. Limit 512 KiB including JSON formatting and revision. The media itself is unchanged."
+      }
+    },
+    "headers": {
+      "SetCookie": {
+        "description": "Host-only, HttpOnly device cookie, or an expired cookie on disconnect.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Length": {
+        "description": "Byte length of the returned entity.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "Range": {
+        "description": "Returned range and total size in bytes.",
+        "schema": {
+          "type": "string",
+          "examples": [
+            "bytes 0-1023/120321"
+          ]
+        }
+      },
+      "AcceptRanges": {
+        "description": "Supported range unit.",
+        "schema": {
+          "type": "string",
+          "examples": [
+            "bytes"
+          ]
+        }
+      }
+    }
+  }
+}

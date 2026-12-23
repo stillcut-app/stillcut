@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <radialGradient id="sky" cx=".2" cy=".2" r="1.1"><stop stop-color="#c5aaff"/><stop offset=".35" stop-color="#8461ff"/><stop offset=".64" stop-color="#3437b4"/><stop offset="1" stop-color="#0b0c41"/></radialGradient>
+ <linearGradient id="silk" x1=".05" y1=".33" x2=".28" y2=".79"><stop stop-color="#fdd1ff"/><stop offset=".16" stop-color="#d189ff"/><stop offset=".49" stop-color="#5852ff"/><stop offset="1" stop-color="#241669"/></linearGradient>
+ <linearGradient id="petal" x1=".28" y1=".16" x2=".61" y2=".93"><stop stop-color="#fff0ff"/><stop offset=".1" stop-color="#d68cff"/><stop offset=".37" stop-color="#8f55fa"/><stop offset=".63" stop-color="#3036cd"/><stop offset="1" stop-color="#070d47"/></linearGradient>
+ <linearGradient id="ice" x1=".62" y1=".19" x2=".75" y2=".83"><stop stop-color="#d7e4ff"/><stop offset=".24" stop-color="#948dff"/><stop offset=".54" stop-color="#504af6"/><stop offset="1" stop-color="#0d143d"/></linearGradient>
+ <filter id="fog"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<path d="M0 0H1920V1200H0Z" fill="url(#sky)"/>
+<path d="M-130 1100C113 4 1362 588 1336-123C1556 248 1320 499 784 702S-144 1374-130 1100Z" fill="url(#silk)"/>
+<path d="M-99 1001C321 214 1217 1154 1656-249C2064 78 1967 495 1734 703C998 1278 840 802 491 950S-267 1500-99 1001Z" fill="url(#petal)"/>
+<path d="M-32 1210C109 690 963 1046 1316 610S1664 1 1845-217C1841 1004 1551 931 883 1181L557 1457Z" fill="url(#ice)" filter="url(#fog)"/>
+<path d="M342 1428C639 926 1197 1083 1522 720S1900-190 2087-209C2014 642 2128 628 1765 1293Z" fill="url(#silk)"/>
+<path d="M739 1337C1302 1005 1502 1287 1998 432L2092 1381Z" fill="url(#ice)"/>
+</svg>

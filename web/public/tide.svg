@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="air" x2="0" y2="1"><stop stop-color="#39b4ca"/><stop offset=".48" stop-color="#c1ecdc"/><stop offset=".92" stop-color="#f6ddb5"/></linearGradient>
+ <radialGradient id="haze"><stop stop-color="#fffae7"/><stop offset=".44" stop-color="#ffe4aa" stop-opacity=".85"/><stop offset="1" stop-color="#ffe4aa" stop-opacity="0"/></radialGradient>
+ <linearGradient id="bank" x1=".2" y1=".25" x2=".9" y2=".75"><stop stop-color="#288e98"/><stop offset="1" stop-color="#bde3bc"/></linearGradient>
+ <linearGradient id="far" x1=".6" y1="0" x2=".25" y2="1"><stop stop-color="#157779"/><stop offset="1" stop-color="#7cceaa"/></linearGradient>
+ <linearGradient id="hill" x1=".2" y1="0" x2=".8" y2=".85"><stop stop-color="#047779"/><stop offset="1" stop-color="#1b4858"/></linearGradient>
+ <linearGradient id="shore" x1=".48" y1=".2" x2=".75" y2="1"><stop stop-color="#044655"/><stop offset="1" stop-color="#092b46"/></linearGradient>
+</defs>
+<path fill="url(#air)" d="M0 0H1920V1200H0Z"/>
+<circle fill="url(#haze)" cx="1420" cy="311" r="616"/>
+<circle fill="#fffbe5" opacity=".92" cx="1420" cy="311" r="135"/>
+<path fill="url(#bank)" d="M0 225C414 353 473 229 789 385C1277 633 1541 470 1920 411V1200H0Z"/>
+<path fill="url(#far)" d="M1920 290C1311 388 1221 582 901 544C362 467 412 540 0 611V1200H1920Z"/>
+<path fill="url(#hill)" d="M0 441C460 444 565 815 1461 770C1736 773 1869 760 1920 794V1200H0Z"/>
+<path fill="url(#hill)" d="M1920 448C1467 484 1226 929 399 939Q200 920 0 866V1200H1920Z"/>
+<path fill="url(#shore)" d="M0 815C409 756 572 1030 1163 1088C1641 1137 1756 893 1920 915V1200H0Z"/>
+</svg>

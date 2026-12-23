@@ -1,0 +1,176 @@
+.st-private .pr-intro,
+.st-private .pr-top,
+.st-private .pr-heading,
+.st-private .pr-coverage,
+.st-private .pr-top button,
+.st-private .pr-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-private .pr-intro {
+  gap: 13px;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.st-private .pr-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 45px;
+  width: 45px;
+  border-radius: 13px;
+  background: var(--wash);
+  color: var(--blue);
+}
+.st-private .pr-message,
+.st-private .pr-intro small,
+.st-private .pr-note,
+.st-private .pr-warning {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.st-private .pr-intro small {
+  display: block;
+  margin-top: 6px;
+}
+.st-private.has-review {
+  width: min(810px, calc(100vw - 24px));
+}
+.st-private.has-review .dialog-heading {
+  margin-bottom: 6px;
+}
+.st-private .pr-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 218px;
+  gap: 14px;
+  margin-top: 10px;
+}
+.st-private .pr-image {
+  position: relative;
+  height: clamp(200px, 40dvh, 378px);
+  overflow: hidden;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.st-private .pr-image :is(canvas, svg) {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.st-private .pr-choices {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: clamp(200px, 40dvh, 378px);
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+}
+.st-private .pr-top,
+.st-private .pr-heading,
+.st-private .pr-coverage {
+  justify-content: space-between;
+}
+.st-private .pr-top {
+  color: var(--muted);
+  font-size: 13px;
+}
+.st-private .pr-heading,
+.st-private .pr-coverage {
+  padding: 8px 12px;
+}
+.st-private .pr-heading {
+  border-bottom: 1px solid var(--line);
+  font-weight: 560;
+}
+.st-private .pr-coverage {
+  border-top: 1px solid var(--line);
+}
+.st-private .pr-coverage select {
+  height: 31px;
+  font-size: 13px;
+}
+.st-private .pr-top button,
+.st-private .pr-heading button {
+  border-radius: 7px;
+  min-height: 28px;
+  padding: 0 6px;
+  color: var(--blue);
+  font-weight: 530;
+}
+.st-private .pr-top button:hover,
+.st-private .pr-top button[aria-pressed='true'],
+.st-private .pr-heading button:hover {
+  background: var(--wash);
+}
+.st-private .pr-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  min-height: 0;
+}
+.st-private .pr-list label {
+  padding: 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  min-height: 37px;
+  line-height: 1.25;
+}
+.st-private .pr-list label:hover,
+.st-private .pr-list label:focus-within {
+  background: var(--soft);
+}
+.st-private .pr-list input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--primary);
+}
+.st-private .pr-list label:has(input:disabled) {
+  cursor: default;
+  color: var(--muted);
+}
+.st-private .pr-list small {
+  display: block;
+  color: var(--warning);
+  margin-top: 3px;
+}
+.st-private .pr-list .pr-uncovered,
+.st-private .pr-warning {
+  color: var(--warning);
+}
+.st-private :is(.pr-note, .pr-warning, .error-text) {
+  margin-top: 12px;
+}
+.st-private .dialog-actions {
+  margin-top: 16px;
+}
+@media (max-width: 640px) {
+  .st-private.has-review {
+    padding: 16px;
+  }
+  .st-private .pr-content {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .st-private .pr-image {
+    height: clamp(105px, 25dvh, 240px);
+  }
+  .st-private .pr-choices {
+    max-height: clamp(142px, 28dvh, 242px);
+  }
+}

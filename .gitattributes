@@ -1,0 +1,17 @@
+* text=auto
+*.command text eol=lf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+*.rs text eol=lf
+*.mjs text eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.icns binary
+*.ico binary
+*.mp4 binary
+
+# Preserve original upstream licensing text exactly as received.
+desktop/licenses/** -text -whitespace
+docs/licenses/** -text -whitespace
+web/public/third-party.txt -text -whitespace

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="sky" x1="0" y1="0" x2="1" y2=".38"><stop stop-color="#75cfff"/><stop offset=".75" stop-color="#3a8ac9"/><stop offset="1" stop-color="#174f8b"/></linearGradient>
+ <linearGradient id="dawn" x1=".2" y1="0" x2=".42" y2=".9"><stop stop-color="#fffab4"/><stop offset=".19" stop-color="#ffcd52"/><stop offset=".62" stop-color="#ff8f20"/><stop offset="1" stop-color="#be3119"/></linearGradient>
+ <linearGradient id="day" x1=".5" y1="0" x2=".68" y2="1"><stop stop-color="#fff793"/><stop offset=".32" stop-color="#ffbe1d"/><stop offset=".67" stop-color="#ff9010"/><stop offset="1" stop-color="#d94b22"/></linearGradient>
+ <linearGradient id="ridge" x1="0" y1="0" x2=".72" y2=".67"><stop stop-color="#ffeb81"/><stop offset=".4" stop-color="#f8a11e"/><stop offset=".88" stop-color="#f16615"/><stop offset="1" stop-color="#af3017"/></linearGradient>
+ <linearGradient id="wave" x1="0" y1=".1" x2=".05" y2="1"><stop stop-color="#5ca4d4"/><stop offset=".5" stop-color="#3175b1"/><stop offset="1" stop-color="#134881"/></linearGradient>
+ <filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="13"/></filter>
+ <filter id="edge" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0H1920V1200H0Z"/>
+<g filter="url(#soft)">
+ <path fill="url(#dawn)" d="M-120 295C270 299 342-245 924-182S1477 648 2030-207V1340H-120Z"/>
+ <path fill="url(#day)" d="M97 268C254 207 326-120 778-156S1550 410 2110-74L1880 1092 50 919Z"/>
+</g>
+<g filter="url(#edge)">
+ <path fill="url(#ridge)" d="M-150 279C363 96-12-66 640-116C204 74-15 263 489 411C1257 637 1302 1225 2045 1210L2080 1420-165 1468Z"/>
+ <path fill="url(#dawn)" d="M-230 391C106 1309 1782 1107 2199 1739L-104 1537Z"/>
+ <path fill="url(#day)" d="M1910 102C1643 332 1527 432 1781 700L2179 1009 2128-114Z"/>
+</g>
+<path fill="url(#wave)" filter="url(#soft)" d="M-120 778C183 1054 522 1011 894 1354H-120Z"/>
+</svg>

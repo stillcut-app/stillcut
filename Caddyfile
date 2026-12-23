@@ -1,0 +1,6 @@
+{$STILLCUT_DOMAIN} {$STILLCUT_WEB_ORIGIN} {
+	encode zstd gzip
+	reverse_proxy app:4123 {
+		header_up X-Real-IP {remote_host}
+	}
+}

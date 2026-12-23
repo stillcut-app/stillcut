@@ -1,0 +1,236 @@
+/* Keep the existing Background row, including its separate fold button. */
+.looks-entry {
+  position: relative;
+}
+.looks-trigger,
+.looks-head,
+.looks-add,
+.looks-back,
+.look-replace,
+.looks-loading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.looks-trigger,
+.looks-add {
+  border-radius: 6px;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.looks-trigger {
+  position: absolute;
+  right: 23px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.looks-trigger svg,
+.looks-add {
+  color: var(--blue);
+}
+.looks-trigger:hover,
+.looks-add:hover {
+  color: var(--blue);
+  background: var(--wash);
+}
+.looks-loading {
+  justify-content: center;
+  min-height: 76px;
+  color: var(--muted);
+}
+.looks-picker {
+  grid-column: 1 / -1;
+  min-width: 0;
+  animation: inspector-in 150ms var(--ease);
+}
+.ins-scroll:has(.looks-picker) {
+  scroll-padding-top: 52px;
+}
+.looks-add:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.looks-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+  justify-content: space-between;
+  padding: 10px 0;
+  margin-bottom: 4px;
+}
+.looks-back {
+  font-size: 13.5px;
+  min-height: 27px;
+  margin-left: -3px;
+  padding-inline: 2px 6px;
+  border-radius: 7px;
+}
+.looks-back svg {
+  color: var(--muted);
+}
+.looks-back:hover {
+  background: var(--shade);
+}
+.looks-picker h3 {
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--muted);
+  margin: 0 0 10px;
+  letter-spacing: -0.01em;
+}
+.looks-grid + h3 {
+  border-top: 1px solid var(--st-edge);
+  margin-top: 13px;
+  padding-top: 14px;
+}
+.looks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px 9px;
+}
+.look-tile {
+  position: relative;
+  min-width: 0;
+}
+.look-apply {
+  display: block;
+  width: 100%;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--muted);
+}
+.look-sample {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1.6;
+  width: 100%;
+  background-color: var(--soft);
+  background-image: repeating-conic-gradient(#8881 0% 25%, transparent 0% 50%);
+  background-size: 12px 12px;
+  border-radius: 8px;
+  transition:
+    box-shadow 150ms,
+    transform 150ms var(--ease);
+}
+.look-sample::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #14192412;
+}
+.look-sample img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.look-sample i {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  width: 17px;
+  height: 17px;
+  border: 1px solid #fff9;
+  background: var(--picked);
+  color: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #16244126;
+}
+.look-sample i svg {
+  stroke-width: 3;
+}
+.look-apply[aria-pressed='true'] .look-sample {
+  box-shadow:
+    0 0 0 1px var(--card),
+    0 0 0 2.5px var(--picked);
+}
+.look-apply[aria-pressed='true'] {
+  color: var(--blue);
+}
+.look-apply:hover .look-sample {
+  transform: translateY(-1px);
+}
+.look-name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 24px;
+  margin: 2px 2px 0;
+}
+.look-tile.saved .look-name {
+  margin-right: 24px;
+}
+.look-tile .icon-btn {
+  position: absolute;
+  bottom: 0;
+  right: -2px;
+  width: 24px;
+  height: 24px;
+}
+.look-form {
+  display: grid;
+  grid-template-columns: 28% minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+}
+.look-dialog .dialog-actions .danger {
+  margin-right: auto;
+}
+.look-dialog .sub {
+  font-size: 13px;
+}
+.look-replace {
+  font-size: 13px;
+  gap: 8px;
+}
+.look-replace input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+@media (max-width: 1024px) and (orientation: portrait), (max-width: 570px) and (min-height: 500px) {
+  .looks-grid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  }
+  .looks-head {
+    padding-block: 4px 8px;
+  }
+  .looks-trigger,
+  .looks-back,
+  .looks-add {
+    font-size: 13px;
+    height: 31px;
+  }
+  .look-tile .icon-btn {
+    width: 30px;
+    height: 29px;
+  }
+  .look-name {
+    line-height: 29px;
+  }
+  .look-tile.saved .look-name {
+    margin-right: 29px;
+  }
+}
+@media (orientation: portrait) and (max-height: 690px) {
+  .ins-group:has(.fill-choices) .looks-entry .ins-fold {
+    padding-right: 29px;
+    gap: 2px;
+  }
+  .ins-group:has(.fill-choices) .looks-trigger {
+    right: 0;
+  }
+  .ins-group:has(.fill-choices) .looks-trigger span {
+    display: none;
+  }
+}

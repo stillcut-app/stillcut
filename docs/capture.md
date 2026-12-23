@@ -1,0 +1,70 @@
+# Capture controls
+
+Stillcut has a compact recorder for native desktop and a web version that uses the browser’s built-in permissions. Photos, videos and screen captures can also be imported from the library.
+
+## First desktop launch
+
+The welcome screen offers a sample project, a short setup or **Skip**. The permissions step reads existing access and requests a permission only when you choose **Allow**. Microphone and camera are optional. If macOS blocks a source, choose **Settings**, enable Stillcut and return to check access again. Reopen Stillcut if macOS asks. On Windows and Linux, **On use** means your system handles the source when you use it.
+
+Open **Settings → General → Review setup** to revisit permissions and shortcuts. Web users go directly to the library.
+
+## Take a screenshot
+
+Choose **Screenshot**. In the desktop app, click the source name on the preview to select a specific display or window. The illustration changes with your selected source. A preview appears only after you choose one. In a browser, **Preview screen** and **Preview window** open the system source chooser. The browser has the final say on which surfaces appear there. Use **Stop preview** to end an active preview.
+
+- **Area** freezes the display. Drag to select, move the selection by dragging inside it and resize it with the handles. The selection label shows the resulting image dimensions.
+- **Display** and **Window** take the selected image straight to your chosen next action.
+- **Camera** takes a photo. Camera access needs your permission and a compatible browser or webview.
+
+In **Options**, choose a delay and the action to take when auto-upload is off. Open the editor, copy an image, or pick a save destination. Selection guides and the pixel-size label can be hidden. The action and display preferences stay on this device. Microphone and capture-source permissions are not requested just by opening Stillcut.
+
+### Area shortcuts
+
+| Control | Action |
+| --- | --- |
+| ⌘/Ctrl + A | Select the full source |
+| Arrows, with Shift for larger steps | Move the selection by 1 or 10 source pixels |
+| Alt/Option + arrows | Resize the right and bottom edges. Hold Shift for larger steps. |
+| V, A, R, P, H, B, T | Move, arrow, rectangle, pen, highlight, redact, text |
+| ⌘/Ctrl + Z, then Shift with the same keys | Undo, redo |
+| ⌘/Ctrl + C or S | Copy or save the cropped and annotated image |
+| Enter | Use the primary action shown in the selection toolbar |
+| Escape | Close the palette or cancel the capture |
+
+The solid rectangle tool permanently covers pixels in the rasterized selection. Highlighter and pen marks are not privacy controls. Check the image before sending a link.
+
+## Record video
+
+Choose **Record**, then choose your source. Click the resolution and frame rate to open recording options. A fresh setup uses 1080p and **Auto**. A manual selection stays on this device. The selected frame rate is a target. Actual dimensions, smoothness and compression depend on the source, platform and hardware.
+
+- **Auto** follows the selected display. macOS, Windows and local X11 can request up to 120 fps through 1440p on high-refresh screens. A 4K target, remote X11 or an unknown refresh rate limits Auto to at most 60 fps. Wayland tops out at 30 fps.
+- On Windows and X11, Auto also leaves room for software encoding. Select a manual rate to override this estimate. If the full screen exceeds 2560 × 1440 pixels, choose a smaller area to unlock rates above 60 fps. The recorder checks the area size when you finish selecting it. If motion stutters, try 60 or 30 fps. A slower display temporarily limits your saved preference.
+- Web and camera recordings request up to 120 fps. The browser and camera negotiate the available rate. The small camera overlay requests up to 30 fps independently of the screen recording.
+- **Video quality** sets encoder targets in the browser, for camera recordings, and on Windows and Linux. Choose **High** for detail, **Balanced** for everyday clips, or **Compact** for smaller files. Browser targets scale with the frame rate and output dimensions, including the selected area. For macOS screen recording, ScreenCaptureKit manages H.264 compression. Choose a lower resolution before recording or adjust quality when exporting in the editor.
+
+### Source and audio controls
+
+- The screen, a window or a selected region can be recorded. An area capture waits for **Record area**.
+- Microphone audio and system audio have separate switches when supported. In browsers, enable sound in the sharing prompt too. Availability varies by platform and chosen source. Stillcut shows a warning when a selected source has no audio track.
+- On macOS and Windows, turn on **Microphone** and open **Recording options → Microphone input** to pick a device. On Windows, **System audio** includes every app and notification on the default output, even for a single window. See [Windows and Linux recording](desktop.md#windows-and-linux-recording).
+- **Camera overlay** adds a circle to the bottom right of the video. On macOS, Windows and local X11, turn it on, choose a camera, then use **Record screen + camera** or the matching window or area button. The camera starts with the recording and stops during a pause. It stays off on the next take. Tray commands and shortcuts always start without a camera. On a Mac, wait for Stillcut to finish adding the overlay after you stop.
+- A desktop overlay is part of the finished video and uses up to 60 fps for the screen. Microphone and system sound remain separate choices. If auto-upload is on, a successful take shares the video including your camera. Turn off auto-upload to review it first.
+- The web recorder also supports camera overlays. Camera-only recording is available on compatible devices.
+- **Show cursor** includes the pointer in the original footage. Some browsers and compositors control cursor visibility themselves.
+- **Editable cursor** saves the pointer’s movement for editing and keeps it out of the original video. **Highlight clicks** draws indicators at left-button presses. **Suggest click zooms** uses those click locations to propose zooms in the editor. These three options start off and are available for display and area recordings on macOS, Windows and local X11. Choose each one separately.
+- Stillcut samples the pointer only while actively recording. It hides the editable pointer outside your chosen area and across pauses. It saves relative positions and timing, with no keyboard input or absolute desktop coordinates.
+- Pause, resume, stop or discard from the visible controls. Available controls vary by build and platform. Desktop shortcuts are **⌘/Ctrl + Shift + 2** for an area screenshot and **⌘/Ctrl + Shift + 6** to start or stop recording. Another application or the OS may reserve a shortcut. Use the tray or launcher if that happens.
+
+Keep the browser tab open while recording. A busy device or background tab can throttle composition, especially a camera overlay. In browsers without screen-sharing support, take a screenshot or recording through the device’s own controls, then choose the file in Stillcut. The available camera controls still work independently.
+
+## Share deliberately
+
+Auto-upload is a separate, explicit preference. When enabled, finishing a capture creates an unlisted link. Anyone with that link can access the file. **Edit**, **Copy image** and **Save image** in the area toolbar remain local alternatives. For an area capture, Stillcut exports the selected pixels, including any marks you made. It never uses the full frozen source as the upload when you select a region.
+
+For automatic sharing, Stillcut renders the editable cursor and click indicators into the video on your device before uploading it. This can take extra time. Choose **Edit** first if you want to review the overlays or adjust a suggested zoom.
+
+## Implementation and verification
+
+The selected display’s native preview is a single on-demand thumbnail. Desktop capture commands, session lifetimes and cache paths are handled by the Rust app. The web recorder uses the original video track for unmodified captures. Area recording rasterizes the selected region into a new frame before encoding. On compatible Chromium builds it uses an incoming frame stream, with a timed canvas fallback elsewhere. The microphone and source audio are mixed into a single track when both are available. Captures are stopped on completion, cancellation or unmount.
+
+To verify from the project directory, install dependencies, FFmpeg and the desired Playwright browser. Run `node tests/capture-browser.mjs` for Chromium or `STILLCUT_CAPTURE_BROWSER=webkit node tests/capture-browser.mjs` for WebKit. Set `STILLCUT_CAPTURE_PREVIEWS` to an output directory for optional screenshots. Tests use synthetic video and audio streams. They decode a cropped recording, verify redaction, inspect frame rate requests and compression targets, and simulate Tauri commands. With the production web and server builds available, `node tests/onboarding.mjs` checks setup and permission handling using simulated platform responses. Hardware permissions, actual frame rates and OS capture still require device testing.

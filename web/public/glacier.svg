@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="sky" x2=".95" y2=".6"><stop stop-color="#4eaeff"/><stop offset=".45" stop-color="#c6efff"/><stop offset=".74" stop-color="#ffedd3"/><stop offset="1" stop-color="#4eaeff"/></linearGradient>
+ <linearGradient id="crest" x1=".2" y1=".1" x2=".58" y2=".72"><stop stop-color="#ffedd3"/><stop offset=".36" stop-color="#83d3ff"/><stop offset=".7" stop-color="#1c82ea"/><stop offset="1" stop-color="#003694"/></linearGradient>
+ <linearGradient id="wave" x1=".08" y1="0" x2=".88" y2=".66"><stop stop-color="#689bff"/><stop offset=".42" stop-color="#83d3ff"/><stop offset=".72" stop-color="#075ddb"/><stop offset="1" stop-color="#003694"/></linearGradient>
+ <linearGradient id="edge" x1="0" x2=".12" y2=".82"><stop stop-color="#4eaeff"/><stop offset=".56" stop-color="#c6efff"/><stop offset=".8" stop-color="#4eaeff"/><stop offset="1" stop-color="#003694"/></linearGradient>
+ <filter id="soft" x="-8%" y="-8%" width="116%" height="116%"><feGaussianBlur stdDeviation="12"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0h1920v1200H0z"/>
+<g filter="url(#soft)">
+ <path fill="url(#crest)" d="M-120 740C295 745 513 -332 1340 -130c468 115 379 638 760 502v1050H-120Z"/>
+ <path fill="url(#wave)" d="M-160 920C140 135 773 282 1250 360s558 227 855-184v1240H-165Z"/>
+ <path fill="url(#edge)" d="M-180 410C90 32 362 960 1170 960c368 0 676-317 910-522v934H-180Z"/>
+ <path fill="url(#wave)" d="M-232 1045C516 547 575 1669 2130 706v765H-232Z"/>
+</g></svg>

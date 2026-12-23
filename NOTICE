@@ -1,0 +1,20 @@
+Stillcut
+Copyright 2026 Stillcut contributors
+
+Original code and artwork are licensed under Apache License 2.0.
+The Stillcut name and logo identify the project. This license does not
+grant permission to represent a modified product as an official build.
+
+The example landscape photograph in valley.webp and demonstration media
+is by Karsten Winegeart on Unsplash, under the Unsplash License.
+https://unsplash.com/photos/wooden-huts-in-dolomites-meadow-kqwRj8HLTes
+https://unsplash.com/license
+
+KDE Plasma wallpapers and previews, CC BY-SA 4.0
+Altai by Alesya Khoteeva, Honeywave by Ken Vermette and Ice Cold by Santiago Cézar
+https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/tree/v6.2.0
+https://creativecommons.org/licenses/by-sa/4.0/
+
+See docs/credits.md and web/public/third-party.txt for third-party
+software, fonts, media and license terms. Windows packages carry the
+applicable Microsoft WebView2 loader notices.

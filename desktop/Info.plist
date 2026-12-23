@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>NSScreenCaptureUsageDescription</key><string>Take a screenshot or record the window, display, or area you choose. Uploads are optional.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Include your microphone in a recording when you turn it on.</string>
+  <key>NSCameraUsageDescription</key><string>Record video from your selected camera.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Include sound from your apps when you enable system audio.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Connect to your self-hosted Stillcut server.</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>

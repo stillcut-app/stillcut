@@ -1,0 +1,24 @@
+.sc-dialog.wp-sheet{width:min(580px,calc(100vw - 24px))}
+.wp-sheet>.sc-options{width:100%;margin-bottom:16px}
+.wp-sheet>.sc-options button{flex:1;padding-inline:5px}
+.wp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 12px;max-height:min(45vh,390px);overflow-y:auto;padding:3px;scrollbar-width:thin}
+.wp-tile{min-width:0;display:grid;gap:6px;align-content:start;text-align:left;border-radius:10px;font-size:13px;font-weight:530;transition:opacity .15s}
+.wp-tile>span{display:grid;place-items:center;position:relative;overflow:hidden;border-radius:10px;background:var(--soft);aspect-ratio:1.55;transition:box-shadow .16s}
+.wp-tile>span img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform .18s ease-out}
+.wp-tile>span img+svg{z-index:1;color:white;filter:drop-shadow(0 1px 3px #16244285)}
+.wp-tile[aria-pressed=true]>span{box-shadow:0 0 0 1px var(--card),0 0 0 3px var(--primary)}
+.wp-tile b,.wp-tile small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit}
+.wp-tile small{margin-top:-4px;color:var(--muted);font-size:12px}
+.wp-sheet p.sub{font-size:13px;line-height:1.55;margin:15px 0 5px}
+.wp-pending,.wp-status,.wp-links,.wp-links button,.wp-search,.wp-browse{display:flex;align-items:center;justify-content:center;gap:7px}
+.wp-links,.wp-status{justify-content:flex-start;font-size:13px;gap:14px;margin-top:12px}
+.wp-links button{gap:3px}
+.wp-search,.wp-browse{background:var(--soft);border-radius:11px;width:100%;margin-bottom:14px;color:var(--muted)}
+.wp-search{padding:0 11px}
+.wp-search input{flex:1;border:0;background:transparent;color:var(--ink);height:37px;outline:0;font:inherit;font-size:14px;min-width:0}
+.wp-search:focus-within{box-shadow:0 0 0 2px var(--primary)}
+.wp-browse{height:94px;flex-direction:column;border:1px dashed var(--line);font-size:14px;font-weight:530;color:var(--ink)}
+.wp-pending{height:100px}
+.ins-stack .wp-more,.fill-details .wp-more{width:100%;gap:6px;font-size:12px;font-weight:530;margin-top:7px}
+@media(hover:hover){.wp-tile:hover img{transform:scale(1.045)}.wp-browse:hover{background:var(--hover)}}
+@media(max-width:475px){.wp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wp-sheet>.sc-options button{font-size:12px}.wp-sheet>.sc-options{overflow-x:auto}}

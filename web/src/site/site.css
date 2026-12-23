@@ -1,0 +1,215 @@
+.sc-site {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  min-height: 100dvh;
+  padding-top: var(--top);
+}
+.sc-site > main {
+  flex: 1;
+}
+.site-demo {
+  position: relative;
+  width: min(1180px, calc(100% - 64px));
+  margin: 0 auto;
+  scroll-margin-top: 24px;
+  isolation: isolate;
+}
+.demo-window {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px #151c2d1f,
+    0 4px 10px -2px #151c2d0b,
+    0 20px 55px -14px #151c2d26;
+  background: var(--bg);
+  height: clamp(600px, 59vw, 726px);
+}
+:root[data-theme='dark'] .demo-window {
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 25px 64px #0005;
+}
+.demo-window .sc-studio.embedded,
+.demo-window .studio-load {
+  height: 100%;
+  --top: 0px;
+  --bottom: 0px;
+}
+.demo-window .sc-studio.embedded {
+  --ins-w: clamp(220px, 19.5vw, 245px);
+  --track-video: 37px;
+  --track-motion: 29px;
+  --track-text: 20px;
+}
+.demo-window .st-header .btn {
+  padding-inline: 13px;
+}
+.demo-window .st-header {
+  height: 54px;
+}
+.demo-window .st-actions {
+  gap: 9px;
+}
+.demoload {
+  display: grid;
+  place-items: center;
+  place-content: center;
+  height: 100%;
+  min-height: 270px;
+  gap: 14px;
+  color: var(--muted);
+}
+.site-demo > p {
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 24px;
+  text-wrap: balance;
+}
+.site-doc {
+  width: min(calc(100% - 44px), 704px);
+  margin: clamp(50px, 7vw, 94px) auto 96px;
+  font-size: 16px;
+  line-height: 1.72;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.site-doc h1 {
+  font-size: clamp(37px, 5vw, 58px);
+  letter-spacing: -0.064em;
+  line-height: 1.09;
+  margin-bottom: 18px;
+}
+.site-doc h2 {
+  font-size: clamp(23px, 3vw, 28px);
+  margin: 40px 0 14px;
+  font-weight: 595;
+  scroll-margin-top: 22px;
+}
+.site-doc h3 {
+  margin: 28px 0 10px;
+  font-size: 19px;
+  letter-spacing: -0.025em;
+}
+.site-doc p,
+.site-doc li {
+  color: color-mix(in srgb, var(--ink) 70%, var(--muted));
+  margin-bottom: 13px;
+}
+.site-doc p:first-of-type {
+  font-size: 18px;
+  color: var(--muted);
+  line-height: 1.56;
+  margin-bottom: 28px;
+}
+.site-doc li {
+  margin-bottom: 8px;
+}
+.site-doc ul,
+.site-doc ol {
+  padding-left: 22px;
+}
+.site-doc a:not(.btn) {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--blue) 34%, transparent);
+  text-underline-offset: 3px;
+}
+.site-doc a:hover {
+  text-decoration-color: currentColor;
+}
+.site-doc strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.site-doc kbd,
+.site-doc code,
+.site-doc pre {
+  border-radius: 6px;
+  font-size: 0.88em;
+  font-family: ui-monospace, Menlo, monospace;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 2px 6px;
+}
+.site-doc pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  border-radius: 12px;
+  margin: 17px 0;
+}
+.doc-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 15px;
+}
+.site-doc .policy-date {
+  font-size: 14px;
+  margin-top: -3px;
+  margin-bottom: 25px;
+  display: block;
+  color: var(--muted);
+}
+.download-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.36;
+}
+.download-row:first-of-type {
+  border-top: 1px solid var(--line);
+}
+.download-row > svg {
+  color: var(--muted);
+  width: 23px;
+  height: 23px;
+}
+.download-row > div {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.download-row small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.report-form {
+  display: grid;
+  gap: 20px;
+}
+.report-form .field {
+  font-size: 15px;
+}
+.report-form .textbox {
+  font-size: 16px;
+  padding: 12px 13px;
+}
+.report-form .sc-select {
+  display: block;
+}
+.report-form .sc-select select {
+  font-size: 15px;
+  padding: 12px 14px;
+}
+.report-form .sc-select svg {
+  top: 14px;
+  right: 13px;
+}
+.report-form .btn {
+  justify-self: start;
+}
+.report-form p.error-text {
+  font-size: 14px;
+  margin: 0;
+  color: var(--danger);
+}
+.report-success {
+  color: var(--blue);
+  margin-bottom: 14px;
+}

@@ -1,0 +1,338 @@
+import { levels, silence } from './levels'
+import { clamp, geometry, outputSize, stillChanged } from './geometry'
+import {
+  clipDuration,
+  createProject,
+  duration,
+  frameTime,
+  locate,
+  type Media,
+  type Project,
+  type Point,
+} from './model'
+import { Renderer } from './renderer'
+
+type AudioTrack = { enabled: boolean }
+type VideoWithTracks = HTMLVideoElement & { audioTracks?: ArrayLike<AudioTrack> }
+
+/**
+ * A preview only schedules work while playing, loading a frame or editing.
+ * The HTML decoder supplies the playback clock, so dropped frames do not
+ * desynchronize annotations and audio on slower machines.
+ */
+export class Preview {
+  private project: Project
+  private positionSec = 0
+  private active = false
+  private renderer: Renderer
+  private video?: HTMLVideoElement
+  private frameId = 0
+  private pendingSeek = false
+  private clock = 0
+  private lastDraw = -1
+  private videoCallback?: number
+  private presentedAt = -Infinity
+  private frameDirty = true
+  private resize?: ResizeObserver
+  private destroyed = false
+  private imageTask?: Promise<void>
+  private movieIndex = 0
+  private errorReported = false
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private media: Media,
+    private onTime: (time: number, playing: boolean, advancing?: boolean) => void = () => {},
+    private onError: (error: Error) => void = () => {},
+  ) {
+    this.project = createProject(media)
+    this.renderer = new Renderer(canvas, false, true)
+    if (media.element instanceof HTMLVideoElement) {
+      const video: VideoWithTracks = (this.video = media.element)
+      video.addEventListener('seeked', this.decoded)
+      video.addEventListener('loadeddata', this.decoded)
+      // Some ScreenCaptureKit recordings keep mic and computer sound separate.
+      if (video.audioTracks) {
+        for (const track of Array.from(video.audioTracks)) track.enabled = true
+      }
+    }
+    document.addEventListener('visibilitychange', this.visibility)
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resize = new ResizeObserver(this.resizeCanvas)
+      this.resize.observe(canvas)
+    }
+    this.resizeCanvas()
+    this.schedule()
+  }
+
+  get time() {
+    return this.positionSec
+  }
+  get playing() {
+    return this.active
+  }
+
+  update(project: Project) {
+    if (this.destroyed) return
+    const before = locate(this.project, this.time)
+    this.project = project
+    const end = duration(project)
+    if (this.time > end) {
+      this.positionSec = end
+      this.pause()
+      this.onTime(end, false)
+    }
+    const now = locate(project, this.time)
+    this.movieIndex = now.index
+    if (Math.abs(frameTime(now) - frameTime(before)) > 1e-8) {
+      this.pendingSeek = true
+      this.clock = performance.now() - this.time * 1000
+    }
+    this.setLevels()
+    const task = this.renderer.prepare(project)
+    if (task !== this.imageTask) {
+      this.imageTask = task
+      task?.then(this.decoded, error => {
+        if (!this.destroyed && task === this.imageTask && error?.name !== 'AbortError') {
+          this.onError(new Error('The background image couldn’t be loaded. Choose another image.'))
+        }
+      })
+    }
+    this.resizeCanvas()
+    this.decoded()
+  }
+
+  seek(time: number) {
+    if (this.destroyed || !Number.isFinite(time)) return
+    this.positionSec = clamp(time, 0, duration(this.project))
+    this.movieIndex = locate(this.project, this.time).index
+    this.clock = performance.now() - this.time * 1000
+    this.pendingSeek = true
+    this.onTime(this.time, this.active, false)
+    this.decoded()
+  }
+
+  play() {
+    if (this.active || this.destroyed) return
+    if (this.time >= duration(this.project) - 0.001) this.seek(0)
+    this.active = true
+    this.clock = performance.now() - this.time * 1000
+    this.startVideo()
+    this.onTime(this.time, true, this.advancing())
+    this.schedule()
+  }
+
+  pause() {
+    if (!this.active) return
+    this.active = false
+    // A compositor animation may already be between the last two JS ticks.
+    // Stop on the actual clock, including when a long frame delayed the UI.
+    if (!this.video && !this.pendingSeek && this.time < duration(this.project)) {
+      this.positionSec = clamp((performance.now() - this.clock) / 1000, 0, duration(this.project))
+    }
+    silence(this.video)
+    if (this.video && !this.video.seeking && !this.pendingSeek && this.time < duration(this.project)) {
+      // The decoder can move past the last painted frame between refreshes.
+      // Match the paused playhead to it, but never show footage past a cut.
+      const { clip, offset } = locate(this.project, this.time)
+      const source = this.video.currentTime
+      if (source < clip.start || source >= clip.end) this.pendingSeek = true
+      else this.positionSec = offset + (source - clip.start) / clip.speed
+    }
+    this.onTime(this.time, false)
+    this.decoded()
+  }
+
+  /** Synchronously include the latest edits in a thumbnail. Never hand a
+   * caller the previous project's pixels or a frame outside a pending trim. */
+  flush(project: Project) {
+    if (this.destroyed || project !== this.project) return false
+    if (this.video && (this.pendingSeek || this.video.seeking || this.video.readyState < 2)) return false
+    if (this.lastDraw === this.time) return true
+    try {
+      this.renderer.draw(this.media, this.media.element, project, this.time)
+      this.lastDraw = this.time
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Pointer coordinates in canvas space, fractions of total composition. */
+  canvasPoint(clientX: number, clientY: number) {
+    const rect = this.canvas.getBoundingClientRect()
+    return { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height }
+  }
+
+  /** Convert a pointer to a point on the uncut source. Negative or >1 means outside. */
+  point(clientX: number, clientY: number): Point {
+    const p = this.canvasPoint(clientX, clientY)
+    return geometry(this.media, this.project, this.canvas, this.time).canvasToSource({
+      x: p.x * this.canvas.width,
+      y: p.y * this.canvas.height,
+    })
+  }
+
+  position(x: number, y: number): Point {
+    const rect = this.canvas.getBoundingClientRect()
+    const p = geometry(this.media, this.project, this.canvas, this.time).sourceToCanvas({ x, y })
+    return {
+      x: rect.left + (p.x / this.canvas.width) * rect.width,
+      y: rect.top + (p.y / this.canvas.height) * rect.height,
+    }
+  }
+
+  dispose() {
+    this.destroyed = true
+    this.active = false
+    cancelAnimationFrame(this.frameId)
+    if (this.videoCallback !== undefined) this.video?.cancelVideoFrameCallback(this.videoCallback)
+    this.resize?.disconnect()
+    document.removeEventListener('visibilitychange', this.visibility)
+    silence(this.video)
+    this.video?.removeEventListener('seeked', this.decoded)
+    this.video?.removeEventListener('loadeddata', this.decoded)
+    this.renderer.dispose()
+  }
+
+  private resizeCanvas = () => {
+    const { width, height } = outputSize(this.media, this.project)
+    const box = this.canvas.getBoundingClientRect()
+    const k = Math.min(
+      1920 / Math.max(width, height),
+      box.width > 0 && box.height > 0
+        ? Math.max(box.width / width, box.height / height) * (window.devicePixelRatio || 1)
+        : 1,
+    )
+    const w = Math.max(1, Math.round(width * k)),
+      h = Math.max(1, Math.round(height * k))
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w
+      this.canvas.height = h
+      this.decoded()
+    }
+  }
+
+  private setLevels() {
+    if (!this.video) return
+    const clip = this.project.clips[this.movieIndex]
+    if (!clip) return
+    levels(this.video, clip, this.active)
+  }
+
+  private applySeek() {
+    this.pendingSeek = false
+    if (!this.video) return
+    this.setLevels()
+    const next = frameTime(locate(this.project, this.time))
+    if (Math.abs(next - this.video.currentTime) > 1e-8) this.video.currentTime = next
+  }
+
+  private startVideo() {
+    if (!this.video) return
+    if (this.pendingSeek) this.applySeek()
+    this.setLevels()
+    this.watchVideoFrame()
+    this.video.play().catch(error => {
+      if (!this.destroyed && this.active && error.name !== 'AbortError') {
+        this.pause()
+        this.onError(new Error('Playback couldn’t start on this device.'))
+      }
+    })
+  }
+
+  // Avoid repainting a 15 or 30 fps recording on every display refresh.
+  // WebViews that do not report presentations keep using the media clock.
+  private watchVideoFrame() {
+    if (!this.video?.requestVideoFrameCallback || this.videoCallback !== undefined) return
+    this.videoCallback = this.video.requestVideoFrameCallback(now => {
+      this.videoCallback = undefined
+      this.presentedAt = now
+      this.frameDirty = true
+      if (this.active) this.watchVideoFrame()
+    })
+  }
+
+  private advancing() {
+    const v=this.video
+    // A still has no decoder. Its playhead can start immediately, even
+    // when the first canvas paint after opening or scrubbing is pending.
+    return !v || (!this.pendingSeek && !v.seeking && !v.paused && !v.ended && v.readyState>=3)
+  }
+
+  private advance(now: number) {
+    const total = duration(this.project)
+    if (!this.video) {
+      this.positionSec = clamp((now - this.clock) / 1000, this.positionSec, total)
+    } else if (!this.video.seeking) {
+      const { clip, offset } = locate(this.project, this.time)
+      const elapsed = Math.max(0, this.video.currentTime - clip.start) / clip.speed
+      // An ended event from a previous clip may arrive after a seek back
+      // into the same file. Read the decoder's current state instead.
+      if (this.video.ended || this.video.currentTime >= clip.end - 0.00001) {
+        this.positionSec = Math.min(total, offset + clipDuration(clip))
+        const next = this.project.clips[this.movieIndex + 1]
+        if (next) {
+          this.movieIndex++
+          this.setLevels()
+          if (Math.abs(next.start - clip.end) > 0.0001) this.video.currentTime = next.start
+          if (this.video.paused) this.startVideo()
+        }
+      } else {
+        this.positionSec = offset + elapsed
+      }
+    }
+    if (this.positionSec >= total - 0.00001) {
+      this.positionSec = total
+      this.applySeek()
+      this.pause()
+    } else {
+      // Transport progress follows the display, independently of whether
+      // this particular frame needs to be drawn on the canvas.
+      this.onTime(this.time, true, this.advancing())
+    }
+  }
+
+  private visibility = () => {
+    if (document.hidden) this.pause()
+  }
+
+  private decoded = () => {
+    this.lastDraw = -1
+    this.schedule()
+  }
+
+  private schedule() {
+    if (!this.destroyed && !this.frameId) this.frameId = requestAnimationFrame(this.tick)
+  }
+
+  private tick = (now: number) => {
+    this.frameId = 0
+    if (this.destroyed) return
+    try {
+      if (this.pendingSeek) this.applySeek()
+      else if (this.active) this.advance(now)
+      // New decoder frames and animated layers can use the full refresh
+      // rate. Static content and repeated frames skip rasterization entirely.
+      if (
+        this.lastDraw !== this.time &&
+        (!this.video || (!this.video.seeking && this.video.readyState >= 2))
+      ) {
+        const fresh = this.video && (this.frameDirty || !this.active || now - this.presentedAt > 150)
+        if (fresh || stillChanged(this.project, this.lastDraw, this.time)) {
+          this.renderer.draw(this.media, this.media.element, this.project, this.time)
+          this.frameDirty = false
+        }
+        this.lastDraw = this.time
+        this.errorReported = false
+      }
+      if (this.active) this.schedule()
+    } catch (error) {
+      this.pause()
+      if (!this.errorReported) {
+        this.errorReported = true
+        this.onError(error instanceof Error ? error : new Error('Unable to render the preview.'))
+      }
+    }
+  }
+}

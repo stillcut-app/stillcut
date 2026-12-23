@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Stillcut • Web capture",
+  "description": "Capture this tab at any breakpoint. Save a PNG or send it to the editor on your own Stillcut server.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "icons": {"32":"32.png","128":"128.png"},
+  "action": {
+    "default_title":"Capture this tab in Stillcut",
+    "default_popup":"popup.html",
+    "default_icon":{"32":"32.png","128":"128.png"}
+  },
+  "permissions":["activeTab","debugger","scripting"],
+  "optional_host_permissions":["https://*/*","http://localhost/*","http://127.0.0.1/*"],
+  "background":{"service_worker":"worker.js","type":"module"},
+  "content_security_policy":{"extension_pages":"default-src 'self'; connect-src 'none'; script-src 'self'; object-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; frame-src 'none'; form-action 'none'"}
+}

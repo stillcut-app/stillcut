@@ -1,0 +1,14 @@
+{
+  "id":"/app","name":"Stillcut","short_name":"Stillcut","start_url":"/app","scope":"/","display":"standalone",
+  "description":"Capture and style screenshots and recordings on your own Stillcut server.",
+  "theme_color":"#ffffff","background_color":"#f8f9fa",
+  "icons":[
+    {"src":"/icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/icon-512.png","sizes":"512x512","type":"image/png"}
+  ],
+  "shortcuts":[
+    {"name":"Take a screenshot","url":"/app?new=image"},
+    {"name":"Record video","url":"/app?new=video"}
+  ],
+  "share_target":{"action":"/app/import","method":"POST","enctype":"multipart/form-data","params":{"files":[{"name":"capture","accept":["image/*","video/*"]}]}}
+}
