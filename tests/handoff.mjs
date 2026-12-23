@@ -259,6 +259,15 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
           return
         }
         if (cmd === 'layout') {
+          if (args.mode === 'workspace' && window.holdWorkspace) {
+            window.holdWorkspace = false
+            await new Promise(resolve => {
+              window.releaseWorkspace = resolve
+            })
+            window.releaseWorkspace = null
+          } else if (window.releaseWorkspace) {
+            window.overlap = args.mode
+          }
           window.mode = args.mode
           return
         }
@@ -427,6 +436,29 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
         expected.push('work_remove')
       }
       assert.deepEqual(await page.evaluate(() => window.nativeCalls), expected)
+      if (action === 'stop') {
+        // On a slow native resize, the library can be interactive before
+        // AppKit has finished switching away from the editor window.
+        const card = page.locator('.file-image[aria-label^="Open Edited after stop "]')
+        await card.click()
+        await waitCanvas()
+        await page.waitForFunction(() => window.mode === 'editor')
+        await page.evaluate(() => {
+          window.holdWorkspace = true
+          window.emitAction('library')
+        })
+        await page.waitForFunction(() => !!window.releaseWorkspace)
+        await card.click()
+        await waitCanvas()
+        const overlap = await page.evaluate(() => {
+          window.releaseWorkspace()
+          return window.overlap
+        })
+        assert.equal(overlap, undefined, 'Editor resize must wait for the pending library resize')
+        await page.waitForFunction(() => !window.releaseWorkspace && window.mode === 'editor')
+        assert.equal(await page.getByLabel('Project name').inputValue(), 'Edited after stop')
+        console.log('Rapid tray switch retained the native editor layout and project.')
+      }
     }
     assert.deepEqual(writes, [])
     console.log(

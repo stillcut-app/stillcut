@@ -90,9 +90,22 @@ export function asUrl(input: Source) {
     ? convertFileSrc(input)
     : input
 }
-export function layout(mode: 'workspace' | 'editor' | 'launcher') {
+type WindowLayout = 'workspace' | 'editor' | 'launcher'
+let lastResize = Promise.resolve()
+
+// The native command reads the previous window mode before moving and
+// resizing. If two calls overlap, the second may see its target as already
+// active and the first can leave the wrong size and title bar behind.
+export function applyNativeLayout(mode: WindowLayout) {
+  const resize = () => invoke<void>('layout', { mode })
+  // A failed resize belongs to its caller. Later transitions must still run.
+  lastResize = lastResize.then(resize, resize)
+  return lastResize
+}
+
+export function layout(mode: WindowLayout) {
   if (desktop)
-    return invoke<void>('layout', { mode }).catch(async e => {
+    return applyNativeLayout(mode).catch(async e => {
       await (await import('@tauri-apps/api/window')).getCurrentWindow().show()
       console.error(e)
     })

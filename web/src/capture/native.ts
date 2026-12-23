@@ -1,5 +1,6 @@
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { applyNativeLayout } from '../platform.ts'
 import type { CaptureOptions, NativeCaps, NativeVideo, Region, Source, VideoControls } from './types'
 
 // A global shortcut can arrive before the first paint. Reuse an in-flight
@@ -46,7 +47,7 @@ export function watchRecordingCountdown(step: (seconds: number) => void) {
 }
 export const imageSrc = (path: string) => convertFileSrc(path)
 export const revealFrame = (path: string) => invoke<void>('frame_ready', { path })
-export const resetWindow = (mode: 'launcher' | 'editor' = 'launcher') => invoke<void>('layout', { mode })
+export const resetWindow = (mode: 'launcher' | 'editor' = 'launcher') => applyNativeLayout(mode)
 export const discardFrame = (path: string) => invoke<void>('work_remove', { path }).catch(() => undefined)
 
 export async function recordDesktop(

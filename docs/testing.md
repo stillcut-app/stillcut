@@ -74,7 +74,7 @@ npm run test:studio
 | Recorder | Synthetic screen, camera, microphone and system mix. Cancelled pickers, selection, annotation, delayed recording and stop controls. |
 | Renderer | Compare frames before and after redaction, check zoom, perspective and audio, cancel a render and decode the exported media. |
 | Frame timing | Sample the playhead at the browser’s animation cadence on the site and in the editor. Verify single-frame stepping and count frames in a re-encoded 120 fps fixture. |
-| Capture handoff | Copy, save or upload a marked-up crop with a simulated clipboard. Exercise cancellation, failure recovery and busy controls. |
+| Capture handoff | Copy, save or upload a marked-up crop with a simulated clipboard. Stop a recording and reopen it while a library resize is pending. Check that the editor keeps the correct window size. |
 | Media compatibility | Exercise export without the preferred platform encoders, desktop FFmpeg setup and GIF decoding. Check frame timing and rendered details. |
 | Public guides and QR | Check that captions and chapters require consent, links respect revisions, and reading a QR code from rendered pixels never follows a URL. |
 | Extension | Use a temporary Chromium profile and a local test page. Pass a capture to the production app without publishing it. |

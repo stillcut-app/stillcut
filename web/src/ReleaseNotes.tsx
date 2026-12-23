@@ -9,8 +9,16 @@ interface Note {
   version: string
   changes: string[]
 }
-const patch: Note = {
+const windowFix: Note = {
   version,
+  date: '2026-12-23',
+  title: 'Switch projects without losing your layout',
+  changes: [
+    'Reopen a project while the library is still resizing and the editor keeps its own window size. On Mac, the window controls stay aligned with the toolbar.',
+  ],
+}
+const patch: Note = {
+  version: '1.0.2',
   date: '2026-12-23',
   title: 'From Stop straight to editing',
   changes: [
@@ -93,6 +101,7 @@ export function ReleaseNotes() {
       {extra.map((note, index) => (
         <Entry key={index} note={note} operator />
       ))}
+      <Entry note={windowFix} />
       <Entry note={patch} />
       <Entry note={linuxFix} />
       <Entry note={initial} />

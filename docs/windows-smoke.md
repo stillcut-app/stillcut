@@ -71,7 +71,7 @@ Set `upgrade_from` to a lower, published stable tag from this repository. The ha
 After promotion, select `live_update` with an earlier `upgrade_from` and the current stable `tag`. Leave `prerelease` off. This mode is limited to the public Stillcut repository. Both Windows jobs start the earlier installer on a clean runner, complete onboarding and open Settings. They check for an update, verify the version on the confirmation screen and choose **Install and restart**. The job waits for the updater to relaunch the app on its own. It checks the new files against the target portable ZIP, confirms that onboarding stayed complete and runs the same capture and uninstall checks.
 
 ```sh
-gh workflow run windows-smoke.yml --ref main -f tag=v1.0.2 -f upgrade_from=v1.0.1 -f live_update=true
+gh workflow run windows-smoke.yml --ref main -f tag=v1.0.3 -f upgrade_from=v1.0.1 -f live_update=true
 ```
 
 Use the current latest tag when repeating this check. A changed feed, mismatched confirmation or missing restart fails the test.
