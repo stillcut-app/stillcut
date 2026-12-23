@@ -286,6 +286,16 @@ await session(async ({ load, waitCanvas, page, click, button, shot, size }) => {
   await click('Skip')
   await page.locator('.cr-launch').waitFor()
   assert.deepEqual(await calls(), [], 'Reopening setup and skipping require no device access')
+  await firstRun('macos')
+  await click('Get started')
+  await state('screen', 'unknown')
+  await click('Continue')
+  await at('ready')
+  await page.getByText(/Use macOS picker once/).waitFor()
+  await checkFrame('mac-optional-permission')
+  assert.deepEqual(await calls(), [], 'Skipping permissions must never trigger the picker')
+  await click('Open recorder')
+  await page.locator('.cr-launch').waitFor()
   console.log(
     'Mac setup, explicit permissions, denial, retry, keyboard hints, persistence and review passed.',
   )

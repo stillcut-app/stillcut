@@ -323,7 +323,7 @@ export default function Onboarding({ onFinish }: Props) {
                     ? 'Choose a source in the recorder. Use these shortcuts with the Stillcut window in front.'
                     : 'Choose a source in the recorder or use a shortcut while Stillcut is open.'
                 : isMac
-                  ? 'macOS will ask which display or window to use when you start a capture.'
+                  ? 'Allow screen recording for direct capture, or choose “Use macOS picker once” for a single capture.'
                   : 'Screen capture needs access. You can still open a file or try the sample project.'}
             </p>
             <Shortcuts shortcuts={shortcuts} />
