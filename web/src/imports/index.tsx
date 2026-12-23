@@ -206,6 +206,7 @@ export default function Migration({ close, finished }: Props) {
   const [captions, setCaptions] = useState(true)
   const [skipDuplicates, setSkipDuplicates] = useState(true)
   const [error, setError] = useState('')
+  const [pickerHint, setPickerHint] = useState(false)
   const [drag, setDrag] = useState(false)
   const [reading, setReading] = useState('')
   const [stopping, setStopping] = useState(false)
@@ -234,6 +235,25 @@ export default function Migration({ close, finished }: Props) {
   const timed = queue.some(item => item.extras.cues?.length)
   const bytes = useMemo(() => queue.reduce((sum, item) => sum + item.file.size, 0), [queue])
 
+  useEffect(() => {
+    // Some desktop browsers dismiss native pickers in small windows. A
+    // cancellation can also be deliberate, so keep the selection and offer
+    // a hint without treating it as an error or retrying the picker.
+    const inputs = [files.current, folder.current, zip.current]
+    const compact = () => window.innerWidth < 400 || window.innerHeight < 300
+    const cancel = () => {
+      if (compact() && !window.matchMedia('(pointer: coarse)').matches) setPickerHint(true)
+    }
+    const resize = () => {
+      if (!compact()) setPickerHint(false)
+    }
+    for (const input of inputs) input?.addEventListener('cancel', cancel)
+    window.addEventListener('resize', resize)
+    return () => {
+      for (const input of inputs) input?.removeEventListener('cancel', cancel)
+      window.removeEventListener('resize', resize)
+    }
+  }, [])
   useEffect(
     () => () => {
       work.current?.abort()
@@ -243,6 +263,7 @@ export default function Migration({ close, finished }: Props) {
     [],
   )
   useEffect(() => {
+    setPickerHint(false)
     if (stage === 'choose') return
     panel.current?.scrollTo(0, 0)
     panel.current?.focus({ preventScroll: true })
@@ -683,6 +704,11 @@ export default function Migration({ close, finished }: Props) {
         )}
         <ErrorText error={error} />
       </div>
+      {pickerHint && (
+        <p className="im-picker-hint" role="status">
+          Picker didn’t open? Enlarge the window or drop a ZIP here.
+        </p>
+      )}
       {stage === 'review' ? (
         <div className="dialog-actions">
           <button type="button" className="btn quiet" onClick={reset}>

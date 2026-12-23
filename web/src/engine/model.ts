@@ -3,19 +3,19 @@
 export type Point = { x: number; y: number }
 /** Coordinates on the uncropped source. Missing x/y temporarily hides the
  * pointer when it leaves a captured area or recording pauses. */
-export type CursorSample = {time:number;x?:number;y?:number}
+export type CursorSample = { time: number; x?: number; y?: number }
 export type PointerLayer = Point & {
-  enabled:boolean
-  hidden?:boolean // rings only when the cursor is already part of the recording
-  style:'classic'|'light'|'breeze'|'hand'|'spot'|'cross'
-  color:string
-  size:number
-  halo:boolean
-  smooth:number
-  follow:boolean
-  pulse:boolean
-  path?:CursorSample[]
-  clicks?:(Point & {time:number})[]
+  enabled: boolean
+  hidden?: boolean // rings only when the cursor is already part of the recording
+  style: 'classic' | 'light' | 'breeze' | 'hand' | 'spot' | 'cross'
+  color: string
+  size: number
+  halo: boolean
+  smooth: number
+  follow: boolean
+  pulse: boolean
+  path?: CursorSample[]
+  clicks?: (Point & { time: number })[]
 }
 export type Rect = Point & { width: number; height: number }
 export type Size = { width: number; height: number }
@@ -90,7 +90,7 @@ export type Caption = Span &
 
 /** Radius, border and shadow are in units per 1000px of the shorter edge. */
 export type Project = {
-  pointer?:PointerLayer
+  pointer?: PointerLayer
   motionBlur?: number // 0..100% of camera movement. Missing in older projects.
   crop: Rect
   ratio: number // 0 for source aspect, otherwise width/height

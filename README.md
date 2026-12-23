@@ -11,7 +11,7 @@ Take a screenshot, turn a recording into a short walkthrough, and share it from 
 | Platform | Download | Before recording |
 | --- | --- | --- |
 | macOS 15+ | [Apple silicon](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-mac-arm64.dmg) · [Intel](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-mac-x64.dmg) | Drag Stillcut to Applications. Use the system picker or enable screen access. |
-| Windows | [x64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-windows-x64.exe) · [ARM64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-windows-arm64.exe) | Check WebView2 and [set up FFmpeg](docs/encoder.md) for screen recording. Portable ZIPs are also available. |
+| Windows | [x64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-windows-x64.exe) · [ARM64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-windows-arm64.exe) | Check WebView2 and [set up FFmpeg](docs/encoder.md) in the app before recording. Portable ZIPs are also available. |
 | Debian 12+ | [x64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-linux-x64.deb) · [ARM64](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-linux-arm64.deb) | Install with `sudo apt install ./Stillcut-linux-x64.deb` or the matching ARM file to resolve dependencies. Check [Wayland support](docs/desktop.md). |
 | Chrome and Edge | [Extension](https://github.com/huntiezz/stillcut/releases/latest/download/Stillcut-extension.zip) | Follow the [setup guide](docs/extension.md) to capture full pages or preview responsive layouts. |
 | Phone or tablet | Open `/app` on your HTTPS server | Import an image or system recording. Camera and browser screen sharing depend on device support. |
@@ -19,6 +19,12 @@ Take a screenshot, turn a recording into a short walkthrough, and share it from 
 Use the [checksums](https://github.com/huntiezz/stillcut/releases/latest/download/SHA256SUMS) to check your download. Mac builds use ad hoc signing without notarization. Windows builds lack Authenticode signatures. The OS may block a downloaded app. You can [build from source](docs/desktop.md) or sign your own distribution. Stillcut checks [release signatures](docs/updates.md) separately before installing an update.
 
 ## What you can do
+
+<p>
+  <img src="docs/images/native-video.png" width="31%" alt="Choose a display, window, area or camera and adjust the target frame rate">
+  <img src="docs/images/record-motion.png" width="31%" alt="Preview how a click changes the zoom, duration, easing and motion blur">
+  <img src="docs/images/record-cursor.png" width="31%" alt="Pick a cursor, size, smoothing, color and click indicator">
+</p>
 
 | Task | Tools |
 | --- | --- |

@@ -254,10 +254,10 @@ export class Preview {
   }
 
   private advancing() {
-    const v=this.video
+    const v = this.video
     // A still has no decoder. Its playhead can start immediately, even
     // when the first canvas paint after opening or scrubbing is pending.
-    return !v || (!this.pendingSeek && !v.seeking && !v.paused && !v.ended && v.readyState>=3)
+    return !v || (!this.pendingSeek && !v.seeking && !v.paused && !v.ended && v.readyState >= 3)
   }
 
   private advance(now: number) {

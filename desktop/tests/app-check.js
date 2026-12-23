@@ -20,14 +20,35 @@ function check() {
   assert(!warning, warning?.textContent?.trim().slice(0, 240))
 }
 async function wait(read, label) {
-  const limit = performance.now() + 16500
-  while (performance.now() < limit) {
+  const start = performance.now()
+  let wake = start,
+    gap = 0,
+    polls = 0
+  for (;;) {
     check()
     const result = read()
     if (result) return result
+    // macOS may coalesce timers in an invisible window. Check the actual
+    // state on wake before deciding a deadline has been missed.
+    const now = performance.now()
+    gap = Math.max(gap, now - wake)
+    if (now - start >= 16500) {
+      throw new Error(
+        'Timed out waiting for ' +
+          label +
+          ' after ' +
+          Math.round(now - start) +
+          ' ms (' +
+          polls +
+          ' polls, longest gap ' +
+          Math.round(gap) +
+          ' ms)',
+      )
+    }
+    polls++
+    wake = now
     await new Promise(resolve => setTimeout(resolve, 35))
   }
-  throw new Error('Timed out waiting for ' + label)
 }
 async function click(selector, label) {
   const result = await wait(
@@ -76,20 +97,37 @@ async function verifyControls(mode) {
     if (!mac && report === null) return
     assert(report, 'Missing native AppKit probe')
     const { buttons, blocked, enabled, pending } = report
-    const inside = buttons.every(b =>
-      b.enabled && b.attached && !b.hidden && b.hit && b.w > 8 && b.h > 8 &&
-      b.x >= b.w / 2 && b.y >= b.h / 2 && (!studio || b.x + b.w / 2 <= 86))
-    const separate = buttons.every((b, i) => !i ||
-      b.x - buttons[i - 1].x >= (b.w + buttons[i - 1].w) / 2 - 0.5)
+    const inside = buttons.every(
+      b =>
+        b.enabled &&
+        b.attached &&
+        !b.hidden &&
+        b.hit &&
+        b.w > 8 &&
+        b.h > 8 &&
+        b.x >= b.w / 2 &&
+        b.y >= b.h / 2 &&
+        (!studio || b.x + b.w / 2 <= 86),
+    )
+    const separate = buttons.every(
+      (b, i) => !i || b.x - buttons[i - 1].x >= (b.w + buttons[i - 1].w) / 2 - 0.5,
+    )
     const centered = studio
-      ? Math.abs((buttons[0].x + buttons[2].x) / 2 - 43) <= 1 &&
-        buttons.every(b => Math.abs(b.y - 30) <= 1)
-      : !naturalLights || buttons.every((b, i) =>
-        Math.abs(b.x - naturalLights[i].x) <= 1 && Math.abs(b.y - naturalLights[i].y) <= 1)
+      ? Math.abs((buttons[0].x + buttons[2].x) / 2 - 43) <= 1 && buttons.every(b => Math.abs(b.y - 30) <= 1)
+      : !naturalLights ||
+        buttons.every(
+          (b, i) => Math.abs(b.x - naturalLights[i].x) <= 1 && Math.abs(b.y - naturalLights[i].y) <= 1,
+        )
     if (!pending && report.mode === mode && enabled && inside && separate && centered && !blocked.length) {
       if (!studio) naturalLights = buttons
-      if (studio) await step('AppKit close, minimize and zoom hit targets at ' +
-        buttons.map(b => b.x + ',' + b.y).join(' / ') + ' and ' + probes.length + ' web header points')
+      if (studio)
+        await step(
+          'AppKit close, minimize and zoom hit targets at ' +
+            buttons.map(b => b.x + ',' + b.y).join(' / ') +
+            ' and ' +
+            probes.length +
+            ' web header points',
+        )
       return
     }
     await new Promise(resolve => setTimeout(resolve, 55))
@@ -106,7 +144,10 @@ async function recorder() {
     await click('.sc-onboarding button[aria-label="Allow screen recording"]')
     await wait(() => !$('.sc-onboarding button[aria-label="Allow screen recording"]'), 'screen granted')
     const after = await invoke('permission_status')
-    assert(after.screen === 'granted' && after.microphone !== 'granted' && after.camera !== 'granted', 'Only screen access requested')
+    assert(
+      after.screen === 'granted' && after.microphone !== 'granted' && after.camera !== 'granted',
+      'Only screen access requested',
+    )
     await click('.sc-onboarding button', 'Continue')
     await click('.sc-onboarding button', 'Open recorder')
     await step('first launch, isolated screen permission and optional inputs skipped')
@@ -123,7 +164,10 @@ async function recorder() {
   assert(width <= 420 && height <= 536, 'Compact launcher geometry')
   await verifyControls('launcher')
   const bounds = $('.cr-primary').getBoundingClientRect()
-  assert(bounds.width > 140 && bounds.bottom <= innerHeight + 1, 'Primary action does not fit ' + JSON.stringify(bounds))
+  assert(
+    bounds.width > 140 && bounds.bottom <= innerHeight + 1,
+    'Primary action does not fit ' + JSON.stringify(bounds),
+  )
   await click('.cr-segment button', 'Record')
   await wait(() => $('.cr-primary')?.textContent.includes('Record '), 'record tab')
   if (!saved) {
@@ -191,52 +235,80 @@ async function checkDatabase() {
     db.close()
   }
 }
-async function motionAndLocalTools(){
- const head=$('.tl-head')
- await click('[aria-label="Play (Space)"]')
- await wait(()=>$('[aria-label="Pause (Space)"]'),'playing')
- const values=[]
- const start=performance.now()
- let animation=head.getAnimations().length
- const initial=head.getAttribute('aria-valuenow')
- await new Promise(resolve=>{
-   let frame
-   const end=setTimeout(()=>{cancelAnimationFrame(frame);resolve()},1200)
-   const tick=()=>{
-     if(performance.now()-start>1100){clearTimeout(end);resolve();return}
-     values.push(head.getBoundingClientRect().left)
-     frame=requestAnimationFrame(tick)
-   }
-   frame=requestAnimationFrame(tick)
- })
- animation=Math.max(animation,head.getAnimations().length)
- const during=head.getAttribute('aria-valuenow')
- if($('[aria-label="Pause (Space)"]'))await click('[aria-label="Pause (Space)"]')
- await wait(()=>head.getAnimations().length===0,'stopped playback clock')
- const changes=values.slice(1).filter((x,i)=>x>values[i]).length
- assert(animation>0||changes>2,'No playback animation '+JSON.stringify({initial,during,attached:head.isConnected,frames:values.length,visibility:document.visibilityState}))
- if(values.length>12)assert(changes/(values.length-1)>.86,'Frozen frames during desktop playback')
- await step(values.length>2?'playhead moved on '+changes+'/'+(values.length-1)+' hidden display intervals':'WebKit committed playhead animation, display callbacks suspended while hidden')
- await click('.ins-rail [aria-label="Background"]')
- await click('button.wp-more')
- await wait(()=>$('.wp-sheet .wp-grid')||(!$('.wp-sheet .wp-pending')&&$('.wp-sheet .sub')),'wallpaper list')
- if($('.wp-sheet .wp-grid')){
-   await wait(()=>$('.wp-sheet .wp-grid img')?.naturalWidth,'stock wallpaper thumbnail')
-   await click('.wp-sheet .wp-tile')
-   await wait(()=>!$('.wp-sheet'),'installed wallpaper applied')
-   await click('.tl-tools [aria-label="Undo"]')
-   await step('stock wallpaper selection and undo')
- }else await click('.wp-sheet [aria-label="Close"]')
- if(/Mac/.test(navigator.platform)){
-   await click('.st-top button, .sc-studio button','Static')
-   await click('button[aria-label="Read text"]')
-   const text=await wait(()=>$('textarea[aria-label="Recognized text"]')?.value,'Vision OCR result')
-   assert(/Dolomites|Offtrail|Explore|Veneto|Belluno/i.test(text),'The local image text did not match the sample project')
-   await click('.st-reading button[aria-label="Close"]')
-   await click('.sc-studio button','Motion')
-   await wait(()=>$('.tl-head'),'returned to motion')
-   await step('Apple Vision text extraction on flattened demo')
- }
+async function motionAndLocalTools() {
+  const head = $('.tl-head')
+  await click('[aria-label="Play (Space)"]')
+  await wait(() => $('[aria-label="Pause (Space)"]'), 'playing')
+  const values = []
+  const start = performance.now()
+  let animation = head.getAnimations().length
+  const initial = head.getAttribute('aria-valuenow')
+  await new Promise(resolve => {
+    let frame
+    const end = setTimeout(() => {
+      cancelAnimationFrame(frame)
+      resolve()
+    }, 1200)
+    const tick = () => {
+      if (performance.now() - start > 1100) {
+        clearTimeout(end)
+        resolve()
+        return
+      }
+      values.push(head.getBoundingClientRect().left)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+  })
+  animation = Math.max(animation, head.getAnimations().length)
+  const during = head.getAttribute('aria-valuenow')
+  if ($('[aria-label="Pause (Space)"]')) await click('[aria-label="Pause (Space)"]')
+  await wait(() => head.getAnimations().length === 0, 'stopped playback clock')
+  const changes = values.slice(1).filter((x, i) => x > values[i]).length
+  assert(
+    animation > 0 || changes > 2,
+    'No playback animation ' +
+      JSON.stringify({
+        initial,
+        during,
+        attached: head.isConnected,
+        frames: values.length,
+        visibility: document.visibilityState,
+      }),
+  )
+  if (values.length > 12)
+    assert(changes / (values.length - 1) > 0.86, 'Frozen frames during desktop playback')
+  await step(
+    values.length > 2
+      ? 'playhead moved on ' + changes + '/' + (values.length - 1) + ' hidden display intervals'
+      : 'WebKit committed playhead animation, display callbacks suspended while hidden',
+  )
+  await click('.ins-rail [aria-label="Background"]')
+  await click('button.wp-more')
+  await wait(
+    () => $('.wp-sheet .wp-grid') || (!$('.wp-sheet .wp-pending') && $('.wp-sheet .sub')),
+    'wallpaper list',
+  )
+  if ($('.wp-sheet .wp-grid')) {
+    await wait(() => $('.wp-sheet .wp-grid img')?.naturalWidth, 'stock wallpaper thumbnail')
+    await click('.wp-sheet .wp-tile')
+    await wait(() => !$('.wp-sheet'), 'installed wallpaper applied')
+    await click('.tl-tools [aria-label="Undo"]')
+    await step('stock wallpaper selection and undo')
+  } else await click('.wp-sheet [aria-label="Close"]')
+  if (/Mac/.test(navigator.platform)) {
+    await click('.st-top button, .sc-studio button', 'Static')
+    await click('button[aria-label="Read text"]')
+    const text = await wait(() => $('textarea[aria-label="Recognized text"]')?.value, 'Vision OCR result')
+    assert(
+      /Dolomites|Offtrail|Explore|Veneto|Belluno/i.test(text),
+      'The local image text did not match the sample project',
+    )
+    await click('.st-reading button[aria-label="Close"]')
+    await click('.sc-studio button', 'Motion')
+    await wait(() => $('.tl-head'), 'returned to motion')
+    await step('Apple Vision text extraction on flattened demo')
+  }
 }
 async function firstVisit() {
   await step('empty project library')
@@ -308,11 +380,11 @@ async function revisit() {
   assert(server.value === (await invoke('server')), 'Settings address disagrees with the desktop client')
   await wait(() => $('dialog[open] .server-state'), 'connected session')
   await click('.settings-news')
-  await wait(()=>$('.rn-entry h3')?.textContent==='Sample host news','host changelog')
-  await click('.rn-current button','Check now')
-  await click('.rn-current button','Review update')
-  await wait(()=>$('.rn-confirm')?.textContent.includes('1.0.1'),'review update')
-  await click('.rn-confirm button','Cancel')
+  await wait(() => $('.rn-entry h3')?.textContent === 'Sample host news', 'host changelog')
+  await click('.rn-current button', 'Check now')
+  await click('.rn-current button', 'Review update')
+  await wait(() => $('.rn-confirm')?.textContent.includes('1.0.1'), 'review update')
+  await click('.rn-confirm button', 'Cancel')
   await step('server notices and simulated update review with no installer')
   await click('dialog[open] button[aria-label="Close"]')
   await wait(() => !$('dialog[open]'), 'closed settings')
@@ -338,8 +410,17 @@ try {
     error: String(error),
     line: error?.line,
     storage: window.stillcutSmokeStorage,
+    pending: window.stillcutSmokeTransactions,
+    current: $('input[aria-label="Project name"]')?.value,
+    busy: !!$('.st-actions .primary svg'),
+    capture: $('.cr-primary')?.textContent?.trim().slice(0, 40),
     view: document.title,
-    state: [$('.st-actions .primary')?.disabled, $('.studio-alert')?.textContent?.slice(0,160), $('.lib-caption')?.textContent?.slice(0,140), $('dialog[open]')?.getAttribute('aria-label')],
+    state: [
+      $('.st-actions .primary')?.disabled,
+      $('.studio-alert')?.textContent?.slice(0, 160),
+      $('.lib-caption')?.textContent?.slice(0, 140),
+      $('dialog[open]')?.getAttribute('aria-label'),
+    ],
     layout: [innerWidth, innerHeight],
     alerts: all('[role=alert]').map(e => e.textContent?.slice(0, 140)),
   })

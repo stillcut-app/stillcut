@@ -8,9 +8,9 @@ export const supportsCamera = () => Boolean(navigator.mediaDevices?.getUserMedia
 export const canRecord = () => typeof MediaRecorder !== 'undefined'
 
 export function describeError(error: unknown): string {
-  const reason=error instanceof Error?error.message:String(error??'')
-  if(reason==='Capture cancelled')return ''
-  if(/TCCs? (?:for|denied)|No shareable content available|user declined TCC/i.test(reason)){
+  const reason = error instanceof Error ? error.message : String(error ?? '')
+  if (reason === 'Capture cancelled') return ''
+  if (/TCCs? (?:for|denied)|No shareable content available|user declined TCC/i.test(reason)) {
     return 'Use the macOS picker for this capture, or allow this copy of Stillcut in System Settings and reopen it.'
   }
   if (error instanceof DOMException) {
@@ -19,7 +19,7 @@ export function describeError(error: unknown): string {
         return ''
       case 'NotAllowedError':
       case 'SecurityError':
-        return /Mac/.test(navigator.platform)&&!navigator.maxTouchPoints
+        return /Mac/.test(navigator.platform) && !navigator.maxTouchPoints
           ? 'Capture cancelled or blocked. For screen sharing, allow this browser in System Settings → Privacy & Security → Screen & System Audio Recording. Relaunch the browser if asked, then choose a source.'
           : 'Capture cancelled or blocked. Check the browser’s site permissions and system access, then choose a source again.'
       case 'NotFoundError':

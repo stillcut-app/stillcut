@@ -1,12 +1,68 @@
-.sc-dialog.sc-link-code,.sc-dialog.sc-scan{width:min(410px,calc(100vw - 24px))}
-.sc-scan .textbox{resize:vertical;min-height:110px;max-height:min(350px,38vh);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:14px/1.5 ui-monospace,monospace}
-.sc-scan .sub,.sc-link-code .sub{margin-block:14px;line-height:1.55}
-.sc-link-code canvas{width:min(242px,100%);height:auto;max-height:42dvh;object-fit:contain;image-rendering:pixelated;display:block;margin:10px auto}
-.sc-link-code canvas[hidden]{display:none}
-.code-busy,.code-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:18px}
-.code-busy{min-height:88px;font-size:14px}
-.code-actions{justify-content:flex-end}
-.code-value{font-size:13px;text-align:center;line-height:1.5;font-weight:550;user-select:text;overflow-wrap:anywhere}
-.code-empty{text-align:center;padding:18px 4px 2px}
-.code-empty svg{margin:0 auto 12px;color:var(--muted)}
-.code-empty h3{font-size:16px;margin:0}
+.sc-dialog.sc-link-code,
+.sc-dialog.sc-scan {
+  width: min(410px, calc(100vw - 24px));
+}
+.sc-scan .textbox {
+  resize: vertical;
+  min-height: 110px;
+  max-height: min(350px, 38vh);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font:
+    14px/1.5 ui-monospace,
+    monospace;
+}
+.sc-scan .sub,
+.sc-link-code .sub {
+  margin-block: 14px;
+  line-height: 1.55;
+}
+.sc-link-code canvas {
+  width: min(242px, 100%);
+  height: auto;
+  max-height: 42dvh;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+  margin: 10px auto;
+}
+.sc-link-code canvas[hidden] {
+  display: none;
+}
+.code-busy,
+.code-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.code-busy {
+  min-height: 88px;
+  font-size: 14px;
+}
+.code-actions {
+  justify-content: flex-end;
+}
+.code-value {
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.5;
+  font-weight: 550;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.code-empty {
+  text-align: center;
+  padding: 18px 4px 2px;
+}
+.code-empty svg {
+  margin: 0 auto 12px;
+  color: var(--muted);
+}
+.code-empty h3 {
+  font-size: 16px;
+  margin: 0;
+}

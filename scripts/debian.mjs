@@ -15,7 +15,8 @@ export function packageDeb({ arch, work, staged }) {
   // updater use dpkg for a Debian build, including our cross-built packages.
   const marker = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_UNK')
   const offset = bin.indexOf(marker)
-  if (offset < 0 || offset !== bin.lastIndexOf(marker)) throw new Error('Missing or ambiguous Tauri bundle type')
+  if (offset < 0 || offset !== bin.lastIndexOf(marker))
+    throw new Error('Missing or ambiguous Tauri bundle type')
   bin.write('DEB', offset + marker.length - 3, 'ascii')
   if (bin.readUInt32BE(0) !== 0x7f454c46 || bin[4] !== 2 || bin.readUInt16LE(18) !== (x64 ? 62 : 183))
     throw new Error('Unexpected ELF in ' + binary)

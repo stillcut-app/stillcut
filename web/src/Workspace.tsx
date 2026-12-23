@@ -42,8 +42,8 @@ import { LibraryView } from './Library'
 import { Settings } from './Settings'
 import { useUpdateChecks } from './updater'
 import type { CaptureResult, RecorderProps } from './capture/types'
-import {describeCapture} from './capture/defaults'
-import {shouldRender} from './capture/effects'
+import { describeCapture } from './capture/defaults'
+import { shouldRender } from './capture/effects'
 import './workspace.css'
 import './dashboard.css'
 const Studio = lazy(() => import('./studio/Studio').then(x => ({ default: x.Studio })))
@@ -102,17 +102,21 @@ export default function Workspace({
   const [drop, showDrop] = useState(false)
   const [importing, loading] = useState('')
   const [delivering, announce] = useState('')
-  const deliveringRef=useRef(false)
-  const captureDefaults=useRef(prefs.captureDefaults)
+  const deliveringRef = useRef(false)
+  const captureDefaults = useRef(prefs.captureDefaults)
   const [enableAuto, setEnable] = useState(false)
   const [localError, storageFail] = useState('')
-  const [section, viewSection] = useState<'local'|'cloud'|'remote'|'clips'|'favorites'>(!desktop && initialUrl.searchParams.has('cloud')?'cloud':'local')
+  const [section, viewSection] = useState<'local' | 'cloud' | 'remote' | 'clips' | 'favorites'>(
+    !desktop && initialUrl.searchParams.has('cloud') ? 'cloud' : 'local',
+  )
   const shared = section === 'remote' || section === 'cloud'
   const input = useRef<HTMLInputElement>(null)
   const beforeSwitch = useRef<(() => Promise<boolean>) | null>(null)
   const switching = useRef(false)
   const coordinator = useRef({ recording, screen, settings, setup, migration, publisher, open, importing })
-  const update = useUpdateChecks(!!prefs.updates && !recording && !setup && !publisher && screen!=='editor' && !settings)
+  const update = useUpdateChecks(
+    !!prefs.updates && !recording && !setup && !publisher && screen !== 'editor' && !settings,
+  )
   coordinator.current = { recording, screen, settings, setup, migration, publisher, open, importing }
   const recordingRef = useRef(false)
   const captureConsent = useRef<Consent | undefined>(undefined)
@@ -257,7 +261,8 @@ export default function Workspace({
     document.title =
       screen === 'editor'
         ? (selected?.title || 'Editor') + ' — Stillcut'
-        : 'Stillcut – ' + (setup ? 'Setup' : settings ? 'Settings' : screen === 'launcher' ? 'Capture' : 'Library')
+        : 'Stillcut – ' +
+          (setup ? 'Setup' : settings ? 'Settings' : screen === 'launcher' ? 'Capture' : 'Library')
   }, [screen, settings, setup])
   const openWork = useCallback((value: Work) => {
     launch(undefined)
@@ -291,7 +296,7 @@ export default function Workspace({
     if (!desktop) return
     const off = onAction(async action => {
       const state = coordinator.current
-      if (deliveringRef.current && action!=='show') return
+      if (deliveringRef.current && action !== 'show') return
       // Shortcuts must not capture a screen behind the permission guide.
       if (state.setup) {
         layout('launcher')
@@ -305,7 +310,13 @@ export default function Workspace({
         setTrigger({ action: 'stop', nonce: Date.now() })
         return
       }
-      if (document.querySelector('dialog[open]') || state.settings || state.migration || state.publisher || state.importing)
+      if (
+        document.querySelector('dialog[open]') ||
+        state.settings ||
+        state.migration ||
+        state.publisher ||
+        state.importing
+      )
         return
       if (action === 'stop' || (action === 'record' && state.recording)) {
         if (state.recording) setTrigger({ action: 'stop', nonce: Date.now() })
@@ -393,38 +404,54 @@ export default function Workspace({
   useEffect(() => {
     const params = initialUrl.searchParams
     const key = params.get('import')
-    if(key==='sample'&&!desktop&&window.opener&&/^#[a-zA-Z0-9-]{36}$/.test(initialUrl.hash)){
-      if(!ready)return
-      const nonce=initialUrl.hash.slice(1)
-      const parent=window.opener
+    if (key === 'sample' && !desktop && window.opener && /^#[a-zA-Z0-9-]{36}$/.test(initialUrl.hash)) {
+      if (!ready) return
+      const nonce = initialUrl.hash.slice(1)
+      const parent = window.opener
       loading('Opening your sample…')
-      const clear=()=>{
-        history.replaceState(null,'','/app')
-        window.removeEventListener('message',receiveSample)
+      const clear = () => {
+        history.replaceState(null, '', '/app')
+        window.removeEventListener('message', receiveSample)
         clearTimeout(timer)
       }
-      const receiveSample=(event:MessageEvent)=>{
-        if(event.origin!==cfg.origin||event.source!==parent||event.data?.type!=='stillcut-sample'||event.data?.nonce!==nonce)return
+      const receiveSample = (event: MessageEvent) => {
+        if (
+          event.origin !== cfg.origin ||
+          event.source !== parent ||
+          event.data?.type !== 'stillcut-sample' ||
+          event.data?.nonce !== nonce
+        )
+          return
         clear()
-        void (async()=>{
-          try{
-            const {validate}=await import('./cloud/validate')
-            const edits=validate(event.data.edits)
-            const sample=await (await import('./sample')).sample()
-            const title=typeof event.data.title==='string'?event.data.title.trim().slice(0,100):''
-            const project={...sample,...edits,title:title||sample.title}
+        void (async () => {
+          try {
+            const { validate } = await import('./cloud/validate')
+            const edits = validate(event.data.edits)
+            const sample = await (await import('./sample')).sample()
+            const title = typeof event.data.title === 'string' ? event.data.title.trim().slice(0, 100) : ''
+            const project = { ...sample, ...edits, title: title || sample.title }
             await persist(project)
             openWork(project)
-            parent.postMessage({type:'stillcut-sample-saved',nonce},cfg.origin)
-            window.opener=null
-          }catch(e){toast(message(e),true)}
-          finally{loading('')}
+            parent.postMessage({ type: 'stillcut-sample-saved', nonce }, cfg.origin)
+            window.opener = null
+          } catch (e) {
+            toast(message(e), true)
+          } finally {
+            loading('')
+          }
         })()
       }
-      const timer=window.setTimeout(()=>{clear();loading('');toast('The example could not be transferred. Reopen it from the website.',true)},20000)
-      window.addEventListener('message',receiveSample)
-      parent.postMessage({type:'stillcut-sample-ready',nonce},cfg.origin)
-      return ()=>{window.removeEventListener('message',receiveSample);clearTimeout(timer)}
+      const timer = window.setTimeout(() => {
+        clear()
+        loading('')
+        toast('The example could not be transferred. Reopen it from the website.', true)
+      }, 20000)
+      window.addEventListener('message', receiveSample)
+      parent.postMessage({ type: 'stillcut-sample-ready', nonce }, cfg.origin)
+      return () => {
+        window.removeEventListener('message', receiveSample)
+        clearTimeout(timer)
+      }
     }
     if (key === 'extension' && !desktop && /^#[a-f0-9]{32}$/.test(initialUrl.hash)) {
       const nonce = initialUrl.hash.slice(1)
@@ -468,8 +495,11 @@ export default function Workspace({
         .finally(() => loading(''))
     } else if (params.has('scene')) {
       loading('Opening selection…')
-      void import('./site/scene').then(s=>s.sceneWork(initialUrl.hash))
-        .then(openWork).catch(e=>toast(message(e),true)).finally(()=>loading(''))
+      void import('./site/scene')
+        .then(s => s.sceneWork(initialUrl.hash))
+        .then(openWork)
+        .catch(e => toast(message(e), true))
+        .finally(() => loading(''))
     } else if (params.has('demo')) void example()
     if (params.has('invalid')) toast('Share an image or a video to open it here.', true)
     if (key && /^[a-f0-9-]{36}$/.test(key)) {
@@ -496,7 +526,7 @@ export default function Workspace({
       return
     }
     if (params.size || settings) history.replaceState(null, '', '/app')
-  }, [initialUrl.searchParams.get('import')==='sample'&&ready])
+  }, [initialUrl.searchParams.get('import') === 'sample' && ready])
   useEffect(() => {
     function paste(e: ClipboardEvent) {
       if (
@@ -558,19 +588,30 @@ export default function Workspace({
     storageBlocked.current = false
   }
   async function receive(value: CaptureResult) {
-    if(deliveringRef.current)return
-    deliveringRef.current=true
+    if (deliveringRef.current) return
+    deliveringRef.current = true
     const permission = captureConsent.current
     captureConsent.current = undefined
     setTrigger(undefined)
     if (!desktop) launch(undefined)
     const video = value.kind === 'video'
-    const {title,style,tags}=describeCapture(value,captureDefaults.current)
+    const { title, style, tags } = describeCapture(value, captureDefaults.current)
     const auto = !value.interrupted && !value.action && !!permission && stillAllowed(permission)
     const share = !value.interrupted && (value.action === 'share' || auto)
-    const render=!!style||shouldRender(value)
-    const compose:Publishing['compose']=render?async (source,signal,progress)=>(await import('./capture/composite')).renderTracked(source,value,signal,progress,style):undefined
-    announce(value.action==='copy'?'Copying image…':value.action==='save'?'Saving image…':share?'Preparing upload…':'Opening editor…')
+    const render = !!style || shouldRender(value)
+    const compose: Publishing['compose'] = render
+      ? async (source, signal, progress) =>
+          (await import('./capture/composite')).renderTracked(source, value, signal, progress, style)
+      : undefined
+    announce(
+      value.action === 'copy'
+        ? 'Copying image…'
+        : value.action === 'save'
+          ? 'Saving image…'
+          : share
+            ? 'Preparing upload…'
+            : 'Opening editor…',
+    )
     try {
       if (value.interrupted) toast(value.interrupted, true)
       if (value.action === 'copy' || value.action === 'save') {
@@ -578,15 +619,17 @@ export default function Workspace({
         try {
           // Keep the click active through the initial clipboard.write. The
           // browser receives a deferred PNG, never a fallback unstyled image.
-          const output=compose
-            ? Promise.resolve(value.source).then(input=>compose(input,new AbortController().signal,()=>{}))
+          const output = compose
+            ? Promise.resolve(value.source).then(input =>
+                compose(input, new AbortController().signal, () => {}),
+              )
             : value.source
           if (value.action === 'copy') {
             await copyImage(output)
             toast('Image copied')
             completed = true
-          } else if (await save(await output,title)) {
-            toast(desktop?'File saved':'Download started')
+          } else if (await save(await output, title)) {
+            toast(desktop ? 'File saved' : 'Download started')
             completed = true
           }
         } catch (e) {
@@ -597,7 +640,7 @@ export default function Workspace({
           return
         }
       }
-      const source=await value.source
+      const source = await value.source
       // Publish calls this after its own library request, immediately before
       // sending bytes. A new session or later opt-in cannot inherit this job.
       const verifyAuto = (current?: Library) => {
@@ -609,11 +652,11 @@ export default function Workspace({
         return false
       }
       const prepare = async () => {
-        const work=await createWork(source, title, video, value.duration, value.points)
-        work.tags=tags
-        if((render || (video&&!!value.effects?.blur))&&(!video||work.seconds>0)){
-          const {trackedProject}=await import('./capture/composite')
-          work.doc=trackedProject({video,width:0,height:0,duration:work.seconds},value,style)
+        const work = await createWork(source, title, video, value.duration, value.points)
+        work.tags = tags
+        if ((render || (video && !!value.effects?.blur)) && (!video || work.seconds > 0)) {
+          const { trackedProject } = await import('./capture/composite')
+          work.doc = trackedProject({ video, width: 0, height: 0, duration: work.seconds }, value, style)
         }
         return work
       }
@@ -655,14 +698,14 @@ export default function Workspace({
             return
           }
         }
-        offer({ source: work.source, title: work.title, video, instant: true, auto, verifyAuto,compose })
+        offer({ source: work.source, title: work.title, video, instant: true, auto, verifyAuto, compose })
         if (prefs.saveLocal)
           void import('./engine/media')
             .then(async ({ loadMedia }) => {
               const m = await loadMedia(asUrl(work.source), video)
               try {
                 const live = await projectById(work.id)
-                if (!live.thumb && live.revision===work.revision && live.updated === work.updated) {
+                if (!live.thumb && live.revision === work.revision && live.updated === work.updated) {
                   await persist({
                     ...live,
                     width: m.width,
@@ -684,9 +727,9 @@ export default function Workspace({
       if (desktop && coordinator.current.screen === 'launcher') void layout('launcher')
       toast(message(e), true)
     } finally {
-      deliveringRef.current=false
+      deliveringRef.current = false
       announce('')
-      recordingRef.current=false
+      recordingRef.current = false
       busy(false)
     }
   }
@@ -713,8 +756,8 @@ export default function Workspace({
       onSettings={openSettings}
       onLibrary={home}
       onBusy={v => {
-        if (v && !recordingRef.current){
-          captureDefaults.current=prefs.captureDefaults
+        if (v && !recordingRef.current) {
+          captureDefaults.current = prefs.captureDefaults
           captureConsent.current = prefs.auto && consent && stillAllowed(consent) ? consent : undefined
         }
         recordingRef.current = v
@@ -761,7 +804,16 @@ export default function Workspace({
       onDrop={e => {
         e.preventDefault()
         showDrop(false)
-        if (!delivering && !setup && !migration && !recording && screen !== 'editor' && !settings && !publisher && e.dataTransfer.files[0])
+        if (
+          !delivering &&
+          !setup &&
+          !migration &&
+          !recording &&
+          screen !== 'editor' &&
+          !settings &&
+          !publisher &&
+          e.dataTransfer.files[0]
+        )
           void handleFile(e.dataTransfer.files[0])
       }}
     >
@@ -776,82 +828,99 @@ export default function Workspace({
           if (f) void handleFile(f)
         }}
       />
-      <div inert={!!delivering||undefined} style={{display:'contents'}}>
-      <Suspense
-        fallback={
-          <div className="screen-load">
-            <Spinner />
-          </div>
-        }
-      >
-        {setup ? (
-          <Onboarding onFinish={finishSetup} />
-        ) : screen === 'launcher' ? (
-          launcher
-        ) : screen === 'editor' && selected ? (
-          <Studio
-            key={selected.id}
-            work={selected}
-            beforeSwitch={beforeSwitch}
-            settings={() => {showIntegrations(true);showSettings(true)}}
-            done={home}
-            destroy={async () => {
-              if (selected.stored) await deleteProject(selected)
-              else if (desktop && typeof selected.source === 'string') await forgetFile(selected.source)
-              home()
-            }}
-            share={(source, title, video,guide) => offer({ source, title, video,guide, instant: false })}
-          />
-        ) : (
-          <>
-            <LibraryView
-              projects={projects}
-              library={library}
-              error={networkError || unavailable}
-              localError={localError}
-              locked={locked}
-              connecting={connecting}
-              section={section}
-              viewSection={viewSection}
-              prefs={prefs}
-              open={openWork}
-              refreshLocal={refreshLocal}
-              refreshServer={async () => {
-                if (await refresh()) await refreshLibrary()
+      <div inert={!!delivering || undefined} style={{ display: 'contents' }}>
+        <Suspense
+          fallback={
+            <div className="screen-load">
+              <Spinner />
+            </div>
+          }
+        >
+          {setup ? (
+            <Onboarding onFinish={finishSetup} />
+          ) : screen === 'launcher' ? (
+            launcher
+          ) : screen === 'editor' && selected ? (
+            <Studio
+              key={selected.id}
+              work={selected}
+              beforeSwitch={beforeSwitch}
+              settings={() => {
+                showIntegrations(true)
+                showSettings(true)
               }}
-              settings={openSettings}
-              upload={() => input.current?.click()}
-              migrate={() => showMigration(true)}
-              capture={recorder}
-              sample={example}
-              updated={uploaded}
+              done={home}
+              destroy={async () => {
+                if (selected.stored) await deleteProject(selected)
+                else if (desktop && typeof selected.source === 'string') await forgetFile(selected.source)
+                home()
+              }}
+              share={(source, title, video, guide) => offer({ source, title, video, guide, instant: false })}
             />
-            {open && !desktop && (
-              <Dialog
-                title="Capture"
-                header={false}
-                locked={recording}
-                onClose={() => launch(undefined)}
-                className="launcher-popup"
-              >
-                {launcher}
-              </Dialog>
-            )}
-          </>
-        )}
-      </Suspense>
+          ) : (
+            <>
+              <LibraryView
+                projects={projects}
+                library={library}
+                error={networkError || unavailable}
+                localError={localError}
+                locked={locked}
+                connecting={connecting}
+                section={section}
+                viewSection={viewSection}
+                prefs={prefs}
+                open={openWork}
+                refreshLocal={refreshLocal}
+                refreshServer={async () => {
+                  if (await refresh()) await refreshLibrary()
+                }}
+                settings={openSettings}
+                upload={() => input.current?.click()}
+                migrate={() => showMigration(true)}
+                capture={recorder}
+                sample={example}
+                updated={uploaded}
+              />
+              {open && !desktop && (
+                <Dialog
+                  title="Capture"
+                  header={false}
+                  locked={recording}
+                  onClose={() => launch(undefined)}
+                  className="launcher-popup"
+                >
+                  {launcher}
+                </Dialog>
+              )}
+            </>
+          )}
+        </Suspense>
       </div>
-      {delivering&&<div className="sc-delivery" role="status" aria-live="polite">
-        <span><Spinner/>{delivering}</span>
-      </div>}
+      {delivering && (
+        <div className="sc-delivery" role="status" aria-live="polite">
+          <span>
+            <Spinner />
+            {delivering}
+          </span>
+        </div>
+      )}
       {migration && (
-        <Suspense fallback={<div className="screen-load"><Spinner /></div>}>
-          <Migration close={() => showMigration(false)} finished={count => {
-            showMigration(false)
-            viewSection('local')
-            void refreshLocal()
-            if(count) toast(`Imported ${count} project${count===1?'':'s'}`)
-          }}/>
+        <Suspense
+          fallback={
+            <div className="screen-load">
+              <Spinner />
+            </div>
+          }
+        >
+          <Migration
+            close={() => showMigration(false)}
+            finished={count => {
+              showMigration(false)
+              viewSection('local')
+              void refreshLocal()
+              if (count) toast(`Imported ${count} project${count === 1 ? '' : 's'}`)
+            }}
+          />
         </Suspense>
       )}
       {settings && (

@@ -30,13 +30,13 @@ export interface Saved {
   thumb: string
 }
 export interface Work extends Saved {
-  transcript?: { start:number; end:number; text:string }[]
+  transcript?: { start: number; end: number; text: string }[]
   importDetails?: {
     provider: 'loom' | 'cap' | 'other'
     fileName: string
     description?: string
     transcript?: string
-    chapters?: {time:number;title:string}[]
+    chapters?: { time: number; title: string }[]
   }
   source: Source
   doc?: Project
@@ -198,7 +198,14 @@ export async function persist(work: Work) {
       if (!work.stored) tx.objectStore('source').put(source, work.id)
       tx.objectStore('list').put({ ...info(work), revision }, work.id)
       tx.objectStore('document').put(
-        { doc: work.doc, mode: work.mode, points: work.points, cursor: work.cursor, importDetails: work.importDetails, transcript:work.transcript },
+        {
+          doc: work.doc,
+          mode: work.mode,
+          points: work.points,
+          cursor: work.cursor,
+          importDetails: work.importDetails,
+          transcript: work.transcript,
+        },
         work.id,
       )
     })

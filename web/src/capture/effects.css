@@ -1,45 +1,251 @@
-.sc-recorder .cr-fx-panel {gap:10px}
+.sc-recorder .cr-fx-panel {
+  gap: 9px;
+  container-type: size;
+}
 .sc-recorder .cr-fx-tabs {
- display:flex;background:var(--cr-tint);height:37px;flex:none;padding:3px;gap:3px;border-radius:12px
+  display: flex;
+  background: var(--cr-tint);
+  height: 37px;
+  flex: none;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 12px;
 }
 .sc-recorder .cr-fx-tabs button {
- flex:1;gap:6px;color:var(--cr-detail);font-size:13px;font-weight:550
+  flex: 1;
+  gap: 6px;
+  color: var(--cr-detail);
+  font-size: 13px;
+  font-weight: 550;
 }
-.sc-recorder .cr-fx-tabs button svg {width:15px;height:15px}
-.sc-recorder .cr-fx-tabs [aria-pressed=true] {
- background:var(--cr-canvas);color:var(--cr-ink);box-shadow:0 1px 3px #1626451f,0 0 0 .5px #14223c0a
+.sc-recorder .cr-fx-tabs button svg {
+  width: 15px;
+  height: 15px;
 }
-.sc-recorder .cr-fx-panel .cr-option-list {scrollbar-width:thin;padding-inline:1px;scroll-padding-block:6px}
+.sc-recorder .cr-fx-tabs [aria-pressed='true'] {
+  background: var(--cr-canvas);
+  color: var(--cr-ink);
+  box-shadow:
+    0 1px 3px #1626451f,
+    0 0 0 0.5px #14223c0a;
+}
+.sc-recorder .cr-fx-panel .cr-option-list {
+  scrollbar-width: thin;
+  padding-inline: 1px;
+  scroll-padding-block: 6px;
+}
 .sc-recorder .cr-fx-demo {
- width:100%;aspect-ratio:3.4;overflow:hidden;position:relative;
- border-radius:12px;background:var(--cr-tint);isolation:isolate;
+  width: 100%;
+  height: clamp(74px, 20cqh, 114px);
+  overflow: hidden;
+  position: relative;
+  flex: none;
+  border-radius: 12px;
+  background: var(--cr-tint);
+  isolation: isolate;
 }
 .sc-recorder .cr-fx-demo canvas {
- display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
 }
-.sc-recorder .cr-fx-demo>span {
- position:absolute;display:flex;align-items:center;gap:5px;bottom:8px;left:9px;
- padding:6px 9px;border-radius:20px;box-shadow:0 0 0 1px #ffffff42 inset;
- color:#fff;background:#13253fcf;font-size:12px;font-weight:550;
+.sc-recorder .cr-fx-demo > span {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  bottom: 8px;
+  left: 9px;
+  padding: 6px 9px;
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px #ffffff42 inset;
+  color: #fff;
+  background: #13253fcf;
+  font-size: 12px;
+  font-weight: 550;
 }
-.sc-recorder .cr-fx-demo>span svg {width:11px;height:11px}
+.sc-recorder .cr-fx-demo > span svg {
+  width: 11px;
+  height: 11px;
+}
 .sc-recorder .cr-fx-level {
- display:grid;grid-template-columns: minmax(100px,32%) 1fr 54px;
- align-items:center;min-height:39px;gap:8px;font-size:13px;padding:2px 4px;
+  display: grid;
+  grid-template-columns: minmax(100px, 32%) 1fr 54px;
+  align-items: center;
+  min-height: 39px;
+  gap: 8px;
+  font-size: 13px;
+  padding: 2px 4px;
 }
-.sc-recorder .cr-fx-level input {min-width:0;width:100%;height:25px;accent-color:var(--cr-blue);cursor:pointer}
+.sc-recorder .cr-fx-level input {
+  --track: linear-gradient(to right, var(--primary) 0 var(--fill), var(--cr-line) var(--fill) 100%);
+  --thumb: 0 1px 3px #14243c33, 0 0 0 1px #19294c26;
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  touch-action: pan-y;
+}
+.sc-recorder .cr-fx-level input:is(:focus-visible, :hover, :active) {
+  --thumb: 0 1px 4px #16244126, 0 0 0 1px var(--primary), 0 0 0 4px #009cff1c;
+}
+.sc-recorder .cr-fx-level input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--track);
+  border-radius: 8px;
+}
+.sc-recorder .cr-fx-level input::-moz-range-track {
+  height: 4px;
+  background: var(--track);
+  border-radius: 8px;
+}
+.sc-recorder .cr-fx-level input::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--thumb);
+}
+.sc-recorder .cr-fx-level input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--thumb);
+}
+@media (forced-colors: active) {
+  .sc-recorder .cr-fx-level input {
+    --track: CanvasText;
+    --thumb: 0 0 0 2px Highlight;
+  }
+  .sc-recorder .cr-fx-level input::-webkit-slider-thumb {
+    border: 1px solid CanvasText;
+  }
+  .sc-recorder .cr-fx-level input::-moz-range-thumb {
+    border: 1px solid CanvasText;
+  }
+}
 .sc-recorder .cr-fx-level output {
- border-radius:7px;background:var(--cr-tint);text-align:center;padding:5px 2px;color:var(--cr-ink);
- font-variant-numeric:tabular-nums;font-size:12px;font-weight:550
+  border-radius: 7px;
+  background: var(--cr-tint);
+  text-align: center;
+  padding: 5px 2px;
+  color: var(--cr-ink);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 550;
 }
-.sc-recorder .cr-fx-note {display:block;color:var(--cr-detail);font-size:12px;line-height:1.45;margin:7px 4px}
-.sc-recorder .cr-fx-shapes {display:grid;grid-template-columns:repeat(6,1fr);gap:7px;padding:10px 4px}
-.sc-recorder .cr-fx-shapes button {height:39px;border-radius:9px;border:1px solid var(--cr-line);background:var(--cr-tint)}
-.sc-recorder .cr-fx-shapes button[aria-pressed=true] {border-color:var(--cr-blue);background:var(--cr-highlight);box-shadow:0 0 0 .5px var(--cr-blue)}
-.sc-recorder .cr-fx-shapes button svg {width:26px;height:26px;filter:drop-shadow(0 1px 1px #1920303b)}
-.sc-recorder .cr-fx-panel input[type=color]{height:28px;width:40px;padding:0;border:0;border-radius:7px;cursor:pointer;background:var(--cr-tint)}
-@media(max-width:355px){.sc-recorder .cr-fx-tabs button{font-size:12px;gap:4px}}
-@media(prefers-reduced-motion:no-preference){
- .sc-recorder .cr-fx-panel .cr-option-list {animation:cr-open-pane .165s cubic-bezier(.16,.76,.35,1)}
- @keyframes cr-open-pane {from{opacity:0;transform:translateY(4px)}}
+.sc-recorder .cr-fx-note {
+  display: block;
+  color: var(--cr-detail);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 7px 4px;
+}
+.sc-recorder .cr-fx-shapes {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+  padding: 10px 4px;
+}
+.sc-recorder .cr-fx-shapes button {
+  height: 39px;
+  border-radius: 9px;
+  border: 1px solid var(--cr-line);
+  background: var(--cr-tint);
+}
+.sc-recorder .cr-fx-shapes button[aria-pressed='true'] {
+  border-color: var(--cr-blue);
+  background: var(--cr-highlight);
+  box-shadow: 0 0 0 0.5px var(--cr-blue);
+}
+.sc-recorder .cr-fx-shapes button svg {
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 1px 1px #1920303b);
+}
+.sc-recorder .cr-fx-panel[data-category='cursor'] .cr-fx-demo {
+  height: clamp(58px, 15cqh, 96px);
+}
+.sc-recorder .cr-fx-panel[data-category='cursor'] .cr-fx-level {
+  min-height: 34px;
+}
+.sc-recorder .cr-fx-panel[data-category='cursor'] .cr-fx-shapes {
+  padding-block: 7px;
+}
+.sc-recorder .cr-fx-accents {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-block: 1px solid var(--cr-line);
+}
+.sc-recorder .cr-fx-accents .cr-option-row {
+  flex: 1;
+  border: 0;
+  min-height: 41px;
+  padding-block: 4px;
+}
+.sc-recorder .cr-fx-panel input[type='color'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  height: 26px;
+  width: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--cr-tint);
+  overflow: hidden;
+}
+.sc-recorder .cr-fx-panel input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.sc-recorder .cr-fx-panel input[type='color']::-webkit-color-swatch {
+  border-radius: 8px;
+  border: 1px solid #14243c20;
+}
+.sc-recorder .cr-fx-panel input[type='color']::-moz-color-swatch {
+  border-radius: 8px;
+  border: 1px solid #14243c20;
+}
+@container (height < 481px) {
+  .sc-recorder .cr-fx-panel .cr-fx-demo {
+    height: 60px;
+  }
+}
+@container (height < 385px) {
+  .sc-recorder .cr-fx-panel .cr-fx-demo {
+    height: 40px;
+  }
+}
+@media (max-width: 355px) {
+  .sc-recorder .cr-fx-tabs button {
+    font-size: 12px;
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-recorder .cr-fx-panel .cr-option-list {
+    animation: cr-open-pane 0.165s cubic-bezier(0.16, 0.76, 0.35, 1);
+  }
+  @keyframes cr-open-pane {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
 }

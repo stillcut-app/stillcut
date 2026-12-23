@@ -51,8 +51,10 @@ async function share(motion) {
   await step(motion ? 'Rendered motion' : 'Rendered still')
   await click('dialog[open] button', 'Upload and copy link')
   const link = await wait(() => $('dialog[open] input[aria-label="Copy link value"]')?.value, 'public link')
-  if (!link.startsWith((await invoke('server')) + '/s/')) fail('Unexpected public domain')
-  uploads.push(link.split('/').pop())
+  // The recorder talks to a local proxy, but shared links must use the
+  // configured public origin. Check the entire URL against Axum in the parent.
+  if (new URL(link).origin === (await invoke('server'))) fail('Leaked the API proxy in a public link')
+  uploads.push(link)
   if (motion) {
     const movie = await wait(() => $('dialog[open] .publish-thumb video'), 'MP4 player')
     await wait(() => movie.readyState >= 1 || movie.error, 'video metadata')

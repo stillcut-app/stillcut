@@ -37,7 +37,7 @@ export async function server(options = {}, needDist = true) {
     STILLCUT_UPLOAD_KEY: '',
     STILLCUT_MAX_SECONDS: '60',
     STILLCUT_UPLOAD_MB: '32',
-    ...(typeof options==='function'?options(origin):options),
+    ...(typeof options === 'function' ? options(origin) : options),
   }
   if (!existsSync(bin)) throw new Error('Build the Rust server first: ' + bin)
   const child = spawn(bin, [], { env, stdio: ['ignore', 'pipe', 'pipe'] })

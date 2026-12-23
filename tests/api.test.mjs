@@ -239,43 +239,58 @@ test('outside localhost, metadata uses canonical HTTPS and key-gated sessions us
   assert.ok(!page.text.includes('127.0.0.1'))
 })
 
-test('public chapters and captions are opt-in, revision-bound and counted in library usage',async t=>{
-  const s=await server({},false)
-  t.after(()=>s.close())
-  const owner=session(s.origin), viewer=session(s.origin)
-  await owner('/api/library','POST',{})
-  await viewer('/api/library','POST',{})
-  const video=readFileSync(fixture(s.dir))
-  const item=(await owner('/api/uploads?kind=video','POST',video,{},201)).json()
-  const used=async()=>(await owner('/api/library','POST',{})).json().used
-  const baseline=await used()
-  const url='/api/public/'+item.id+'/guide', settings='/api/uploads/'+item.id
-  const guide={chapters:[{time:0,title:'Start'},{time:1,title:'Second part'}],cues:[{start:0.25,end:0.95,text:'A & B <strong>text</strong>'}]}
-  await viewer(url,'GET',undefined,{},404)
-  await viewer(settings,'PATCH',{guide},{},404)
-  for(const values of [
-    {chapters:[{time:3,title:'Outside'}]},
-    {chapters:[...guide.chapters].reverse()},
-    {chapters:[...guide.chapters,guide.chapters[1]]},
-    {cues:[...guide.cues,...guide.cues]},
-    {cues:[{start:0,end:0,text:'Empty'}]},
-    {cues:[{start:0,end:1,text:'t'.repeat(513)}]},
-    {cues:[{start:0,end:3,text:'Beyond'}]},
-  ])await owner(settings,'PATCH',{guide:{...guide,...values}},{},400)
-  const {guideRevision:revision}=(await owner(settings,'PATCH',{guide,feedback:true})).json()
-  assert.match(revision,/^[a-zA-Z0-9_-]{16}$/)
-  assert.deepEqual((await viewer(url)).json(),{...guide,revision})
-  assert((await used())>baseline)
-  await owner(settings,'PATCH',{guide,feedback:false},{},409)
-  assert.equal((await viewer('/api/public/'+item.id)).json().feedback,true,'rolls back other link settings on conflict')
-  const changed=(await owner(settings,'PATCH',{guide:{...guide,revision,cues:[]}})).json()
-  assert.notEqual(changed.guideRevision,revision)
-  assert.deepEqual((await viewer(url)).json().cues,[])
-  const removed=(await owner(settings,'PATCH',{guide:{revision:changed.guideRevision,cues:[],chapters:[]}})).json()
-  assert.equal(removed.guideRevision,undefined)
-  await viewer(url,'GET',undefined,{},404)
-  assert.equal(await used(),baseline)
-  await owner(settings,'PATCH',{guide})
-  await owner(settings,'DELETE',undefined,{},204)
-  await viewer(url,'GET',undefined,{},404)
+test('public chapters and captions are opt-in, revision-bound and counted in library usage', async t => {
+  const s = await server({}, false)
+  t.after(() => s.close())
+  const owner = session(s.origin),
+    viewer = session(s.origin)
+  await owner('/api/library', 'POST', {})
+  await viewer('/api/library', 'POST', {})
+  const video = readFileSync(fixture(s.dir))
+  const item = (await owner('/api/uploads?kind=video', 'POST', video, {}, 201)).json()
+  const used = async () => (await owner('/api/library', 'POST', {})).json().used
+  const baseline = await used()
+  const url = '/api/public/' + item.id + '/guide',
+    settings = '/api/uploads/' + item.id
+  const guide = {
+    chapters: [
+      { time: 0, title: 'Start' },
+      { time: 1, title: 'Second part' },
+    ],
+    cues: [{ start: 0.25, end: 0.95, text: 'A & B <strong>text</strong>' }],
+  }
+  await viewer(url, 'GET', undefined, {}, 404)
+  await viewer(settings, 'PATCH', { guide }, {}, 404)
+  for (const values of [
+    { chapters: [{ time: 3, title: 'Outside' }] },
+    { chapters: [...guide.chapters].reverse() },
+    { chapters: [...guide.chapters, guide.chapters[1]] },
+    { cues: [...guide.cues, ...guide.cues] },
+    { cues: [{ start: 0, end: 0, text: 'Empty' }] },
+    { cues: [{ start: 0, end: 1, text: 't'.repeat(513) }] },
+    { cues: [{ start: 0, end: 3, text: 'Beyond' }] },
+  ])
+    await owner(settings, 'PATCH', { guide: { ...guide, ...values } }, {}, 400)
+  const { guideRevision: revision } = (await owner(settings, 'PATCH', { guide, feedback: true })).json()
+  assert.match(revision, /^[a-zA-Z0-9_-]{16}$/)
+  assert.deepEqual((await viewer(url)).json(), { ...guide, revision })
+  assert((await used()) > baseline)
+  await owner(settings, 'PATCH', { guide, feedback: false }, {}, 409)
+  assert.equal(
+    (await viewer('/api/public/' + item.id)).json().feedback,
+    true,
+    'rolls back other link settings on conflict',
+  )
+  const changed = (await owner(settings, 'PATCH', { guide: { ...guide, revision, cues: [] } })).json()
+  assert.notEqual(changed.guideRevision, revision)
+  assert.deepEqual((await viewer(url)).json().cues, [])
+  const removed = (
+    await owner(settings, 'PATCH', { guide: { revision: changed.guideRevision, cues: [], chapters: [] } })
+  ).json()
+  assert.equal(removed.guideRevision, undefined)
+  await viewer(url, 'GET', undefined, {}, 404)
+  assert.equal(await used(), baseline)
+  await owner(settings, 'PATCH', { guide })
+  await owner(settings, 'DELETE', undefined, {}, 204)
+  await viewer(url, 'GET', undefined, {}, 404)
 })

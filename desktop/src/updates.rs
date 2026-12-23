@@ -42,7 +42,7 @@ fn allowed_redirect(url: &Url) -> bool {
         )
 }
 
-fn client() -> Result<Client> {
+pub(crate) fn client() -> Result<Client> {
     Ok(Client::builder()
         .https_only(true)
         .connect_timeout(Duration::from_secs(8))
@@ -158,12 +158,16 @@ fn init_target(os: &str, arch: &str) -> Result<(String, String)> {
     Ok((format!("{platform}-{arch}"), file))
 }
 
-async fn check(app: &AppHandle, client: &Client) -> Result<Option<Update>> {
-    let (platform, filename) = init_target(std::env::consts::OS, std::env::consts::ARCH)?;
+async fn latest(client: &Client) -> Result<Value> {
     let endpoint = format!("{REPO}/releases/latest/download/latest.json");
     let bytes = get(client, &endpoint, 128 << 10, None).await?;
     let sig = get(client, &format!("{endpoint}.sig"), 4096, None).await?;
-    let data = manifest(&bytes, &sig)?;
+    manifest(&bytes, &sig)
+}
+
+async fn check(app: &AppHandle, client: &Client) -> Result<Option<Update>> {
+    let (platform, filename) = init_target(std::env::consts::OS, std::env::consts::ARCH)?;
+    let data = latest(client).await?;
     let updater = app.updater_builder().target(platform).build()?;
     let update = updater.restore_update(data)?;
     if let Some(ref release) = update {
@@ -281,6 +285,35 @@ mod tests {
                 ["pubkey"]
         );
     }
+    // Explicit post-release check. Fetch through the app's own redirect policy
+    // and trust root, then verify every delivered installer without running it.
+    #[tokio::test]
+    #[ignore = "Downloads the live signed update feed and all six packages"]
+    async fn published_feed() -> Result<()> {
+        let client = client()?;
+        let index = latest(&client).await?;
+        let version = Version::parse(env!("CARGO_PKG_VERSION"))?;
+        ensure!(
+            index["version"] == version.to_string(),
+            "Unexpected live version"
+        );
+        for arch in ["aarch64", "x86_64"] {
+            for os in ["linux", "macos", "windows"] {
+                let (platform, name) = init_target(os, arch)?;
+                let entry = &index["platforms"][&platform];
+                let url = format!("{REPO}/releases/download/v{version}/{name}");
+                ensure!(entry["url"] == url, "Unexpected URL for {platform}");
+                let sig = entry["signature"]
+                    .as_str()
+                    .context("Missing package signature")?;
+                let bytes = get(&client, &url, MAX_PACKAGE, None).await?;
+                ensure!(authenticated(&bytes, sig.as_bytes(), KEY)? == version);
+                println!("Verified {name} ({} bytes) for {version}", bytes.len());
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn signed_release_files() -> Result<()> {
         use std::{fs, path::PathBuf};

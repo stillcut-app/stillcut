@@ -24,6 +24,15 @@
   flex: 1;
   min-height: 32px;
 }
+.sc-migration .im-picker-hint {
+  margin-top: 12px;
+  padding: 9px 12px;
+  color: var(--ink);
+  background: var(--wash);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
 .sc-migration .im-drop {
   padding: 24px 12px;
   text-align: center;

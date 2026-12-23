@@ -48,10 +48,23 @@ import {
   type Project,
   type Tool,
 } from '../engine'
-import { asUrl, copyImage, desktop, desktopMac, mac, id, message, save, fmtBytes, fmtTime,href,ServerError } from '../platform'
-import {presentProgress} from '../capture/image-action'
+import {
+  asUrl,
+  copyImage,
+  desktop,
+  desktopMac,
+  mac,
+  id,
+  message,
+  save,
+  fmtBytes,
+  fmtTime,
+  href,
+  ServerError,
+} from '../platform'
+import { presentProgress } from '../capture/image-action'
 import { invoke } from '@tauri-apps/api/core'
-import { syncProject, localAssistant, transcribe,propose } from '../cloud/client'
+import { syncProject, localAssistant, transcribe, propose } from '../cloud/client'
 import { Eye } from 'lucide-react'
 import { locate } from '../engine/model'
 import { useFrameStep } from './useFrameStep'
@@ -70,7 +83,7 @@ import { Crop } from './Crop'
 import ReadText from './ReadText'
 import PixelTool from './PixelTool'
 import { Export } from './Export'
-import {guideSeed,type GuideSeed} from '../guides/model'
+import { guideSeed, type GuideSeed } from '../guides/model'
 import { Timeline, playbackClock } from './Timeline'
 import {
   autoZoom,
@@ -89,17 +102,17 @@ import {
 import './studio.css'
 import './header.css'
 import './dock.css'
-const CloudSave=lazy(()=>import('../cloud/CloudSave'))
-const Clips=lazy(()=>import('./Clips'))
-const Scan=lazy(()=>import('../codes/Scan'))
+const CloudSave = lazy(() => import('../cloud/CloudSave'))
+const Clips = lazy(() => import('./Clips'))
+const Scan = lazy(() => import('../codes/Scan'))
 
 interface EditorProps {
   work: Work
-  settings?:()=>void
+  settings?: () => void
   beforeSwitch?: Ref<() => Promise<boolean>>
   done: (saved?: Work) => void
   destroy: () => void | Promise<void>
-  share:(source:Work['source'],title:string,video:boolean,guide?:GuideSeed)=>void
+  share: (source: Work['source'], title: string, video: boolean, guide?: GuideSeed) => void
   embedded?: boolean
   expand?: (work: Work) => void
 }
@@ -226,19 +239,30 @@ function Editor({
   expand,
 }: EditorProps & { media: Media }) {
   const toast = useToast()
-  const cfg=useConfig()
-  const [cloudSheet,openCloudSheet]=useState<{error:string;finishing?:boolean;conflict?:boolean}>()
-  const [clips,showClips]=useState(false)
-  const [cloud,trackCloud]=useState(work.cloud)
-  const [transcript,trackTranscript]=useState(work.transcript)
-  const [connected,useLocal]=useState(()=>desktop&&localAssistant())
-  useEffect(()=>{
-    const check=()=>useLocal(desktop&&localAssistant())
-    window.addEventListener('stillcut-assistant',check)
-    return ()=>window.removeEventListener('stillcut-assistant',check)
-  },[])
-  const ai=connected?'ChatGPT':cfg.features?.plan==='openai'?'OpenAI':cfg.features?.plan==='ollama'?'Ollama':undefined
-  const speech=cfg.features?.transcript==='whisper'?'Whisper on your server':cfg.features?.transcript==='openai'?'OpenAI':undefined
+  const cfg = useConfig()
+  const [cloudSheet, openCloudSheet] = useState<{ error: string; finishing?: boolean; conflict?: boolean }>()
+  const [clips, showClips] = useState(false)
+  const [cloud, trackCloud] = useState(work.cloud)
+  const [transcript, trackTranscript] = useState(work.transcript)
+  const [connected, useLocal] = useState(() => desktop && localAssistant())
+  useEffect(() => {
+    const check = () => useLocal(desktop && localAssistant())
+    window.addEventListener('stillcut-assistant', check)
+    return () => window.removeEventListener('stillcut-assistant', check)
+  }, [])
+  const ai = connected
+    ? 'ChatGPT'
+    : cfg.features?.plan === 'openai'
+      ? 'OpenAI'
+      : cfg.features?.plan === 'ollama'
+        ? 'Ollama'
+        : undefined
+  const speech =
+    cfg.features?.transcript === 'whisper'
+      ? 'Whisper on your server'
+      : cfg.features?.transcript === 'openai'
+        ? 'OpenAI'
+        : undefined
   const [initial] = useState(() => {
     const doc = work.doc ?? createProject(media)
     if (!work.doc && work.points?.length) doc.zooms = autoZoom(doc, work.points)
@@ -247,7 +271,9 @@ function Editor({
   const { doc, edit, undo, redo, back, forward } = useHistory(initial)
   const [title, rename] = useState(work.title)
   const [mode, setMode] = useState<Mode>(work.mode)
-  const [section, sectionState] = useState<Section>(work.video&&work.mode==='motion'&&work.points?.length?'selection':'background')
+  const [section, sectionState] = useState<Section>(
+    work.video && work.mode === 'motion' && work.points?.length ? 'selection' : 'background',
+  )
   const [selection, choose] = useState<Selection>(null)
   const [ink, setInk] = useState<Ink>({ tool: 'select', color: '#ff3e37', size: 5, text: 'Text' })
   const [clock] = useState(() => playbackClock(work.cursor || 0))
@@ -258,11 +284,17 @@ function Editor({
   const [toolbox, setToolbox] = useState<HTMLElement | null>(null)
   const [panel, panelState] = useState(true)
   const [intent, exportDialog] = useState<'save' | 'share' | 'copy'>()
-  const [quick,setQuick]=useState<'copy'|'save'|'pin'|'copied'>()
-  const [scanTime,scan]=useState<number>()
-  const directAction=useRef<AbortController|null>(null)
-  const feedback=useRef(0)
-  useEffect(()=>()=>{directAction.current?.abort();window.clearTimeout(feedback.current)},[])
+  const [quick, setQuick] = useState<'copy' | 'save' | 'pin' | 'copied'>()
+  const [scanTime, scan] = useState<number>()
+  const directAction = useRef<AbortController | null>(null)
+  const feedback = useRef(0)
+  useEffect(
+    () => () => {
+      directAction.current?.abort()
+      window.clearTimeout(feedback.current)
+    },
+    [],
+  )
   const [menu, exportMenu] = useState(false),
     [removePrompt, setRemovePrompt] = useState(false)
   const [error, setError] = useState(''),
@@ -276,13 +308,13 @@ function Editor({
     drag = useRef<DragFn | null>(null)
   const lastSave = useRef(pendingOriginal(work)),
     active = useRef(true)
-  const savedTime=useRef(work.updated)
+  const savedTime = useRef(work.updated)
   const committed = useRef({ doc: work.stored ? work.doc : undefined, title: work.title, mode: work.mode })
   const inFlight = useRef(0)
   const focusPrev = useRef<number>(0)
   const total = duration(doc)
   const motion = mode === 'motion'
-  const directBusy=!!quick&&quick!=='copied'
+  const directBusy = !!quick && quick !== 'copied'
   const canEdit = !cropping && !leaving && !directBusy
   // The crop surface needs the entire source, including its privacy masks.
   const viewDoc = cropping
@@ -361,10 +393,10 @@ function Editor({
         if (!active.current || unchanged()) return
         next.stored = work.stored
         next.revision = work.revision
-        next.cloud=work.cloud
-        next.transcript=work.transcript
+        next.cloud = work.cloud
+        next.transcript = work.transcript
         await persist(next)
-        savedTime.current=next.updated
+        savedTime.current = next.updated
         work.stored = true
         work.revision = next.revision
         committed.current = { doc, title: plainTitle, mode }
@@ -392,44 +424,46 @@ function Editor({
     )
     return () => clearTimeout(handle)
   }, [title, doc, mode, cropping, removePrompt, leaving])
-  async function preparePrivate(){
+  async function preparePrivate() {
     await saveProject()
     await lastSave.current
-    return {...snapshot(),updated:savedTime.current}
+    return { ...snapshot(), updated: savedTime.current }
   }
-  async function remember(next:Work){
+  async function remember(next: Work) {
     // Queue metadata writes with autosaves to preserve the local revision.
-    const result=lastSave.current.catch(()=>{}).then(async()=>{
-      const current={...next,stored:work.stored,revision:work.revision}
-      await persist(current)
-      work.revision=current.revision
-      work.stored=true
-      work.cloud=next.cloud
-      work.transcript=next.transcript
-      savedTime.current=next.updated
-      trackCloud(next.cloud)
-      trackTranscript(next.transcript)
-    })
-    lastSave.current=result
+    const result = lastSave.current
+      .catch(() => {})
+      .then(async () => {
+        const current = { ...next, stored: work.stored, revision: work.revision }
+        await persist(current)
+        work.revision = current.revision
+        work.stored = true
+        work.cloud = next.cloud
+        work.transcript = next.transcript
+        savedTime.current = next.updated
+        trackCloud(next.cloud)
+        trackTranscript(next.transcript)
+      })
+    lastSave.current = result
     await result
   }
-  function showSync(){
+  function showSync() {
     preview.current?.pause()
-    openCloudSheet({error:''})
+    openCloudSheet({ error: '' })
   }
   async function commit() {
     if (!canEdit || drag.current || directAction.current || embedded) return false
     preview.current?.pause()
     leave(true)
     try {
-      const data=await preparePrivate()
-      if(data.cloud&&data.updated>data.cloud.syncedAt){
+      const data = await preparePrivate()
+      if (data.cloud && data.updated > data.cloud.syncedAt) {
         try {
-          const current=await syncProject(data,false,href(),new AbortController().signal,()=>{})
-          await remember({...data,cloud:current})
-        }catch(e){
-          const conflict=e instanceof ServerError&&[409,404].includes(e.status)
-          openCloudSheet({error:message(e),finishing:true,conflict})
+          const current = await syncProject(data, false, href(), new AbortController().signal, () => {})
+          await remember({ ...data, cloud: current })
+        } catch (e) {
+          const conflict = e instanceof ServerError && [409, 404].includes(e.status)
+          openCloudSheet({ error: message(e), finishing: true, conflict })
           leave(false)
           return false
         }
@@ -479,7 +513,7 @@ function Editor({
     preview.current?.pause()
     preview.current?.seek(t)
   }
-  const stepFrame=useFrameStep(media,doc,clock,()=>preview.current?.pause(),seek)
+  const stepFrame = useFrameStep(media, doc, clock, () => preview.current?.pause(), seek)
   function toggle() {
     const p = preview.current
     if (!p) return
@@ -574,43 +608,45 @@ function Editor({
     setMode(next)
     openDrawer(false)
   }
-  async function quickImage(which:'save'|'copy'|'pin'){
-    if(motion||!canEdit||drag.current||directAction.current||intent)return
-    const task=new AbortController()
-    directAction.current=task
+  async function quickImage(which: 'save' | 'copy' | 'pin') {
+    if (motion || !canEdit || drag.current || directAction.current || intent) return
+    const task = new AbortController()
+    directAction.current = task
     preview.current?.pause()
     exportMenu(false)
     window.clearTimeout(feedback.current)
     setQuick(which)
-    let copied=false
-    try{
-      const time=clock.read().time
-      const png=presentProgress().then(()=>exportMedia(media, doc, {format:'png',resolution:'original',time,signal:task.signal}))
-      if(which==='copy'){
-        await copyImage(png,task.signal)
-        if(!active.current||task.signal.aborted)return
-        copied=true
+    let copied = false
+    try {
+      const time = clock.read().time
+      const png = presentProgress().then(() =>
+        exportMedia(media, doc, { format: 'png', resolution: 'original', time, signal: task.signal }),
+      )
+      if (which === 'copy') {
+        await copyImage(png, task.signal)
+        if (!active.current || task.signal.aborted) return
+        copied = true
         toast('Image copied')
         setQuick('copied')
-        feedback.current=window.setTimeout(()=>setQuick(undefined),1400)
-      }else if(which==='pin'){
-        const image=await png
-        if(image.size>24*1024*1024)throw new Error('Try a smaller crop to pin an image under 24 MB.')
-        const bytes=await image.arrayBuffer()
+        feedback.current = window.setTimeout(() => setQuick(undefined), 1400)
+      } else if (which === 'pin') {
+        const image = await png
+        if (image.size > 24 * 1024 * 1024) throw new Error('Try a smaller crop to pin an image under 24 MB.')
+        const bytes = await image.arrayBuffer()
         task.signal.throwIfAborted()
-        await invoke<void>('pin_image',bytes)
-        if(!task.signal.aborted)toast('Image pinned')
-      }else if(await save(await png,plainTitle,task.signal)){
-        toast(desktop?'File saved':'Download started')
+        await invoke<void>('pin_image', bytes)
+        if (!task.signal.aborted) toast('Image pinned')
+      } else if (await save(await png, plainTitle, task.signal)) {
+        toast(desktop ? 'File saved' : 'Download started')
       }
-    }catch(e){
-      if(!active.current||task.signal.aborted)return
-      if(which==='copy')toast('Clipboard unavailable. Save a PNG or retry in Export.',true)
-      else toast(message(e),true)
-      if(which!=='pin')exportDialog(which)
-    }finally{
-      if(directAction.current===task)directAction.current=null
-      if(!copied&&active.current)setQuick(undefined)
+    } catch (e) {
+      if (!active.current || task.signal.aborted) return
+      if (which === 'copy') toast('Clipboard unavailable. Save a PNG or retry in Export.', true)
+      else toast(message(e), true)
+      if (which !== 'pin') exportDialog(which)
+    } finally {
+      if (directAction.current === task) directAction.current = null
+      if (!copied && active.current) setQuick(undefined)
     }
   }
   function exportFile(which: 'save' | 'share' | 'copy') {
@@ -652,10 +688,10 @@ function Editor({
     }
     const group = 'draw-' + e.timeStamp
     e.currentTarget.setPointerCapture(e.pointerId)
-    if(section==='pointer' && doc.pointer?.enabled && !doc.pointer.follow && !doc.pointer.hidden) {
-      const pointer=doc.pointer
-      edit({pointer:{...pointer,...a}},group)
-      drag.current=(x,y)=>edit({pointer:{...pointer,...point(x,y)}},group)
+    if (section === 'pointer' && doc.pointer?.enabled && !doc.pointer.follow && !doc.pointer.hidden) {
+      const pointer = doc.pointer
+      edit({ pointer: { ...pointer, ...a } }, group)
+      drag.current = (x, y) => edit({ pointer: { ...pointer, ...point(x, y) } }, group)
       return
     }
     if (ink.tool === 'select') {
@@ -735,8 +771,8 @@ function Editor({
       mod = e.ctrlKey || e.metaKey
     if (mod && k === 's') {
       e.preventDefault()
-      if(e.repeat)return
-      if(motion||cropping||e.shiftKey)exportFile('save')
+      if (e.repeat) return
+      if (motion || cropping || e.shiftKey) exportFile('save')
       else void quickImage('save')
       return
     }
@@ -746,9 +782,9 @@ function Editor({
       return
     }
     if ((e.target as Element)?.closest('input,textarea,select,[contenteditable=true]')) return
-    if(mod&&!motion&&k==='c'&&!e.shiftKey&&!e.altKey&&!window.getSelection()?.toString()){
+    if (mod && !motion && k === 'c' && !e.shiftKey && !e.altKey && !window.getSelection()?.toString()) {
       e.preventDefault()
-      if(!e.repeat)void quickImage('copy')
+      if (!e.repeat) void quickImage('copy')
       return
     }
     if (mod && k === 'z') {
@@ -770,11 +806,11 @@ function Editor({
       toggle()
     } else if (motion && k === 'arrowleft') {
       e.preventDefault()
-      if(e.shiftKey)seek(clock.read().time-1)
+      if (e.shiftKey) seek(clock.read().time - 1)
       else stepFrame(-1)
     } else if (motion && k === 'arrowright') {
       e.preventDefault()
-      if(e.shiftKey)seek(clock.read().time+1)
+      if (e.shiftKey) seek(clock.read().time + 1)
       else stepFrame(1)
     } else if (motion && k === 'z') addEffect('zooms')
     else if (motion && k === 't') addEffect('captions')
@@ -813,10 +849,10 @@ function Editor({
             onClick={() => finish()}
             disabled={!canEdit}
           >
-            {embedded?<img src="/stillcut.svg" width="21" height="21" alt=""/>:<ChevronLeft size={17}/>}
-            <span>{embedded?'Stillcut':'Library'}</span>
+            {embedded ? <img src="/stillcut.svg" width="21" height="21" alt="" /> : <ChevronLeft size={17} />}
+            <span>{embedded ? 'Stillcut' : 'Library'}</span>
           </button>
-          <span className="st-slash" aria-hidden="true"/>
+          <span className="st-slash" aria-hidden="true" />
           <input
             aria-label="Project name"
             disabled={!canEdit}
@@ -831,8 +867,13 @@ function Editor({
             style={{ width: clamp(title.length * 0.58 + 1, 6, 28) + 'em' }}
           />
           {!embedded && (
-            <IconButton className={'st-sync'+(cloud?' synced':'')} label={cloud?'Cloud settings':'Save to cloud'} disabled={!canEdit} onClick={showSync}>
-              {cloud?<CloudCheck size={17}/>:<Cloud size={17}/>}
+            <IconButton
+              className={'st-sync' + (cloud ? ' synced' : '')}
+              label={cloud ? 'Cloud settings' : 'Save to cloud'}
+              disabled={!canEdit}
+              onClick={showSync}
+            >
+              {cloud ? <CloudCheck size={17} /> : <Cloud size={17} />}
             </IconButton>
           )}
           {!embedded && (
@@ -852,20 +893,48 @@ function Editor({
           value={mode}
           onChange={switchMode}
           options={[
-            { id: 'static', content: <><ImageSymbol size={15}/>Static</> },
-            { id: 'motion', content: <><Film size={15}/>Motion</> },
+            {
+              id: 'static',
+              content: (
+                <>
+                  <ImageSymbol size={15} />
+                  Static
+                </>
+              ),
+            },
+            {
+              id: 'motion',
+              content: (
+                <>
+                  <Film size={15} />
+                  Motion
+                </>
+              ),
+            },
           ]}
         />
         <div className="st-actions">
-          {!embedded&&motion&&media.video&&<button type="button" className="st-crop st-clips" title="Clips" aria-label="Clips" disabled={!canEdit} onClick={()=>{
-            preview.current?.pause()
-            showClips(true)
-          }}><Clapperboard size={16}/><span>Clips</span></button>}
+          {!embedded && motion && media.video && (
+            <button
+              type="button"
+              className="st-crop st-clips"
+              title="Clips"
+              aria-label="Clips"
+              disabled={!canEdit}
+              onClick={() => {
+                preview.current?.pause()
+                showClips(true)
+              }}
+            >
+              <Clapperboard size={16} />
+              <span>Clips</span>
+            </button>
+          )}
           <button
             type="button"
             title="Crop"
             className="st-crop"
-            disabled={leaving||directBusy}
+            disabled={leaving || directBusy}
             aria-pressed={cropping}
             onClick={() => {
               preview.current?.pause()
@@ -879,17 +948,42 @@ function Editor({
             <span>Crop</span>
           </button>
           <i className="separator" />
-          {!embedded&&!motion&&<button type="button" className="st-crop st-quick" aria-label="Quick copy image" disabled={!canEdit}
-            aria-keyshortcuts="Meta+C Control+C" title={mac?'Copy image (⌘C)':'Copy image (Ctrl+C)'} onClick={()=>void quickImage('copy')}>
-            {quick==='copy'?<Spinner size={16}/>:quick==='copied'?<Check size={16}/>:<Copy size={16}/>}
-            <span>{quick==='copied'?'Copied':'Copy'}</span>
-          </button>}
-          {!embedded&&<button type="button" className="st-crop st-share" aria-label="Share capture" title="Share capture" disabled={!canEdit} onClick={()=>exportFile('share')}>
-            <Share2 size={16}/><span>Share</span>
-          </button>}
+          {!embedded && !motion && (
+            <button
+              type="button"
+              className="st-crop st-quick"
+              aria-label="Quick copy image"
+              disabled={!canEdit}
+              aria-keyshortcuts="Meta+C Control+C"
+              title={mac ? 'Copy image (⌘C)' : 'Copy image (Ctrl+C)'}
+              onClick={() => void quickImage('copy')}
+            >
+              {quick === 'copy' ? (
+                <Spinner size={16} />
+              ) : quick === 'copied' ? (
+                <Check size={16} />
+              ) : (
+                <Copy size={16} />
+              )}
+              <span>{quick === 'copied' ? 'Copied' : 'Copy'}</span>
+            </button>
+          )}
+          {!embedded && (
+            <button
+              type="button"
+              className="st-crop st-share"
+              aria-label="Share capture"
+              title="Share capture"
+              disabled={!canEdit}
+              onClick={() => exportFile('share')}
+            >
+              <Share2 size={16} />
+              <span>Share</span>
+            </button>
+          )}
           <div className="export-split" onPointerDown={e => e.stopPropagation()}>
             <button type="button" disabled={!canEdit} aria-label="Export" onClick={() => exportFile('save')}>
-              {quick==='save'||quick==='pin'?<Spinner size={16}/>:<Download size={16} />}
+              {quick === 'save' || quick === 'pin' ? <Spinner size={16} /> : <Download size={16} />}
               <span>Export</span>
             </button>
             <button
@@ -903,14 +997,19 @@ function Editor({
             </button>
             {menu && (
               <div className="st-menu">
-                <button type="button" onClick={() => {
-                    if(embedded&&cfg.webOrigin&&cfg.webOrigin!==location.origin){
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (embedded && cfg.webOrigin && cfg.webOrigin !== location.origin) {
                       exportMenu(false)
                       void finish()
-                    }else exportFile('share')
-                }}>
+                    } else exportFile('share')
+                  }}
+                >
                   <CloudUpload size={16} />
-                  {embedded&&cfg.webOrigin&&cfg.webOrigin!==location.origin?'Open dashboard to share':'Create share link'}
+                  {embedded && cfg.webOrigin && cfg.webOrigin !== location.origin
+                    ? 'Open dashboard to share'
+                    : 'Create share link'}
                 </button>
                 <button type="button" onClick={() => exportFile('save')}>
                   <Download size={16} />
@@ -922,19 +1021,32 @@ function Editor({
                     Copy image
                   </button>
                 )}
-                {!motion&&<button type="button" onClick={()=>void quickImage('save')}>
-                   <Download size={16} />{desktop?'Save PNG':'Download PNG'}
-                </button>}
-                {!motion&&desktop&&!embedded&&<button type="button" onClick={()=>void quickImage('pin')}>
-                  <Pin size={16}/>Pin on top
-                </button>}
-                {!embedded&&<button type="button" aria-haspopup="dialog" onClick={()=>{
-                  preview.current?.pause()
-                  exportMenu(false)
-                  scan(clock.read().time)
-                }}>
-                  <QrCode size={16}/>Read QR code
-                </button>}
+                {!motion && (
+                  <button type="button" onClick={() => void quickImage('save')}>
+                    <Download size={16} />
+                    {desktop ? 'Save PNG' : 'Download PNG'}
+                  </button>
+                )}
+                {!motion && desktop && !embedded && (
+                  <button type="button" onClick={() => void quickImage('pin')}>
+                    <Pin size={16} />
+                    Pin on top
+                  </button>
+                )}
+                {!embedded && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      preview.current?.pause()
+                      exportMenu(false)
+                      scan(clock.read().time)
+                    }}
+                  >
+                    <QrCode size={16} />
+                    Read QR code
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1004,7 +1116,11 @@ function Editor({
                 style={{
                   cursor:
                     ink.tool === 'select' && !focus
-                      ? section === 'transform'||(section==='pointer'&&doc.pointer?.enabled&&!doc.pointer.follow&&!doc.pointer.hidden)
+                      ? section === 'transform' ||
+                        (section === 'pointer' &&
+                          doc.pointer?.enabled &&
+                          !doc.pointer.follow &&
+                          !doc.pointer.hidden)
                         ? 'move'
                         : 'default'
                       : 'crosshair',
@@ -1069,8 +1185,8 @@ function Editor({
             onCaption={() => addEffect('captions')}
             auto={auto}
             canAuto={!!work.points?.length}
-            currentTime={()=>clock.read().time}
-            pause={()=>preview.current?.pause()}
+            currentTime={() => clock.read().time}
+            pause={() => preview.current?.pause()}
             onSplit={onSplit}
           />
         )}
@@ -1100,7 +1216,13 @@ function Editor({
         ) : (
           <div className="st-static">
             {!embedded && !media.video ? (
-              <PixelTool doc={viewDoc} media={media} size={dim} disabled={!canEdit} currentTime={() => clock.read().time} />
+              <PixelTool
+                doc={viewDoc}
+                media={media}
+                size={dim}
+                disabled={!canEdit}
+                currentTime={() => clock.read().time}
+              />
             ) : (
               <div className="static-info">
                 {dim.width} × {dim.height}
@@ -1115,7 +1237,12 @@ function Editor({
                   media={media}
                   currentTime={() => clock.read().time}
                   render={signal =>
-                    exportMedia(media, doc, { format: 'png', resolution: 'original', time: clock.read().time, signal })
+                    exportMedia(media, doc, {
+                      format: 'png',
+                      resolution: 'original',
+                      time: clock.read().time,
+                      signal,
+                    })
                   }
                   apply={masks => {
                     edit({ annotations: [...doc.annotations, ...masks] })
@@ -1198,44 +1325,111 @@ function Editor({
           }}
         />
       )}
-      <Suspense fallback={<div className="screen-load"><Spinner/></div>}>
-        {cloudSheet&&<CloudSave work={work} error={cloudSheet.error} conflict={cloudSheet.conflict} close={()=>openCloudSheet(undefined)} settings={()=>settings?.()} prepare={preparePrivate} remember={remember} complete={(info,failed)=>{
-          toast(info,failed)
-          openCloudSheet(undefined)
-          if(cloudSheet.finishing)done()
-        }} leaveLocal={cloudSheet.finishing?()=>done():undefined}/>}
-        {clips&&<Clips doc={doc} time={clock.read().time} mode={mode} title={plainTitle}
-          preview={()=>canvas.current} close={()=>showClips(false)} seek={seek}
-          apply={next=>{edit(next);choose(null);focusState(false);showClips(false);seek(0)}}
-          saveClip={async (next,name)=>{
-            const data=await preparePrivate()
-            let thumb=''
-            try{
-              // Render the kept frames and masks. A thumbnail of the
-              // playhead or the unedited source can reveal discarded content.
-              const signal=AbortSignal.timeout(6000)
-              const still=await exportMedia(media,next,{format:'jpeg',resolution:720,time:0,quality:.85,signal})
-              const image=await loadMedia(still,false,signal)
-              try{thumb=makeThumb(image.element)}finally{image.dispose()}
-            }catch{ /* Keep the clip usable even if preview decoding fails. */ }
-            await saveCopy({...data,clip:true,doc:next,mode:'motion',seconds:duration(next),thumb,cursor:0},name)
-          }}
-          transcript={transcript} transcriptionProvider={speech} provider={ai}
-          transcribe={cloud&&speech?async signal=>{
-            const cues=await transcribe(cloud,signal)
-            signal.throwIfAborted()
-            const data=await preparePrivate()
-            signal.throwIfAborted()
-            await remember({...data,transcript:cues,updated:Date.now()/1000})
-            return cues
-          }:undefined}
-          plan={ai?(cues,instruction,signal)=>propose(cues,instruction,signal,connected):undefined}
-          connect={(target?:'edit'|'transcribe')=>{showClips(false);if(target!=='edit'&&speech&&!cloud)showSync();else settings?.()}}
-        />}
+      <Suspense
+        fallback={
+          <div className="screen-load">
+            <Spinner />
+          </div>
+        }
+      >
+        {cloudSheet && (
+          <CloudSave
+            work={work}
+            error={cloudSheet.error}
+            conflict={cloudSheet.conflict}
+            close={() => openCloudSheet(undefined)}
+            settings={() => settings?.()}
+            prepare={preparePrivate}
+            remember={remember}
+            complete={(info, failed) => {
+              toast(info, failed)
+              openCloudSheet(undefined)
+              if (cloudSheet.finishing) done()
+            }}
+            leaveLocal={cloudSheet.finishing ? () => done() : undefined}
+          />
+        )}
+        {clips && (
+          <Clips
+            doc={doc}
+            time={clock.read().time}
+            mode={mode}
+            title={plainTitle}
+            preview={() => canvas.current}
+            close={() => showClips(false)}
+            seek={seek}
+            apply={next => {
+              edit(next)
+              choose(null)
+              focusState(false)
+              showClips(false)
+              seek(0)
+            }}
+            saveClip={async (next, name) => {
+              const data = await preparePrivate()
+              let thumb = ''
+              try {
+                // Render the kept frames and masks. A thumbnail of the
+                // playhead or the unedited source can reveal discarded content.
+                const signal = AbortSignal.timeout(6000)
+                const still = await exportMedia(media, next, {
+                  format: 'jpeg',
+                  resolution: 720,
+                  time: 0,
+                  quality: 0.85,
+                  signal,
+                })
+                const image = await loadMedia(still, false, signal)
+                try {
+                  thumb = makeThumb(image.element)
+                } finally {
+                  image.dispose()
+                }
+              } catch {
+                /* Keep the clip usable even if preview decoding fails. */
+              }
+              await saveCopy(
+                { ...data, clip: true, doc: next, mode: 'motion', seconds: duration(next), thumb, cursor: 0 },
+                name,
+              )
+            }}
+            transcript={transcript}
+            transcriptionProvider={speech}
+            provider={ai}
+            transcribe={
+              cloud && speech
+                ? async signal => {
+                    const cues = await transcribe(cloud, signal)
+                    signal.throwIfAborted()
+                    const data = await preparePrivate()
+                    signal.throwIfAborted()
+                    await remember({ ...data, transcript: cues, updated: Date.now() / 1000 })
+                    return cues
+                  }
+                : undefined
+            }
+            plan={
+              ai ? (cues, instruction, signal) => propose(cues, instruction, signal, connected) : undefined
+            }
+            connect={(target?: 'edit' | 'transcribe') => {
+              showClips(false)
+              if (target !== 'edit' && speech && !cloud) showSync()
+              else settings?.()
+            }}
+          />
+        )}
       </Suspense>
-      {scanTime!==undefined&&<Suspense fallback={<Dialog title="Read QR code" onClose={()=>scan(undefined)}><Spinner/></Dialog>}>
-        <Scan media={media} doc={doc} time={scanTime} close={()=>scan(undefined)}/>
-      </Suspense>}
+      {scanTime !== undefined && (
+        <Suspense
+          fallback={
+            <Dialog title="Read QR code" onClose={() => scan(undefined)}>
+              <Spinner />
+            </Dialog>
+          }
+        >
+          <Scan media={media} doc={doc} time={scanTime} close={() => scan(undefined)} />
+        </Suspense>
+      )}
       {intent && (
         <Export
           doc={doc}
@@ -1246,7 +1440,14 @@ function Editor({
           original={work.source}
           active={intent}
           close={() => exportDialog(undefined)}
-          share={(source,name,video)=>share(source,name,video,video?guideSeed(doc,transcript,work.importDetails?.chapters):undefined)}
+          share={(source, name, video) =>
+            share(
+              source,
+              name,
+              video,
+              video ? guideSeed(doc, transcript, work.importDetails?.chapters) : undefined,
+            )
+          }
         />
       )}
       {original && (
@@ -1269,13 +1470,19 @@ function Editor({
             {media.video ? ' · ' + fmtTime(media.duration) : ''}
             {typeof work.source === 'string' ? '' : ' · ' + fmtBytes(work.source.size)}
           </p>
-          {work.importDetails&&<details className="import-notes">
-            <summary>Import details</summary>
-            <b>{work.importDetails.fileName}</b>
-            <p>{work.importDetails.description}</p>
-            {work.importDetails.chapters?.map((c,i)=><div key={i}>{fmtTime(c.time)} · {c.title}</div>)}
-            {work.importDetails.transcript&&<p>{work.importDetails.transcript}</p>}
-          </details>}
+          {work.importDetails && (
+            <details className="import-notes">
+              <summary>Import details</summary>
+              <b>{work.importDetails.fileName}</b>
+              <p>{work.importDetails.description}</p>
+              {work.importDetails.chapters?.map((c, i) => (
+                <div key={i}>
+                  {fmtTime(c.time)} · {c.title}
+                </div>
+              ))}
+              {work.importDetails.transcript && <p>{work.importDetails.transcript}</p>}
+            </details>
+          )}
           <div className="dialog-actions">
             <span className="sub">The original includes hidden areas.</span>
             <button

@@ -1,15 +1,85 @@
-.sc-guide-form{display:grid;min-width:0}
-.sc-guide-form summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:7px 0;font-weight:550}
-.sc-guide-form summary::-webkit-details-marker{display:none}
-.sc-guide-form summary span{color:var(--blue);font-size:12px}
-.sc-guide-form summary svg:last-child{margin-left:auto;color:var(--muted);transition:transform 150ms var(--ease)}
-.sc-guide-form[open] summary svg:last-child{transform:rotate(90deg)}
-.sc-guide-form fieldset{margin:0;padding:8px 0;min-width:0;display:grid;gap:11px;border:0}
-.sc-guide-form .field>span,.sc-guide-form small{color:var(--muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
-.sc-guide-form textarea.textbox{height:auto;line-height:1.6;font-variant-numeric:tabular-nums;resize:vertical}
-.sc-guide-review{max-height:160px;overflow:auto;overscroll-behavior:contain;background:var(--soft);border-radius:11px;padding:8px 10px}
-.sc-guide-review>div{display:flex;gap:11px;padding:4px 0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.sc-guide-review time{color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
-.sc-guide-form .btn{position:relative;cursor:pointer;overflow:hidden}
-.sc-guide-form .btn:focus-within{outline:2px solid var(--primary)}
-.sc-guide-file{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.sc-guide-form {
+  display: grid;
+  min-width: 0;
+}
+.sc-guide-form summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 7px 0;
+  font-weight: 550;
+}
+.sc-guide-form summary::-webkit-details-marker {
+  display: none;
+}
+.sc-guide-form summary span {
+  color: var(--blue);
+  font-size: 12px;
+}
+.sc-guide-form summary svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform 150ms var(--ease);
+}
+.sc-guide-form[open] summary svg:last-child {
+  transform: rotate(90deg);
+}
+.sc-guide-form fieldset {
+  margin: 0;
+  padding: 8px 0;
+  min-width: 0;
+  display: grid;
+  gap: 11px;
+  border: 0;
+}
+.sc-guide-form .field > span,
+.sc-guide-form small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.sc-guide-form textarea.textbox {
+  height: auto;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  resize: vertical;
+}
+.sc-guide-review {
+  max-height: 160px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--soft);
+  border-radius: 11px;
+  padding: 8px 10px;
+}
+.sc-guide-review > div {
+  display: flex;
+  gap: 11px;
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sc-guide-review time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.sc-guide-form .btn {
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+}
+.sc-guide-form .btn:focus-within {
+  outline: 2px solid var(--primary);
+}
+.sc-guide-file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}

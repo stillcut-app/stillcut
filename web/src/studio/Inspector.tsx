@@ -69,7 +69,7 @@ import {
 import { IconButton, Options, Select, Spinner, Toggle, useToast } from '../ui'
 import { fmtTime, id, message } from '../platform'
 import './looks.css'
-import {newPointer,pointers,pointerAt,sourceSecond} from '../engine/pointer'
+import { newPointer, pointers, pointerAt, sourceSecond } from '../engine/pointer'
 import './pointer.css'
 
 const Looks = lazy(() => import('./Looks'))
@@ -116,7 +116,7 @@ export const sections: [Section, string, typeof Pencil][] = [
   ['transform', 'Transform', Move3d],
   ['layout', 'Layout and watermark', Ratio],
   ['draw', 'Annotate', Paintbrush],
-  ['pointer','Cursor',MousePointerClick],
+  ['pointer', 'Cursor', MousePointerClick],
   ['selection', 'Selection', SlidersHorizontal],
 ]
 function Group({
@@ -192,7 +192,7 @@ function Slider({
         step={step}
         value={value}
         aria-label={label}
-        aria-valuetext={Number(value.toFixed(2))+unit}
+        aria-valuetext={Number(value.toFixed(2)) + unit}
         onPointerDown={e => {
           if (!preserveStart || e.button !== 0 || !e.isPrimary) return
           e.currentTarget.setPointerCapture(e.pointerId)
@@ -283,23 +283,34 @@ function Box({ label, children }: { label: string; children: ReactNode }) {
 }
 function chooserImage(file: File): Promise<string> {
   return new Promise((ok, no) => {
-    if(file.size>32*1024*1024)return no(new Error('Choose an image up to 32 MB.'))
+    if (file.size > 32 * 1024 * 1024) return no(new Error('Choose an image up to 32 MB.'))
     const img = new Image(),
       url = URL.createObjectURL(file)
     img.onload = () => {
       URL.revokeObjectURL(url)
       const scale = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight))
       const c = document.createElement('canvas')
-      try{
-        for(const [factor,quality] of [[1,.91],[1,.79],[.8,.74],[.63,.65],[.42,.58]]){
-          c.width = Math.max(1,Math.round(img.naturalWidth * scale*factor))
-          c.height = Math.max(1,Math.round(img.naturalHeight * scale*factor))
+      try {
+        for (const [factor, quality] of [
+          [1, 0.91],
+          [1, 0.79],
+          [0.8, 0.74],
+          [0.63, 0.65],
+          [0.42, 0.58],
+        ]) {
+          c.width = Math.max(1, Math.round(img.naturalWidth * scale * factor))
+          c.height = Math.max(1, Math.round(img.naturalHeight * scale * factor))
           c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-          const jpeg=c.toDataURL('image/jpeg', quality)
-          if(jpeg.startsWith('data:image/jpeg;base64,')&&jpeg.length<=1400000){ok(jpeg);return}
+          const jpeg = c.toDataURL('image/jpeg', quality)
+          if (jpeg.startsWith('data:image/jpeg;base64,') && jpeg.length <= 1400000) {
+            ok(jpeg)
+            return
+          }
         }
         no(new Error('Choose a smaller background.'))
-      }catch{no(new Error('This image could not be decoded.'))}
+      } catch {
+        no(new Error('This image could not be decoded.'))
+      }
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
@@ -310,8 +321,9 @@ function chooserImage(file: File): Promise<string> {
 }
 function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
   const bg = p.background
-  const isWall = bg.type === 'image' && (walls.some(([src]) => src === bg.image)||bg.image?.startsWith('/wallpapers/'))
-  const [gallery,browse]=useState(false)
+  const isWall =
+    bg.type === 'image' && (walls.some(([src]) => src === bg.image) || bg.image?.startsWith('/wallpapers/'))
+  const [gallery, browse] = useState(false)
   const target = isWall ? 'wall' : bg.type
   const [active, setActive] = useState(target === 'none' ? 'wall' : target)
   const [looks, openLooks] = useState(false)
@@ -381,12 +393,32 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
           </button>
         }
       >
-        <Slider label="Padding" max={42} unit="%" value={p.padding} change={padding => edit({ padding }, 'padding')} />
+        <Slider
+          label="Padding"
+          max={42}
+          unit="%"
+          value={p.padding}
+          change={padding => edit({ padding }, 'padding')}
+        />
         <div className="fill-choices">
-          {([['color','Color',PaintBucket],['gradient','Gradient',Blend],['wall','Wallpaper',Mountain],['image','Image',Upload]] as const).map(([s,name,Icon]) => (
+          {(
+            [
+              ['color', 'Color', PaintBucket],
+              ['gradient', 'Gradient', Blend],
+              ['wall', 'Wallpaper', Mountain],
+              ['image', 'Image', Upload],
+            ] as const
+          ).map(([s, name, Icon]) => (
             <div key={s} className={active === s ? 'active' : ''}>
-              <button type="button" className="fill-label" aria-label={name} title={name} aria-pressed={active===s} onClick={() => choose(s)}>
-                <Icon size={16}/>
+              <button
+                type="button"
+                className="fill-label"
+                aria-label={name}
+                title={name}
+                aria-pressed={active === s}
+                onClick={() => choose(s)}
+              >
+                <Icon size={16} />
                 <span>{name}</span>
               </button>
               {active === s && (
@@ -412,7 +444,7 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
                           <button
                             key={end}
                             aria-label={'Gradient ' + color}
-                            aria-pressed={bg.type==='gradient'&&bg.color===color&&bg.end===end}
+                            aria-pressed={bg.type === 'gradient' && bg.color === color && bg.end === end}
                             style={{ background: `linear-gradient(135deg, ${color}, ${end})` }}
                             onClick={() => bgChange({ type: 'gradient', color, end })}
                           >
@@ -441,21 +473,24 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
                   )}
                   {s === 'wall' && (
                     <>
-                    <div className="ins-swatches walls">
-                      {walls.map(([src, label]) => (
-                        <button
-                          key={src}
-                          title={label}
-                          aria-label={label + ' wallpaper'}
-                          aria-pressed={bg.type === 'image' && src === bg.image}
-                          onClick={() => bgChange({ type: 'image', image: src })}
-                        >
-                          <img src={src} alt="" />
-                          {bg.type === 'image' && src === bg.image && <Check size={17} />}
-                        </button>
-                      ))}
-                    </div>
-                    <button className="btn small wp-more" onClick={()=>browse(true)}><Images size={15}/>Browse wallpapers</button>
+                      <div className="ins-swatches walls">
+                        {walls.map(([src, label]) => (
+                          <button
+                            key={src}
+                            title={label}
+                            aria-label={label + ' wallpaper'}
+                            aria-pressed={bg.type === 'image' && src === bg.image}
+                            onClick={() => bgChange({ type: 'image', image: src })}
+                          >
+                            <img src={src} alt="" />
+                            {bg.type === 'image' && src === bg.image && <Check size={17} />}
+                          </button>
+                        ))}
+                      </div>
+                      <button className="btn small wp-more" onClick={() => browse(true)}>
+                        <Images size={15} />
+                        Browse wallpapers
+                      </button>
                     </>
                   )}
                   {s === 'image' && (
@@ -485,8 +520,12 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
             }}
           />
         </div>
-        {bg.type==='image'&&<Slider label="Blur" unit="%" value={bg.blur} change={blur => bgChange({ blur }, 'blur')} />}
-        {bg.type!=='none'&&<Slider label="Noise" unit="%" value={bg.noise} change={noise => bgChange({ noise }, 'noise')} />}
+        {bg.type === 'image' && (
+          <Slider label="Blur" unit="%" value={bg.blur} change={blur => bgChange({ blur }, 'blur')} />
+        )}
+        {bg.type !== 'none' && (
+          <Slider label="Noise" unit="%" value={bg.noise} change={noise => bgChange({ noise }, 'noise')} />
+        )}
         {bg.type !== 'none' && (
           <button className="ins-reset" onClick={() => bgChange({ type: 'none', blur: 0, noise: 0 })}>
             <X size={14} />
@@ -494,9 +533,16 @@ function Styling({ doc: p, edit }: { doc: Project; edit: Edit }) {
           </button>
         )}
       </Group>
-      {gallery&&<Suspense fallback={<Spinner size={16}/>}>
-        <Wallpapers close={()=>browse(false)} current={bg.type==='image'?bg.image:undefined} importImage={chooserImage} apply={image=>bgChange({type:'image',image})}/>
-      </Suspense>}
+      {gallery && (
+        <Suspense fallback={<Spinner size={16} />}>
+          <Wallpapers
+            close={() => browse(false)}
+            current={bg.type === 'image' ? bg.image : undefined}
+            importImage={chooserImage}
+            apply={image => bgChange({ type: 'image', image })}
+          />
+        </Suspense>
+      )}
       <Border doc={p} edit={edit} />
     </>
   )
@@ -586,7 +632,13 @@ function Layout({ doc: p, edit }: { doc: Project; edit: Edit }) {
             </button>
           ))}
         </div>
-        <Slider label="Padding" max={42} unit="%" value={p.padding} change={padding => edit({ padding }, 'padding')} />
+        <Slider
+          label="Padding"
+          max={42}
+          unit="%"
+          value={p.padding}
+          change={padding => edit({ padding }, 'padding')}
+        />
       </Group>
       <Group title="Watermark">
         <input
@@ -686,9 +738,9 @@ function Transform({ doc: p, edit }: { doc: Project; edit: Edit }) {
   )
 }
 interface Props {
-  motion?:boolean
-  currentTime:()=>number
-  pause:()=>void
+  motion?: boolean
+  currentTime: () => number
+  pause: () => void
   inactive?: boolean
   doc: Project
   media: Media
@@ -833,10 +885,10 @@ function SelectionPanel({
   const clip = selected?.kind === 'clips' ? p.clips.find(x => x.id === selected.id) : undefined
   const z = selected?.kind === 'zooms' ? p.zooms.find(x => x.id === selected.id) : undefined
   const cap = selected?.kind === 'captions' ? p.captions.find(x => x.id === selected.id) : undefined
-  const generated=p.zooms.filter(v=>v.auto)
-  const audio=p.clips[0]
-  const allMuted=p.clips.every(c=>c.muted)
-  const sameGain=p.clips.every(c=>c.volume===audio?.volume)
+  const generated = p.zooms.filter(v => v.auto)
+  const audio = p.clips[0]
+  const allMuted = p.clips.every(c => c.muted)
+  const sameGain = p.clips.every(c => c.volume === audio?.volume)
   function change(value: Partial<Caption & Zoom>) {
     if (z) edit({ zooms: changeZoom(p.zooms, z.id, value) }, z.id + Object.keys(value)[0])
     if (cap) edit({ captions: updateIn<Caption>(p.captions, cap.id, value) }, cap.id + Object.keys(value)[0])
@@ -1072,22 +1124,70 @@ function SelectionPanel({
           </button>
         </Group>
       )}
-      {media.video&&!clip&&audio&&<Group title="Audio">
-        <Box label="Mute all">
-          <Toggle label="Mute all clips" checked={allMuted} onChange={muted=>edit({clips:p.clips.map(c=>({...c,muted}))})}/>
-        </Box>
-        {!allMuted&&<Slider label="Output volume" max={200} value={audio.volume*100} unit="%" change={v=>edit({clips:p.clips.map(c=>({...c,volume:v/100}))},'all-gain')}/>}
-        {!sameGain&&<small className="sub">Levels vary by clip. Adjusting output volume replaces them.</small>}
-      </Group>}
+      {media.video && !clip && audio && (
+        <Group title="Audio">
+          <Box label="Mute all">
+            <Toggle
+              label="Mute all clips"
+              checked={allMuted}
+              onChange={muted => edit({ clips: p.clips.map(c => ({ ...c, muted })) })}
+            />
+          </Box>
+          {!allMuted && (
+            <Slider
+              label="Output volume"
+              max={200}
+              value={audio.volume * 100}
+              unit="%"
+              change={v => edit({ clips: p.clips.map(c => ({ ...c, volume: v / 100 })) }, 'all-gain')}
+            />
+          )}
+          {!sameGain && (
+            <small className="sub">Levels vary by clip. Adjusting output volume replaces them.</small>
+          )}
+        </Group>
+      )}
       <Group title="Motion">
-        <Slider label="Motion blur" value={p.motionBlur??0} unit="%" change={motionBlur=>edit({motionBlur},'camera-blur')}/>
-        {!!generated.length&&<div className="ins-linked-zooms">
-          <span>{generated.length===1?'1 click zoom':generated.length+' click zooms'}</span>
-          <Slider label="Zoom amount" min={1.1} max={5} step={.05} value={generated[0].scale} unit="×"
-            change={scale=>edit({zooms:p.zooms.map(v=>v.auto?{...v,scale}:v)},'click-scale')}/>
-          <Slider label="Ease time" min={.05} max={.8} step={.05} value={generated[0].ease} unit="s"
-            change={ease=>edit({zooms:p.zooms.map(v=>v.auto?{...v,ease:Math.min(ease,(v.end-v.start)/2)}:v)},'click-ease')}/>
-        </div>}
+        <Slider
+          label="Motion blur"
+          value={p.motionBlur ?? 0}
+          unit="%"
+          change={motionBlur => edit({ motionBlur }, 'camera-blur')}
+        />
+        {!!generated.length && (
+          <div className="ins-linked-zooms">
+            <span>{generated.length === 1 ? '1 click zoom' : generated.length + ' click zooms'}</span>
+            <Slider
+              label="Zoom amount"
+              min={1.1}
+              max={5}
+              step={0.05}
+              value={generated[0].scale}
+              unit="×"
+              change={scale =>
+                edit({ zooms: p.zooms.map(v => (v.auto ? { ...v, scale } : v)) }, 'click-scale')
+              }
+            />
+            <Slider
+              label="Ease time"
+              min={0.05}
+              max={0.8}
+              step={0.05}
+              value={generated[0].ease}
+              unit="s"
+              change={ease =>
+                edit(
+                  {
+                    zooms: p.zooms.map(v =>
+                      v.auto ? { ...v, ease: Math.min(ease, (v.end - v.start) / 2) } : v,
+                    ),
+                  },
+                  'click-ease',
+                )
+              }
+            />
+          </div>
+        )}
         <button className="btn" onClick={onZoom}>
           <ZoomIn size={16} />
           Add zoom
@@ -1116,64 +1216,171 @@ function SelectionPanel({
     </>
   )
 }
-function PointerPanel({doc,edit,currentTime,pause}:Props) {
- const c=doc.pointer??newPointer()
- const on=!!doc.pointer?.enabled
- const path=c.path
- const hasPath=!!path?.length
- const visible=on&&!c.hidden
- const moving=hasPath&&c.follow
- const toast=useToast()
- const change=(patch:Partial<PointerLayer>,group?:string)=>edit({pointer:{...c,...patch}},group?'cursor-'+group:undefined)
- const now=()=>sourceSecond(doc,currentTime())
- function addPoint(click:boolean){
-   pause()
-   const time=tidy(now())
-   const pos=pointerAt(c,time)??{x:c.x,y:c.y}
-   const values=click?c.clicks??[]:path??[]
-   if(values.length>=(click?4096:16000))return toast('This pointer track is full.',true)
-   const sample={x:tidy(pos.x),y:tidy(pos.y),time}
-   if(click)change({pulse:true,clicks:[...(c.clicks??[]).filter(p=>Math.abs(p.time-time)>.01),sample].sort((a,b)=>a.time-b.time)})
-   else change({path:[...(path??[]).filter(p=>Math.abs(p.time-time)>.01),sample].sort((a,b)=>a.time-b.time)})
-   toast((click?'Click':'Position')+' saved at '+currentTime().toFixed(2)+'s')
- }
- return <>
-  <Group title="Cursor">
-    <Box label="Cursor effects"><Toggle label="Cursor effects" checked={on} onChange={enabled=>change({enabled})}/></Box>
-    {!on?<p className="sub">Add a pointer to a screenshot or draw attention to a step in a recording. A cursor already in the original stays visible.</p>:<>
-      <div className="cursor-grid">
-       {Object.entries(pointers).map(([id,style])=>
-        <button key={id} type="button" aria-label={style.name+' cursor'} aria-pressed={visible&&c.style===id}
-         onClick={()=>change({style:id as PointerLayer['style'],hidden:false})}>
-         <svg viewBox="-16 -6 52 46" aria-hidden="true" color={c.color}><path d={style.d} transform={id==='cross'||id==='spot'?'translate(9,15)':undefined} stroke={style.stroke} strokeWidth="2.7" fill={style.fill} strokeLinejoin="round"/></svg>{style.name}
-        </button>)}
-      </div>
-      <Box label="Show pointer"><Toggle label="Show pointer" checked={visible} onChange={show=>change({hidden:!show})}/></Box>
-      <Slider label="Size" unit="%" min={35} max={320} value={c.size} change={size=>change({size},'size')}/>
-      {visible&&<Box label="Highlight"><Toggle label="Highlight cursor" checked={c.halo} onChange={halo=>change({halo})}/></Box>}
-      {(c.halo||c.style==='spot'||c.pulse)&&<Palette value={c.color} change={color=>change({color})}/>}
-    </>}
-  </Group>
-  {on&&visible&&<Group title="Position">
-    {hasPath&&<Box label="Follow path"><Toggle label="Follow path" checked={moving} onChange={follow=>change({follow,...(!follow?pointerAt(c,now()):undefined)})}/></Box>}
-    {moving?<Slider label="Smoothing" unit="%" value={c.smooth} change={smooth=>change({smooth},'smooth')}/>:<>
-       <p className="sub">Click or drag on the canvas to position the tip.</p>
-       <Slider label="Horizontal" value={tidy(100*c.x)} step={.1} unit="%" change={x=>change({x:x/100},'x')}/>
-       <Slider label="Vertical" value={tidy(100*c.y)} step={.1} unit="%" change={y=>change({y:y/100},'y')}/>
-       <button className="btn small" onClick={()=>addPoint(false)}>Save position at playhead</button>
-       <p className="sub">{hasPath?path.length+' positions saved. Turn on Follow path to preview.':'Save positions at different times to animate the cursor.'}</p>
-    </>}
-    {hasPath&&<button className="link" onClick={()=>change({path:undefined,follow:false})}>Clear path</button>}
-  </Group>}
-  {on&&<Group title="Clicks">
-    {c.clicks?.length?<Box label="Click rings"><Toggle label="Click rings" checked={c.pulse} onChange={pulse=>change({pulse})}/></Box>:null}
-    <button className="btn small" onClick={()=>addPoint(true)}>Add click at playhead</button>
-    {!!c.clicks?.length&&<button className="link" onClick={()=>change({clicks:undefined,pulse:false})}>Clear clicks ({c.clicks.length})</button>}
-  </Group>}
- </>
+function PointerPanel({ doc, edit, currentTime, pause }: Props) {
+  const c = doc.pointer ?? newPointer()
+  const on = !!doc.pointer?.enabled
+  const path = c.path
+  const hasPath = !!path?.length
+  const visible = on && !c.hidden
+  const moving = hasPath && c.follow
+  const toast = useToast()
+  const change = (patch: Partial<PointerLayer>, group?: string) =>
+    edit({ pointer: { ...c, ...patch } }, group ? 'cursor-' + group : undefined)
+  const now = () => sourceSecond(doc, currentTime())
+  function addPoint(click: boolean) {
+    pause()
+    const time = tidy(now())
+    const pos = pointerAt(c, time) ?? { x: c.x, y: c.y }
+    const values = click ? (c.clicks ?? []) : (path ?? [])
+    if (values.length >= (click ? 4096 : 16000)) return toast('This pointer track is full.', true)
+    const sample = { x: tidy(pos.x), y: tidy(pos.y), time }
+    if (click)
+      change({
+        pulse: true,
+        clicks: [...(c.clicks ?? []).filter(p => Math.abs(p.time - time) > 0.01), sample].sort(
+          (a, b) => a.time - b.time,
+        ),
+      })
+    else
+      change({
+        path: [...(path ?? []).filter(p => Math.abs(p.time - time) > 0.01), sample].sort(
+          (a, b) => a.time - b.time,
+        ),
+      })
+    toast((click ? 'Click' : 'Position') + ' saved at ' + currentTime().toFixed(2) + 's')
+  }
+  return (
+    <>
+      <Group title="Cursor">
+        <Box label="Cursor effects">
+          <Toggle label="Cursor effects" checked={on} onChange={enabled => change({ enabled })} />
+        </Box>
+        {!on ? (
+          <p className="sub">
+            Add a pointer to a screenshot or draw attention to a step in a recording. A cursor already in the
+            original stays visible.
+          </p>
+        ) : (
+          <>
+            <div className="cursor-grid">
+              {Object.entries(pointers).map(([id, style]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={style.name + ' cursor'}
+                  aria-pressed={visible && c.style === id}
+                  onClick={() => change({ style: id as PointerLayer['style'], hidden: false })}
+                >
+                  <svg viewBox="-16 -6 52 46" aria-hidden="true" color={c.color}>
+                    <path
+                      d={style.d}
+                      transform={id === 'cross' || id === 'spot' ? 'translate(9,15)' : undefined}
+                      stroke={style.stroke}
+                      strokeWidth="2.7"
+                      fill={style.fill}
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  {style.name}
+                </button>
+              ))}
+            </div>
+            <Box label="Show pointer">
+              <Toggle label="Show pointer" checked={visible} onChange={show => change({ hidden: !show })} />
+            </Box>
+            <Slider
+              label="Size"
+              unit="%"
+              min={35}
+              max={320}
+              value={c.size}
+              change={size => change({ size }, 'size')}
+            />
+            {visible && (
+              <Box label="Highlight">
+                <Toggle label="Highlight cursor" checked={c.halo} onChange={halo => change({ halo })} />
+              </Box>
+            )}
+            {(c.halo || c.style === 'spot' || c.pulse) && (
+              <Palette value={c.color} change={color => change({ color })} />
+            )}
+          </>
+        )}
+      </Group>
+      {on && visible && (
+        <Group title="Position">
+          {hasPath && (
+            <Box label="Follow path">
+              <Toggle
+                label="Follow path"
+                checked={moving}
+                onChange={follow => change({ follow, ...(!follow ? pointerAt(c, now()) : undefined) })}
+              />
+            </Box>
+          )}
+          {moving ? (
+            <Slider
+              label="Smoothing"
+              unit="%"
+              value={c.smooth}
+              change={smooth => change({ smooth }, 'smooth')}
+            />
+          ) : (
+            <>
+              <p className="sub">Click or drag on the canvas to position the tip.</p>
+              <Slider
+                label="Horizontal"
+                value={tidy(100 * c.x)}
+                step={0.1}
+                unit="%"
+                change={x => change({ x: x / 100 }, 'x')}
+              />
+              <Slider
+                label="Vertical"
+                value={tidy(100 * c.y)}
+                step={0.1}
+                unit="%"
+                change={y => change({ y: y / 100 }, 'y')}
+              />
+              <button className="btn small" onClick={() => addPoint(false)}>
+                Save position at playhead
+              </button>
+              <p className="sub">
+                {hasPath
+                  ? path.length + ' positions saved. Turn on Follow path to preview.'
+                  : 'Save positions at different times to animate the cursor.'}
+              </p>
+            </>
+          )}
+          {hasPath && (
+            <button className="link" onClick={() => change({ path: undefined, follow: false })}>
+              Clear path
+            </button>
+          )}
+        </Group>
+      )}
+      {on && (
+        <Group title="Clicks">
+          {c.clicks?.length ? (
+            <Box label="Click rings">
+              <Toggle label="Click rings" checked={c.pulse} onChange={pulse => change({ pulse })} />
+            </Box>
+          ) : null}
+          <button className="btn small" onClick={() => addPoint(true)}>
+            Add click at playhead
+          </button>
+          {!!c.clicks?.length && (
+            <button className="link" onClick={() => change({ clicks: undefined, pulse: false })}>
+              Clear clicks ({c.clicks.length})
+            </button>
+          )}
+        </Group>
+      )}
+    </>
+  )
 }
 const shortTitle: Record<Section, string> = {
-  pointer:'Cursor',
+  pointer: 'Cursor',
   transform: 'Transform',
   background: 'Background',
   style: 'Frame',
@@ -1195,9 +1402,14 @@ export function Inspector(props: Props) {
               section === 'selection',
           )
           .map(([s, label, Icon]) => (
-            <IconButton key={s} label={s==='selection'&&props.motion?'Motion and audio':label} aria-pressed={section === s} onClick={() => setSection(s)}>
+            <IconButton
+              key={s}
+              label={s === 'selection' && props.motion ? 'Motion and audio' : label}
+              aria-pressed={section === s}
+              onClick={() => setSection(s)}
+            >
               <Icon size={18} />
-              <span aria-hidden="true">{s==='selection'&&props.motion?'Effects':shortTitle[s]}</span>
+              <span aria-hidden="true">{s === 'selection' && props.motion ? 'Effects' : shortTitle[s]}</span>
             </IconButton>
           ))}
         <IconButton label="Close inspector" className="ins-done" onClick={close}>

@@ -44,7 +44,7 @@ export function tileBounds(media: Size, crop: Rect) {
   return { x, y, width, height }
 }
 
-function thumbnail(media: Size, source: HTMLVideoElement|HTMLImageElement, box: Rect, masks: Annotation[]) {
+function thumbnail(media: Size, source: HTMLVideoElement | HTMLImageElement, box: Rect, masks: Annotation[]) {
   const tile = document.createElement('canvas')
   tile.width = 160
   tile.height = 90
@@ -70,13 +70,13 @@ function thumbnail(media: Size, source: HTMLVideoElement|HTMLImageElement, box: 
 
 /** Reuse the same 160px crop for each split of a still. Never put the
  * unedited source URL in a timeline tile or CSS background. */
-export function stillPoster(media:Media,crop:Rect,masks:Annotation[]){
-  if(media.video)return
-  const bounds=tileBounds(media,crop)
-  if(!bounds)return
-  try{
-    return thumbnail(media,media.element,bounds,masks)?.toDataURL('image/png')
-  }catch{
+export function stillPoster(media: Media, crop: Rect, masks: Annotation[]) {
+  if (media.video) return
+  const bounds = tileBounds(media, crop)
+  if (!bounds) return
+  try {
+    return thumbnail(media, media.element, bounds, masks)?.toDataURL('image/png')
+  } catch {
     return undefined
   }
 }
@@ -98,25 +98,33 @@ export async function decodeStrip(
   const video = document.createElement('video')
   video.muted = true
   video.playsInline = true
-  video.preload = 'metadata'
+  video.preload = 'auto'
   video.crossOrigin = 'anonymous'
   try {
-    const ready = waitFor(video, 'loadedmetadata', signal, 5000)
+    // Prime the detached decoder before the first nonzero seek. With only
+    // metadata loaded, WebKit can deliver the initial frame *after* seeked.
+    // That would put pixels from outside a trimmed clip into its first tile.
+    const ready = waitFor(video, 'loadeddata', signal, 5000)
     video.src = media.element.currentSrc || media.element.src
+    video.load()
     await ready
     if (video.videoWidth !== media.width || video.videoHeight !== media.height) return
     const deadline = performance.now() + 6000
     for (const cell of cells) {
       if (signal.aborted || document.hidden || performance.now() > deadline) break
-      const seeked = waitFor(video, 'seeked', signal, 3000)
-      video.currentTime = cell.time
-      await seeked
-      if (signal.aborted || video.seeking || video.readyState < 2) break
+      if (Math.abs(video.currentTime - cell.time) > 1e-6) {
+        const seeked = waitFor(video, 'seeked', signal, 3000)
+        video.currentTime = cell.time
+        await seeked
+      }
+      // Yield between samples before drawing, so the platform can commit
+      // the new frame without holding up input or the main preview.
+      await new Promise(resolve => setTimeout(resolve, 12))
+      if (signal.aborted || document.hidden || video.seeking || video.readyState < 2) break
       if (video.currentTime < cell.start || video.currentTime >= cell.end) continue
       const tile = thumbnail(media, video, bounds, masks)
       if (!tile) break
       put(cell, tile)
-      await new Promise(resolve => setTimeout(resolve, 12))
     }
   } finally {
     video.removeAttribute('src')

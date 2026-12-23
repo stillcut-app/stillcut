@@ -69,23 +69,23 @@ await session(async ({ load, waitCanvas, shot, size, click, page }) => {
   await view('library-light', 1366, 800)
   await audit('library')
   await view('library-mobile', 375, 812)
-  for (const width of [320,360,375,390,540,680,826]){
-    await size(width,812)
-    const gap=await page.locator('.lib-top').evaluate(el=>{
-      const logo=el.querySelector('.brand').getBoundingClientRect()
-      const menu=el.querySelector('.lib-menu').getBoundingClientRect()
-      return menu.left-logo.right
+  for (const width of [320, 360, 375, 390, 540, 680, 826]) {
+    await size(width, 812)
+    const gap = await page.locator('.lib-top').evaluate(el => {
+      const logo = el.querySelector('.brand').getBoundingClientRect()
+      const menu = el.querySelector('.lib-menu').getBoundingClientRect()
+      return menu.left - logo.right
     })
-    assert(gap>=6, 'Mobile library controls overlap at '+width+'px')
+    assert(gap >= 6, 'Mobile library controls overlap at ' + width + 'px')
   }
-  await size(375,812)
+  await size(375, 812)
   await click('Settings')
   await view('settings', 375, 812)
   await click('Close')
   await size(1440, 900)
   await load('/#editor', 'canvas[aria-label="Project preview"]')
   await waitCanvas()
-  await page.evaluate(() => window.scrollTo(0,0))
+  await page.evaluate(() => window.scrollTo(0, 0))
   await view('landing', 1440, 900, true)
   await audit('home')
   await view('landing-mobile', 375, 812, true)

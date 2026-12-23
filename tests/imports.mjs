@@ -160,8 +160,16 @@ try {
   await session(async ({ page, load, click, button, shot, size, waitCanvas }) => {
     const dlg = page.getByRole('dialog', { name: 'Import library' })
     const choose = dlg.locator('input[aria-label="Choose files"]')
+    const directory = dlg.locator('input[aria-label="Choose folder"]')
+    const zip = dlg.locator('input[aria-label="Choose ZIP"]')
     const open = () => load('/app?import=library', '.sc-migration[open]')
     const summary = async phrase => dlg.getByText(phrase, { exact: true }).waitFor()
+    const cancelPicker = async input => {
+      await input.dispatchEvent('cancel', { bubbles: true })
+      assert(await dlg.isVisible(), 'Closing a file picker must leave the import dialog open')
+      if (await page.evaluate(() => !matchMedia('(pointer: coarse)').matches))
+        await summary('Picker didn’t open? Enlarge the window or drop a ZIP here.')
+    }
     const files = async entries => {
       await choose.setInputFiles(entries)
       await dlg.locator('.im-heading').waitFor()
@@ -231,6 +239,8 @@ try {
     await summary('Bring your Cap projects')
     await shot('import-cap-small')
     assert.equal(await dlg.evaluate(el => el.scrollWidth - el.clientWidth), 0)
+    await cancelPicker(directory)
+    await summary('Bring your Cap projects')
     await click('Loom', dlg)
     await size(1152, 760)
     await files([
@@ -314,7 +324,7 @@ try {
     await open()
     await click('Cap', dlg)
     await watchDraft()
-    await dlg.locator('input[aria-label="Choose folder"]').setInputFiles(folder)
+    await directory.setInputFiles(folder)
     await summary('2 of 2 selected')
     assert.equal(await button('Review unedited takes', dlg).count(), 1)
     assert.equal(await dlg.getByLabel(/Include Unedited/).count(), 0)
@@ -391,7 +401,6 @@ try {
     )
 
     await open()
-    const zip = dlg.locator('input[aria-label="Choose ZIP"]')
     const loomZip = archive('Workspace.zip', [
       ['Team A/Review.mp4', video],
       ['Team B/Review.mp4', instant, { store: true }],
@@ -437,6 +446,8 @@ try {
     await size(360, 535)
     assert.equal(await dlg.evaluate(el => el.scrollWidth - el.clientWidth), 0)
     await shot('import-zip-small')
+    await cancelPicker(zip)
+    await summary('4 of 5 selected')
     await click('Import 4', dlg)
     await summary('3 imported · 1 failed')
     await dlg.getByText(/ZIP integrity check failed/).waitFor()
@@ -519,13 +530,20 @@ try {
       'ZIP subfolders, Cap renders, isolated companions, bounds, paths, CRC and local-only behavior passed.',
     )
 
-    await size(360, 535)
+    // Desktop Chromium can suppress native directory enumeration below
+    // 400 × 300. Use a normal browser window for both real folder pickers.
+    // Run the entire original-take review and import in the compact layout.
+    await size(1152, 760)
     await open()
     await click('Cap', dlg)
     await watchDraft()
-    await dlg.locator('input[aria-label="Choose folder"]').setInputFiles(folder)
+    await directory.setInputFiles(folder)
     await summary('2 of 2 selected')
+    await size(360, 535)
     await click('Clear selection', dlg)
+    await cancelPicker(choose)
+    await summary('0 of 2 selected')
+    assert.deepEqual(await draftReads(), [])
     await click('Review unedited takes', dlg)
     await summary('0 of 2 selected')
     await summary('Unedited originals')

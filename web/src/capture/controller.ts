@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { titleFor } from '../platform'
-import {normalizeEffects} from './effects'
+import { normalizeEffects } from './effects'
 import { qualities, rateLimits, savedFrameRate } from './recording'
 import {
   cameraScope,
@@ -65,7 +65,7 @@ function initialOptions(props: RecorderProps): CaptureOptions {
     systemAudio: false,
     bubble: false,
     autoZoom: false,
-    effects:normalizeEffects(saved.effects),
+    effects: normalizeEffects(saved.effects),
     micId: '',
     cameraId: '',
     facing: mobile && mode === 'image' ? 'environment' : 'user',
@@ -156,11 +156,11 @@ export function useRecorder(props: RecorderProps) {
   useEffect(() => {
     // Keep visual defaults, never persist microphone, camera, pointer or
     // click permissions. A new recorder always starts with tracking off.
-    const { cursor, fps, quality, height, delay, result, crosshair, dimensions,effects } = options
+    const { cursor, fps, quality, height, delay, result, crosshair, dimensions, effects } = options
     try {
       localStorage.setItem(
         prefsKey,
-        JSON.stringify({ cursor, fps, quality, height, delay, result, crosshair, dimensions,effects }),
+        JSON.stringify({ cursor, fps, quality, height, delay, result, crosshair, dimensions, effects }),
       )
     } catch {
       /* The choices still apply to this capture. */
@@ -282,8 +282,9 @@ export function useRecorder(props: RecorderProps) {
           result = { ...result, action: task.options.result }
         }
         latest.current.onCapture({
-          ...result, sourceKind:task.options.source,
-          effects:result.kind==='video' ? task.options.effects : undefined,
+          ...result,
+          sourceKind: task.options.source,
+          effects: result.kind === 'video' ? task.options.effects : undefined,
         })
       }
     }
@@ -346,7 +347,8 @@ export function useRecorder(props: RecorderProps) {
       setPaused(!paused)
     } catch (error) {
       if (task.native && task.options.bubble) {
-        task.overlayInterrupted = 'The camera recording was interrupted. Review the saved video before sharing.'
+        task.overlayInterrupted =
+          'The camera recording was interrupted. Review the saved video before sharing.'
       }
       setWarning(describeError(error))
     } finally {
@@ -436,13 +438,13 @@ export function useRecorder(props: RecorderProps) {
     if (task.native) {
       await cameraIdle()
       ensure(task)
-      if(mode==='video'){
-        const platform=(caps??await capabilities()).platform
+      if (mode === 'video') {
+        const platform = (caps ?? (await capabilities())).platform
         ensure(task)
-        if(platform==='windows'||platform==='linux'){
-          const status=await checkEncoder()
+        if (platform === 'windows' || platform === 'linux') {
+          const status = await checkEncoder()
           ensure(task)
-          if(!status.ready){
+          if (!status.ready) {
             finish(task)
             setPane('encoder')
             return
@@ -472,7 +474,7 @@ export function useRecorder(props: RecorderProps) {
     ensure(task)
     changePhase('requesting')
     if (task.native) {
-      const path = await takeStill(task.sourceId, area, mode==='video')
+      const path = await takeStill(task.sourceId, area, mode === 'video')
       if (!alive(task)) {
         await discardFrame(path)
         if (area) await resetWindow()
@@ -543,16 +545,26 @@ export function useRecorder(props: RecorderProps) {
       systemAudio: next.source !== 'camera' && (!isNative || !!caps?.supportsSystemAudio) && next.systemAudio,
       autoZoom:
         !!caps?.supportsAutoZoom && (next.source === 'display' || next.source === 'area') && next.autoZoom,
-      trackCursor:!!caps?.supportsCursorPath&&(next.source==='display'||next.source==='area')&&!!next.trackCursor,
-      trackClicks:!!caps?.supportsClickPoints&&(next.source==='display'||next.source==='area')&&!!next.trackClicks,
+      trackCursor:
+        !!caps?.supportsCursorPath &&
+        (next.source === 'display' || next.source === 'area') &&
+        !!next.trackCursor,
+      trackClicks:
+        !!caps?.supportsClickPoints &&
+        (next.source === 'display' || next.source === 'area') &&
+        !!next.trackClicks,
       bubble: overlay || (!isNative && next.source !== 'camera' && next.bubble),
       overlayCameraId: overlay ? next.overlayCameraId : undefined,
     }
     const task: Running = {
       lifetime: session,
-      options: {...sanitized,effects:next.effects && {
-        ...next.effects,volume:sanitized.mic||sanitized.systemAudio ? next.effects.volume : 100
-      }},
+      options: {
+        ...sanitized,
+        effects: next.effects && {
+          ...next.effects,
+          volume: sanitized.mic || sanitized.systemAudio ? next.effects.volume : 100,
+        },
+      },
       native: isNative,
       sourceId: selected?.id || 'primary',
       started: false,
@@ -564,7 +576,7 @@ export function useRecorder(props: RecorderProps) {
     void prepare(task).catch(error => abort(task, error))
   }
 
-  async function acceptRegion(region: Region, blob?: Blob|Promise<Blob>, action?: CaptureResult['action']) {
+  async function acceptRegion(region: Region, blob?: Blob | Promise<Blob>, action?: CaptureResult['action']) {
     const task = run.current
     if (!task || task.options.source !== 'area') return
     try {
@@ -576,8 +588,8 @@ export function useRecorder(props: RecorderProps) {
       if (task.overlay) {
         // Go directly from the selection to the destination window. Bouncing
         // through the launcher also overwrote the user's saved window position.
-        const edit = action === 'edit' ||
-          (!action && !latest.current.autoUpload && task.options.result === 'edit')
+        const edit =
+          action === 'edit' || (!action && !latest.current.autoUpload && task.options.result === 'edit')
         await resetWindow(edit ? 'editor' : 'launcher')
         task.overlay = false
       }

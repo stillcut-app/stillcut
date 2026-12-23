@@ -18,7 +18,10 @@ await session(async ({ page, load, size, waitCanvas }) => {
     .demo-window{height:675px;box-shadow:0 0 0 1px #232b381f,0 6px 12px -4px #151c2d0b,0 24px 70px -18px #2047714a}
   `,
   })
-  await page.evaluate(() => {window.scrollTo(0,0);return document.fonts.ready})
+  await page.evaluate(() => {
+    window.scrollTo(0, 0)
+    return document.fonts.ready
+  })
   await page.waitForFunction(
     () => document.querySelector('.st-art canvas').getBoundingClientRect().width > 420,
   )

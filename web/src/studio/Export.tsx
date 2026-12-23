@@ -44,9 +44,13 @@ type Props = {
 export function Export({ doc, media, original, title, mode, time, close, share, active }: Props) {
   const sourceFormat = extensionOf(original)
   const unchanged = useMemo(() => untouchedVideo(media, doc), [doc, media])
-  const preferWebm=!desktop&&typeof VideoEncoder==='undefined'&&!globalThis.MediaRecorder?.isTypeSupported?.('video/mp4')&&!(unchanged&&sourceFormat==='mp4')
+  const preferWebm =
+    !desktop &&
+    typeof VideoEncoder === 'undefined' &&
+    !globalThis.MediaRecorder?.isTypeSupported?.('video/mp4') &&
+    !(unchanged && sourceFormat === 'mp4')
   const [format, setFormat] = useState<ExportOptions['format']>(
-    mode === 'static' ? 'png' : preferWebm||(unchanged && sourceFormat === 'webm') ? 'webm' : 'mp4',
+    mode === 'static' ? 'png' : preferWebm || (unchanged && sourceFormat === 'webm') ? 'webm' : 'mp4',
   )
   const [gif, setGif] = useState(false)
   const [edge, setEdge] = useState<GifEdge>(720)
@@ -203,7 +207,7 @@ export function Export({ doc, media, original, title, mode, time, close, share, 
     setCopyFailed(false)
     setDelivery(which)
     setProgress(0)
-    let converted:string|undefined
+    let converted: string | undefined
     try {
       if (!motion && which === 'copy') {
         const image = imageFor(which, ctl.signal)
@@ -230,7 +234,7 @@ export function Export({ doc, media, original, title, mode, time, close, share, 
         }
         return
       }
-      const forNativeMP4=desktop&&!mac&&which==='save'&&format==='mp4'&&!raw&&!localGif
+      const forNativeMP4 = desktop && !mac && which === 'save' && format === 'mp4' && !raw && !localGif
       const data = !motion
         ? await imageFor(which, ctl.signal)
         : localGif
@@ -248,20 +252,22 @@ export function Export({ doc, media, original, title, mode, time, close, share, 
                 fps,
                 compression,
                 signal: ctl.signal,
-                onProgress: value=>setProgress(forNativeMP4?value*.85:value),
+                onProgress: value => setProgress(forNativeMP4 ? value * 0.85 : value),
               })
       if (ctl.signal.aborted) return
-      if(forNativeMP4&&data instanceof Blob&&/^video\/webm\b/i.test(data.type)){
+      if (forNativeMP4 && data instanceof Blob && /^video\/webm\b/i.test(data.type)) {
         setNotice('Converting the edited video to MP4 on this device…')
-        converted=await nativeMP4(data,duration(doc),compression,ctl.signal,n=>setProgress(.85+.15*n))
-        if(ctl.signal.aborted)return
+        converted = await nativeMP4(data, duration(doc), compression, ctl.signal, n =>
+          setProgress(0.85 + 0.15 * n),
+        )
+        if (ctl.signal.aborted) return
         setNotice('')
       }
       setProgress(1)
       setCommitting(true)
       if (which === 'share') {
         share(data, title, motion)
-      } else if (await save(converted??data, title, ctl.signal)) {
+      } else if (await save(converted ?? data, title, ctl.signal)) {
         if (ctl.signal.aborted) return
         toast(desktop ? 'Export saved' : 'Download started')
       } else {
@@ -283,7 +289,7 @@ export function Export({ doc, media, original, title, mode, time, close, share, 
         ctl.abort()
       }
     } finally {
-      if(converted)await forgetFile(converted).catch(()=>{})
+      if (converted) await forgetFile(converted).catch(() => {})
       setProgress(undefined)
       setDelivery(undefined)
       setCommitting(false)

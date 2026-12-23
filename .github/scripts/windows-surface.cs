@@ -330,6 +330,9 @@ public sealed class StillcutSurface {
                 throw new Exception("Cannot contain the synthetic desktop process tree.");
             }
             app = Process.GetProcessById(pi.pid);
+            // Hold a separate Process handle before releasing CreateProcess's
+            // handle, so ExitCode remains available after the app has quit.
+            if (app.Handle == IntPtr.Zero) throw new Exception("Cannot retain the app process handle.");
             AllowSetForegroundWindow(pi.pid);
             if (ResumeThread(pi.thread) != 1) throw new Exception("Could not start the private desktop process.");
         } finally { CloseHandle(pi.thread); CloseHandle(pi.process); }

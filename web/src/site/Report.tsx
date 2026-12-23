@@ -9,7 +9,8 @@ export default function Report() {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('item') || ''
-    if (valid.test(id) && link.current && !link.current.value) link.current.value = location.origin + '/s/' + id
+    if (valid.test(id) && link.current && !link.current.value)
+      link.current.value = location.origin + '/s/' + id
     setReady(true)
   }, [])
   const [reason, choose] = useState('privacy')
@@ -124,13 +125,7 @@ export default function Report() {
             </label>
             <label className="field">
               Contact email (optional)
-              <input
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                className="textbox"
-                name="email"
-              />
+              <input type="email" autoComplete="email" maxLength={254} className="textbox" name="email" />
             </label>
             <small className="sub">
               Reports go to {cfg.operator}. The operator may contact you if you leave an address.{' '}

@@ -1,4 +1,4 @@
-import { lazy,Suspense,useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   AppWindow,
@@ -43,8 +43,8 @@ import { Choose, Message, OptionsPanel, SourcePanel, Switch } from './Panels'
 import { RegionPicker } from './RegionPicker'
 import { canRecord, describeError, supportsCamera } from './web'
 import type { RecorderProps, SourceKind } from './types'
-const EffectsPanel=lazy(()=>import('./RecordingPanel'))
-const EncoderSetup=lazy(()=>import('./EncoderSetup'))
+const EffectsPanel = lazy(() => import('./RecordingPanel'))
+const EncoderSetup = lazy(() => import('./EncoderSetup'))
 import './recorder.css'
 
 export type { CaptureResult, RecorderProps } from './types'
@@ -347,7 +347,11 @@ function QuickControls({ state }: { state: RecorderState }) {
           {sound && (
             <IconButton
               title={options.systemAudio ? 'Mute system audio' : 'Enable system audio'}
-              description={caps?.platform === 'windows' ? 'Includes all apps and notifications on your default output.' : undefined}
+              description={
+                caps?.platform === 'windows'
+                  ? 'Includes all apps and notifications on your default output.'
+                  : undefined
+              }
               pressed={options.systemAudio}
               onClick={() => update({ systemAudio: !options.systemAudio })}
             >
@@ -436,7 +440,11 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
   const unsupported = (!state.native && video && !canRecord()) || (camera && !supportsCamera())
   const selectWindow = state.native && options.source === 'window' && !screenSource
   const overlay = state.native && video && options.bubble
-  const canZoom=state.native&&video&&(options.source==='display'||options.source==='area')&&!!state.caps?.supportsAutoZoom
+  const canZoom =
+    state.native &&
+    video &&
+    (options.source === 'display' || options.source === 'area') &&
+    !!state.caps?.supportsAutoZoom
   const label =
     overlay && !options.overlayCameraId
       ? 'Choose a camera'
@@ -458,7 +466,7 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
     !selectWindow &&
     ((!video && options.source === 'area') || (video && !camera))
   return (
-    <div className={'cr-launch'+(video&&!unsupported&&!cameraOnly?' cr-with-fx':'')}>
+    <div className={'cr-launch' + (video && !unsupported && !cameraOnly ? ' cr-with-fx' : '')}>
       <Header props={props} state={state} />
       <ToggleGroup
         className="cr-segment"
@@ -506,14 +514,30 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
           <Preview state={state} />
           <SourceButtons state={state} />
           <QuickControls state={state} />
-          {video&&!unsupported&&!cameraOnly&&<div className="cr-upload cr-effects-row">
-            <span className="cr-upload-symbol">{canZoom?<ScanSearch/>:<SlidersVertical/>}</span>
-            <button type="button" className="cr-open-fx" title="Adjust recording effects" onClick={()=>state.setPane('effects')}>
-              <strong>{canZoom?'Zoom on click':'Recording effects'}</strong>
-              <span>{canZoom&&options.autoZoom ? (options.effects?.zoom??1.75)+'×' : 'Adjust'} <ChevronRight/></span>
-            </button>
-            {canZoom&&<Switch title="Zoom on click" checked={options.autoZoom} onChange={autoZoom=>state.update({autoZoom})}/>}
-          </div>}
+          {video && !unsupported && !cameraOnly && (
+            <div className="cr-upload cr-effects-row">
+              <span className="cr-upload-symbol">{canZoom ? <ScanSearch /> : <SlidersVertical />}</span>
+              <button
+                type="button"
+                className="cr-open-fx"
+                title="Adjust recording effects"
+                onClick={() => state.setPane('effects')}
+              >
+                <strong>{canZoom ? 'Zoom on click' : 'Recording effects'}</strong>
+                <span>
+                  {canZoom && options.autoZoom ? (options.effects?.zoom ?? 1.75) + '×' : 'Adjust'}{' '}
+                  <ChevronRight />
+                </span>
+              </button>
+              {canZoom && (
+                <Switch
+                  title="Zoom on click"
+                  checked={options.autoZoom}
+                  onChange={autoZoom => state.update({ autoZoom })}
+                />
+              )}
+            </div>
+          )}
         </>
       )}
       <div className="cr-upload">
@@ -548,7 +572,7 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
 function LiveView({ state, props }: { state: RecorderState; props: RecorderProps }) {
   const { discarding, setDiscarding, phase, warning, control, paused, pausing, nativeBar, elapsed } = state
   const live = phase === 'live'
-  const overlayFinishing=!live&&state.caps?.platform==='macos'&&state.options.bubble&&state.native
+  const overlayFinishing = !live && state.caps?.platform === 'macos' && state.options.bubble && state.native
   const remain = Math.max(0, props.maxSeconds - elapsed)
   const compact = nativeBar && (live || phase === 'finishing')
   if (compact) {
@@ -593,8 +617,8 @@ function LiveView({ state, props }: { state: RecorderState; props: RecorderProps
             <button
               type="button"
               className="cr-timer-stop"
-              aria-description={overlayFinishing?'Finishing camera overlay…':undefined}
-              title={overlayFinishing?'Finishing camera overlay…':undefined}
+              aria-description={overlayFinishing ? 'Finishing camera overlay…' : undefined}
+              title={overlayFinishing ? 'Finishing camera overlay…' : undefined}
               onClick={() => void state.stop()}
               disabled={!live}
             >
@@ -611,7 +635,15 @@ function LiveView({ state, props }: { state: RecorderState; props: RecorderProps
       <div className="cr-live-preview">
         {control?.preview ? <Stream stream={control.preview} /> : <Monitor aria-hidden="true" size={40} />}
         <span>
-          {overlayFinishing?'Finishing camera overlay…':!live?'Saving recording…':paused ? 'Paused' : state.native && state.options.bubble ? 'Recording with camera' : 'Recording'}
+          {overlayFinishing
+            ? 'Finishing camera overlay…'
+            : !live
+              ? 'Saving recording…'
+              : paused
+                ? 'Paused'
+                : state.native && state.options.bubble
+                  ? 'Recording with camera'
+                  : 'Recording'}
         </span>
       </div>
       <div
@@ -694,6 +726,9 @@ export function Recorder(props: RecorderProps) {
   const recording = phase === 'live' || phase === 'finishing'
   return (
     <div
+      data-mac-titlebar={
+        props.desktop && (state.caps?.platform === 'macos' || (!state.caps && mac)) ? '' : undefined
+      }
       className={
         'sc-recorder' +
         (props.desktop ? ' cr-desktop' : '') +
@@ -722,12 +757,28 @@ export function Recorder(props: RecorderProps) {
         <SourcePanel state={state} />
       ) : pane === 'options' ? (
         <OptionsPanel state={state} />
-      ) : pane === 'encoder' && state.caps && state.caps.platform!=='macos' ? (
-        <Suspense fallback={<div className="cr-empty" role="status"><LoaderCircle className="cr-spin"/>Opening encoder setup…</div>}>
-          <EncoderSetup platform={state.caps.platform} close={()=>state.setPane('main')}/>
+      ) : pane === 'encoder' && state.caps && state.caps.platform !== 'macos' ? (
+        <Suspense
+          fallback={
+            <div className="cr-empty" role="status">
+              <LoaderCircle className="cr-spin" />
+              Opening encoder setup…
+            </div>
+          }
+        >
+          <EncoderSetup platform={state.caps.platform} close={() => state.setPane('main')} />
         </Suspense>
       ) : pane === 'effects' ? (
-        <Suspense fallback={<div className="cr-empty" role="status"><LoaderCircle className="cr-spin"/>Opening effects…</div>}><EffectsPanel state={state}/></Suspense>
+        <Suspense
+          fallback={
+            <div className="cr-empty" role="status">
+              <LoaderCircle className="cr-spin" />
+              Opening effects…
+            </div>
+          }
+        >
+          <EffectsPanel state={state} />
+        </Suspense>
       ) : (
         <Launcher props={props} state={state} />
       )}

@@ -16,7 +16,7 @@ await session(async ({ page, load, waitCanvas, click, button, shot, size }) => {
     await y.blur()
   }
   async function inspect() {
-    await page.getByRole('button',{name:/^Inspect pixels/}).click()
+    await page.getByRole('button', { name: /^Inspect pixels/ }).click()
     await x.waitFor()
     await page.waitForFunction(
       () => document.querySelector('.pi-sheet canvas')?.getBoundingClientRect().width > 10,
@@ -122,7 +122,7 @@ await session(async ({ page, load, waitCanvas, click, button, shot, size }) => {
   assert.equal(await copied(), '640 × 360 px', 'Sampling must not copy anything')
   await close()
   await click('Motion')
-  assert.equal(await page.getByRole('button',{name:/^Inspect pixels/}).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^Inspect pixels/ }).count(), 0)
   await page.locator('.st-actions .primary').click()
   await page.locator('.files .file').first().waitFor()
 

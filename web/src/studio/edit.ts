@@ -211,7 +211,11 @@ export function moveSpan(s: Span, bounds: { left: number; right: number }, delta
   const start = clamp(s.start + delta, left, right - length)
   return { ...s, start, end: start + length }
 }
-export function autoZoom(p: Project, points: { time: number; x: number; y: number }[], options={zoom:1.75,hold:1.6,ease:0.3}) {
+export function autoZoom(
+  p: Project,
+  points: { time: number; x: number; y: number }[],
+  options = { zoom: 1.75, hold: 1.6, ease: 0.3 },
+) {
   const zooms: Project['zooms'] = []
   let offset = 0
   for (const clip of p.clips) {
@@ -220,12 +224,21 @@ export function autoZoom(p: Project, points: { time: number; x: number; y: numbe
     for (const pos of points) {
       if (pos.time < clip.start || pos.time >= clip.end) continue
       const time = offset + (pos.time - clip.start) / clip.speed
-      const lead=options.ease*.8
-      if (previousEnd > time - lead - .01) continue
+      const lead = options.ease * 0.8
+      if (previousEnd > time - lead - 0.01) continue
       const start = Math.max(offset, time - lead),
         end = Math.min(clipEnd, time + options.hold)
       if (end - start < 0.28) continue
-      zooms.push({ id: id(), start, end, scale: options.zoom, x: pos.x, y: pos.y, ease: Math.min(options.ease,(end-start)/2), auto: true })
+      zooms.push({
+        id: id(),
+        start,
+        end,
+        scale: options.zoom,
+        x: pos.x,
+        y: pos.y,
+        ease: Math.min(options.ease, (end - start) / 2),
+        auto: true,
+      })
       previousEnd = end
       if (zooms.length >= 80) return zooms
     }

@@ -141,8 +141,11 @@ async function verify(data, full) {
   for (let f = 0; f < 38; ++f) {
     const channel = f < 23 ? 2 : f < 31 ? 0 : 1
     const edge = pixel(f, 6, 40)
+    // WebKit can convert saturated green to [63,249,0] after the YUV
+    // round trip. Strong channel dominance still rejects the yellow edge
+    // outside the crop, a blank decode or any neighboring clip.
     assert(
-      edge[channel] > 175 && edge.every((v, i) => i === channel || v < 60),
+      edge[channel] > 175 && edge.every((v, i) => i === channel || edge[channel] - v > 145),
       'trim, crop or order at ' + f + ': ' + edge,
     )
     const center = pixel(f, 128, 72)

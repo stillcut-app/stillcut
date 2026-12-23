@@ -24,8 +24,10 @@ try {
     host.origin,
   )
   assert.equal(result.uploads.length, 2)
-  for (const [index, id] of result.uploads.entries()) {
+  for (const [index, url] of result.uploads.entries()) {
+    const id = new URL(url).pathname.split('/').pop()
     assert.match(id, /^[a-zA-Z0-9_-]+$/)
+    assert.equal(url, host.origin + '/s/' + id, 'Link should point to the public site')
     const video = index === 0
     const get = path => fetch(host.origin + path, { headers: { 'user-agent': 'Discordbot/2.0' } })
     const item = await (await get('/api/public/' + id)).json()

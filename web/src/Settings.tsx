@@ -1,4 +1,4 @@
-import { lazy,Suspense,useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Link2, RefreshCcw, Trash2, Unlink } from 'lucide-react'
 import {
   api,
@@ -30,14 +30,14 @@ import {
   useToast,
 } from './ui'
 import type { Preferences } from './projects'
-import {version} from './site/catalog'
-import type {UpdateState} from './updater'
-const ReleasePanel=lazy(()=>import('./ReleasePanel'))
-const DefaultsPanel=lazy(()=>import('./capture/DefaultsPanel'))
-const Integrations=lazy(()=>import('./cloud/Integrations'))
+import { version } from './site/catalog'
+import type { UpdateState } from './updater'
+const ReleasePanel = lazy(() => import('./ReleasePanel'))
+const DefaultsPanel = lazy(() => import('./capture/DefaultsPanel'))
+const Integrations = lazy(() => import('./cloud/Integrations'))
 interface Props {
-  update:UpdateState
-  integrations?:boolean
+  update: UpdateState
+  integrations?: boolean
   close: () => void
   reviewSetup?: () => void
   prefs: Preferences
@@ -62,7 +62,7 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
     </div>
   )
 }
-type Tab = 'general' | 'server' | 'devices'|'integrations'
+type Tab = 'general' | 'server' | 'devices' | 'integrations'
 export function Settings({
   update,
   close,
@@ -81,9 +81,11 @@ export function Settings({
 }: Props) {
   const cfg = useConfig(),
     toast = useToast()
-  const [updates,showUpdates]=useState(false)
-  const [customizing,showDefaults]=useState(false)
-  const [tab, go] = useState<Tab>(integrations?'integrations':(error || locked) && desktop ? 'server' : 'general')
+  const [updates, showUpdates] = useState(false)
+  const [customizing, showDefaults] = useState(false)
+  const [tab, go] = useState<Tab>(
+    integrations ? 'integrations' : (error || locked) && desktop ? 'server' : 'general',
+  )
   const [origin, server] = useState(href())
   const [key, access] = useState(''),
     [code, enter] = useState(''),
@@ -182,12 +184,35 @@ export function Settings({
       toast('Device disconnected')
     }
   }
-  if(customizing)return <Dialog title="Capture defaults" onClose={()=>showDefaults(false)} className="settings-modal">
-    <Suspense fallback={<Spinner/>}><DefaultsPanel initial={prefs.captureDefaults} close={()=>showDefaults(false)} save={captureDefaults=>{change({captureDefaults});showDefaults(false)}}/></Suspense>
-  </Dialog>
-  if(updates)return <Dialog title="Updates" onClose={close} locked={busy} className="settings-modal">
-    <Suspense fallback={<Spinner/>}><ReleasePanel back={()=>showUpdates(false)} working={working} prefs={prefs} change={change} update={update}/></Suspense>
-  </Dialog>
+  if (customizing)
+    return (
+      <Dialog title="Capture defaults" onClose={() => showDefaults(false)} className="settings-modal">
+        <Suspense fallback={<Spinner />}>
+          <DefaultsPanel
+            initial={prefs.captureDefaults}
+            close={() => showDefaults(false)}
+            save={captureDefaults => {
+              change({ captureDefaults })
+              showDefaults(false)
+            }}
+          />
+        </Suspense>
+      </Dialog>
+    )
+  if (updates)
+    return (
+      <Dialog title="Updates" onClose={close} locked={busy} className="settings-modal">
+        <Suspense fallback={<Spinner />}>
+          <ReleasePanel
+            back={() => showUpdates(false)}
+            working={working}
+            prefs={prefs}
+            change={change}
+            update={update}
+          />
+        </Suspense>
+      </Dialog>
+    )
   return (
     <Dialog title="Settings" onClose={close} locked={busy} className="settings-modal">
       <Options<Tab>
@@ -205,7 +230,11 @@ export function Settings({
         }}
       />
       <div className="settings-rows">
-        {tab==='integrations'&&<Suspense fallback={<Spinner/>}><Integrations library={library} server={()=>go('server')}/></Suspense>}
+        {tab === 'integrations' && (
+          <Suspense fallback={<Spinner />}>
+            <Integrations library={library} server={() => go('server')} />
+          </Suspense>
+        )}
         {tab === 'general' && (
           <>
             <Row title="Appearance">
@@ -228,7 +257,9 @@ export function Settings({
               </Row>
             )}
             <Row title="After capture" desc="Look, watermark, name and tags.">
-              <button type="button" className="btn" onClick={()=>showDefaults(true)}>Customize</button>
+              <button type="button" className="btn" onClick={() => showDefaults(true)}>
+                Customize
+              </button>
             </Row>
             <Row title="Auto-upload" desc="Upload captures after you finish and copy a link.">
               <Toggle label="Auto-upload" checked={prefs.auto} onChange={toggleAuto} disabled={busy} />
@@ -368,7 +399,8 @@ export function Settings({
           <>
             <div className="settings-detail">
               <p>
-                Pair devices to edit cloud projects and manage shared links. Keep a second device linked before clearing browser data.
+                Pair devices to edit cloud projects and manage shared links. Keep a second device linked
+                before clearing browser data.
               </p>
               {library && !pairing && (
                 <button
@@ -390,8 +422,9 @@ export function Settings({
                 <div className="dialog-content">
                   <CopyField url={pairing.code} label="Copy code" link={false} />
                   <p>
-                    This one-use code gives full access to cloud projects, API keys and shared links. Enter it on your other device before{' '}
-                    {new Date(pairing.expires * 1000).toLocaleTimeString()}. Closing settings cancels it.
+                    This one-use code gives full access to cloud projects, API keys and shared links. Enter it
+                    on your other device before {new Date(pairing.expires * 1000).toLocaleTimeString()}.
+                    Closing settings cancels it.
                   </p>
                   <button
                     className="link"
@@ -460,8 +493,9 @@ export function Settings({
       </div>
       <ErrorText error={fail} />
       <div className="settings-foot">
-        <button type="button" className="settings-news" onClick={()=>showUpdates(true)} disabled={busy}>
-          Stillcut {desktop?version:cfg.version}<b>{update.version?'Update available':'What’s new'}</b>
+        <button type="button" className="settings-news" onClick={() => showUpdates(true)} disabled={busy}>
+          Stillcut {desktop ? version : cfg.version}
+          <b>{update.version ? 'Update available' : 'What’s new'}</b>
         </button>
         <PageLink path="/help">Help</PageLink>
         <PageLink path="/privacy">Privacy</PageLink>

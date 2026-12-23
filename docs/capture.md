@@ -42,6 +42,20 @@ Choose **Record**, then choose your source. Click the resolution and frame rate 
 - Web and camera recordings request up to 120 fps. The browser and camera negotiate the available rate. The small camera overlay requests up to 30 fps independently of the screen recording.
 - **Video quality** sets encoder targets in the browser, for camera recordings, and on Windows and Linux. Choose **High** for detail, **Balanced** for everyday clips, or **Compact** for smaller files. Browser targets scale with the frame rate and output dimensions, including the selected area. For macOS screen recording, ScreenCaptureKit manages H.264 compression. Choose a lower resolution before recording or adjust quality when exporting in the editor.
 
+### Zoom to a click
+
+<p>
+  <img src="images/native-video.png" width="31%" alt="Recorder with Zoom on click disabled">
+  <img src="images/record-motion.png" width="31%" alt="Motion controls with a 2.25× zoom and 35 percent motion blur">
+  <img src="images/record-cursor.png" width="31%" alt="Cursor controls with six styles and click indicators">
+</p>
+
+1. On macOS, Windows or local Linux X11, choose **Display** or **Area**. Turn on **Zoom on click** to capture left-click locations. Leave auto-upload off to review the take first.
+2. Select **Adjust** or the zoom amount beside the switch. In **Motion**, set the magnification, duration, ease time and motion blur. Use **Preview** to try the move on a sample scene before recording. Static frames stay sharp.
+3. In **Cursor**, choose whether to save pointer movement and draw it as an editable layer. You can change its shape, size, smoothing, halo and accent color. **Highlight clicks** adds a ring at each saved press.
+4. In **Audio**, select microphone and system sound where available. Output volume adjusts the combined track in your edit. It leaves the original audio intact.
+5. After recording, click a zoom on the timeline to adjust its focus, timing or scale. Delete a move with Backspace, or press **Z** to place one by hand. Manual zooms work with imported recordings and browser captures too.
+
 ### Source and audio controls
 
 - The screen, a window or a selected region can be recorded. An area capture waits for **Record area**.
@@ -51,7 +65,7 @@ Choose **Record**, then choose your source. Click the resolution and frame rate 
 - A desktop overlay is part of the finished video and uses up to 60 fps for the screen. Microphone and system sound remain separate choices. If auto-upload is on, a successful take shares the video including your camera. Turn off auto-upload to review it first.
 - The web recorder also supports camera overlays. Camera-only recording is available on compatible devices.
 - **Show cursor** includes the pointer in the original footage. Some browsers and compositors control cursor visibility themselves.
-- **Editable cursor** saves the pointer’s movement for editing and keeps it out of the original video. **Highlight clicks** draws indicators at left-button presses. **Suggest click zooms** uses those click locations to propose zooms in the editor. These three options start off and are available for display and area recordings on macOS, Windows and local X11. Choose each one separately.
+- **Editable cursor**, **Highlight clicks** and **Zoom on click** start off. They work independently. An editable cursor stays out of the original video so you can restyle it later.
 - Stillcut samples the pointer only while actively recording. It hides the editable pointer outside your chosen area and across pauses. It saves relative positions and timing, with no keyboard input or absolute desktop coordinates.
 - Pause, resume, stop or discard from the visible controls. Available controls vary by build and platform. Desktop shortcuts are **⌘/Ctrl + Shift + 2** for an area screenshot and **⌘/Ctrl + Shift + 6** to start or stop recording. Another application or the OS may reserve a shortcut. Use the tray or launcher if that happens.
 
@@ -61,7 +75,7 @@ Keep the browser tab open while recording. A busy device or background tab can t
 
 Auto-upload is a separate, explicit preference. When enabled, finishing a capture creates an unlisted link. Anyone with that link can access the file. **Edit**, **Copy image** and **Save image** in the area toolbar remain local alternatives. For an area capture, Stillcut exports the selected pixels, including any marks you made. It never uses the full frozen source as the upload when you select a region.
 
-For automatic sharing, Stillcut renders the editable cursor and click indicators into the video on your device before uploading it. This can take extra time. Choose **Edit** first if you want to review the overlays or adjust a suggested zoom.
+For automatic sharing, Stillcut renders cursor effects, click zooms and volume changes on your device before uploading the movie. This can take extra time. Choose **Edit** first to review the effects.
 
 ## Implementation and verification
 

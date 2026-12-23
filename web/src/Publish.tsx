@@ -1,6 +1,6 @@
-import { lazy,Suspense,useEffect, useRef, useState } from 'react'
-import type {GuideEdit} from './guides/GuideEditor'
-import type {GuideSeed} from './guides/model'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { GuideEdit } from './guides/GuideEditor'
+import type { GuideSeed } from './guides/model'
 import { Check, CloudUpload, QrCode } from 'lucide-react'
 import {
   api,
@@ -25,11 +25,11 @@ import {
 } from './platform'
 import { CopyField, Dialog, ErrorText, Expiry, Options, Spinner, Toggle, useConfig, useToast } from './ui'
 import type { Preferences } from './projects'
-const GuideEditor=lazy(()=>import('./guides/GuideEditor'))
+const GuideEditor = lazy(() => import('./guides/GuideEditor'))
 
 export type Publishing = {
-  guide?:GuideSeed
-  compose?:(source:Source,signal:AbortSignal,progress:(value:number)=>void)=>Promise<Blob>
+  guide?: GuideSeed
+  compose?: (source: Source, signal: AbortSignal, progress: (value: number) => void) => Promise<Blob>
   source: Source
   title: string
   video: boolean
@@ -39,7 +39,7 @@ export type Publishing = {
   recover?: () => void | Promise<unknown>
   cleanup?: () => void
 }
-const LinkCode=lazy(()=>import('./codes/LinkCode'))
+const LinkCode = lazy(() => import('./codes/LinkCode'))
 export function LinkPanel({
   item,
   initial = false,
@@ -51,7 +51,7 @@ export function LinkPanel({
 }) {
   const [choice, choose] = useState<'page' | 'direct'>(initial ? 'direct' : 'page')
   const tt = choice === 'page' ? shareUrl(item) : direct(item)
-  const [code,showCode]=useState(false)
+  const [code, showCode] = useState(false)
   return (
     <>
       <div className="publish-thumb">
@@ -78,9 +78,13 @@ export function LinkPanel({
         ]}
       />
       <CopyField url={tt} />
-      {code&&<Suspense><LinkCode url={tt} local={localServer()} close={()=>showCode(false)}/></Suspense>}
-      <button type="button" className="link sc-qr" aria-haspopup="dialog" onClick={()=>showCode(true)}>
-        <QrCode size={15}/> Show QR code
+      {code && (
+        <Suspense>
+          <LinkCode url={tt} local={localServer()} close={() => showCode(false)} />
+        </Suspense>
+      )}
+      <button type="button" className="link sc-qr" aria-haspopup="dialog" onClick={() => showCode(true)}>
+        <QrCode size={15} /> Show QR code
       </button>
       <p className="sub">
         {copied && choice === (initial ? 'direct' : 'page') && (
@@ -124,7 +128,7 @@ export function Publish({
   const cfg = useConfig(),
     toast = useToast()
   const [feedback, allowFeedback] = useState(false)
-  const [companion,editGuide]=useState<GuideEdit>({})
+  const [companion, editGuide] = useState<GuideEdit>({})
   const [title, rename] = useState(job.title),
     [ttl, setTtl] = useState(prefs.ttl),
     [error, setError] = useState('')
@@ -133,7 +137,7 @@ export function Publish({
   const [key, setKey] = useState(''),
     [locked, lock] = useState(false)
   const [progress, setProgress] = useState<number>()
-  const [rendering,render]=useState(false)
+  const [rendering, render] = useState(false)
   const started = useRef(false),
     controller = useRef<AbortController | null>(null)
   const busy = progress !== undefined
@@ -145,7 +149,10 @@ export function Publish({
   const large = typeof job.source !== 'string' && job.source.size > cfg.limit
   async function start(automatic = false) {
     if (controller.current || !title.trim() || large) return
-    if(companion.error){setError(companion.error);return}
+    if (companion.error) {
+      setError(companion.error)
+      return
+    }
     const c = new AbortController()
     controller.current = c
     setProgress(0)
@@ -162,19 +169,26 @@ export function Publish({
       }
       const device = active.devices.find(d => d.current)?.id
       if (!device) throw new Error('Can’t verify this device. Reconnect in Settings before sharing.')
-      let payload=job.source
-      if(job.compose){
+      let payload = job.source
+      if (job.compose) {
         render(true)
-        payload=await job.compose(job.source,c.signal,setProgress)
-        if(c.signal.aborted)return
-        if(automatic&&!job.verifyAuto?.(active))throw new Error('Auto-upload paused. Review the recording before sharing.')
+        payload = await job.compose(job.source, c.signal, setProgress)
+        if (c.signal.aborted) return
+        if (automatic && !job.verifyAuto?.(active))
+          throw new Error('Auto-upload paused. Review the recording before sharing.')
         render(false)
         setProgress(0)
       }
       let item = await upload(payload, title.trim(), job.video, ttl, setProgress, c.signal, device)
-      if (feedback||companion.value) {
+      if (feedback || companion.value) {
         try {
-          item = await api<Item>('/api/uploads/' + item.id, 'PATCH', { feedback,guide:companion.value },undefined,{device})
+          item = await api<Item>(
+            '/api/uploads/' + item.id,
+            'PATCH',
+            { feedback, guide: companion.value },
+            undefined,
+            { device },
+          )
         } catch {
           toast('Video or image uploaded. Review the extra options in Link settings to try again.', true)
         }
@@ -258,72 +272,82 @@ export function Publish({
               {busy && (
                 <>
                   <p className="sub">
-                    {rendering?'Rendering '+(job.video?'video':'image')+' · '+Math.round(progress*100)+'%':progress === 1
-                      ? 'Converting media and making a preview…'
-                      : Math.round(progress * 100) + '% uploaded'}
+                    {rendering
+                      ? 'Rendering ' +
+                        (job.video ? 'video' : 'image') +
+                        ' · ' +
+                        Math.round(progress * 100) +
+                        '%'
+                      : progress === 1
+                        ? 'Converting media and making a preview…'
+                        : Math.round(progress * 100) + '% uploaded'}
                   </p>
                   <div className="progress">
                     <span style={{ width: progress * 100 + '%' }} />
                   </div>
                 </>
               )}
-                <div style={{display:busy?'none':'contents'}}>
+              <div style={{ display: busy ? 'none' : 'contents' }}>
+                <label className="field">
+                  Title
+                  <input
+                    className="textbox"
+                    value={title}
+                    onChange={e => rename(e.target.value)}
+                    maxLength={100}
+                    required
+                  />
+                </label>
+                <div className="link-row">
+                  <span>Expires after</span>
+                  <Expiry value={ttl} onChange={setTtl} />
+                </div>
+                <div className="link-row">
+                  <span>Allow comments and reactions</span>
+                  <Toggle label="Allow feedback" checked={feedback} onChange={allowFeedback} />
+                </div>
+                {job.video && job.guide && (
+                  <Suspense>
+                    <GuideEditor seed={job.guide} onChange={editGuide} />
+                  </Suspense>
+                )}
+                {locked && (
                   <label className="field">
-                    Title
+                    Upload key
                     <input
                       className="textbox"
-                      value={title}
-                      onChange={e => rename(e.target.value)}
-                      maxLength={100}
+                      type="password"
+                      autoComplete="off"
+                      value={key}
+                      onChange={e => setKey(e.target.value)}
                       required
                     />
                   </label>
-                  <div className="link-row">
-                    <span>Expires after</span>
-                    <Expiry value={ttl} onChange={setTtl} />
-                  </div>
-                  <div className="link-row">
-                    <span>Allow comments and reactions</span>
-                    <Toggle label="Allow feedback" checked={feedback} onChange={allowFeedback} />
-                  </div>
-                  {job.video&&job.guide&&<Suspense><GuideEditor seed={job.guide} onChange={editGuide}/></Suspense>}
-                  {locked && (
-                    <label className="field">
-                      Upload key
-                      <input
-                        className="textbox"
-                        type="password"
-                        autoComplete="off"
-                        value={key}
-                        onChange={e => setKey(e.target.value)}
-                        required
-                      />
-                    </label>
-                  )}
-                  <div className="note-box">
-                    Uploading to <strong>{new URL(href()).host}</strong>. Anyone with the link can view and
-                    download this {job.video ? 'recording' : 'image'}.{' '}
-                    {localServer() ? 'Only this computer can reach this address.' : ''}
-                  </div>
-                  {large && (
-                    <ErrorText
-                      error={'This export is larger than ' + fmtBytes(cfg.limit) + '. Try a smaller size.'}
-                    />
-                  )}
-                  <ErrorText error={error} />
-                  {desktop && (
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={async () => {
-                        await dismiss()
-                        settings()
-                      }}
-                    >
-                      Server settings
-                    </button>
-                  )}
+                )}
+                <div className="note-box">
+                  Uploading to <strong>{new URL(href()).host}</strong>. Anyone with the link can view and
+                  download this {job.video ? 'recording' : 'image'}.{' '}
+                  {localServer() ? 'Only this computer can reach this address.' : ''}
                 </div>
+                {large && (
+                  <ErrorText
+                    error={'This export is larger than ' + fmtBytes(cfg.limit) + '. Try a smaller size.'}
+                  />
+                )}
+                <ErrorText error={error} />
+                {desktop && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={async () => {
+                      await dismiss()
+                      settings()
+                    }}
+                  >
+                    Server settings
+                  </button>
+                )}
+              </div>
             </div>
             <div className="dialog-actions">
               <button

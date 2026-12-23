@@ -61,7 +61,7 @@ Run the following checks from the repository root with dependencies already cach
 
 ```sh
 (cd release && shasum -a 256 -c SHA256SUMS)
-npm run test:release
+STILLCUT_VERIFY_TREE=1 npm run test:release
 node tests/windows-installer.mjs release
 STILLCUT_VERIFY_RELEASE="$PWD/release" MACOSX_DEPLOYMENT_TARGET=15.0 \
   cargo test --offline --locked --manifest-path desktop/Cargo.toml \
@@ -75,6 +75,15 @@ The offline Rust test verifies the manifest, target URLs, package signatures and
 Create a draft [GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) for the verified tag. Attach the reviewed files listed in `SHA256SUMS` and the checksum file itself. Confirm that all six packages, their matching signatures and both manifest files are present. Publish the stable release and mark it **Latest** only after review. Use a new version if a published package needs replacement.
 
 The app reads `/releases/latest/download/latest.json` and its sibling `.sig` from the configured public GitHub repository. Each package must be available at `/releases/download/vX.Y.Z/<filename>`. Until the first signed release is public and marked **Latest**, checks may report an unavailable release. The self-hosted sharing server cannot redirect the updater or supply executable packages.
+
+### Verify the live update feed
+
+After marking the signed version as **Latest**, check out the matching release tag and run this one network test. It downloads the manifest and all six packages from GitHub with the desktop client's redirect policy. It checks the version, target URLs and signatures without launching or installing anything. Ordinary test runs skip this download.
+
+```sh
+MACOSX_DEPLOYMENT_TARGET=15.0 cargo test --locked --manifest-path desktop/Cargo.toml \
+  updates::tests::published_feed -- --ignored --exact --nocapture
+```
 
 ## Publish a changelog for one server
 

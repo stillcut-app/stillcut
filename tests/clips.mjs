@@ -95,7 +95,7 @@ await session(async ({ page, s, runtime, load, click, button, waitCanvas, shot, 
   await click('Undo', page.locator('.tl-tools'))
   assert(Math.abs((await length()) - 6) < 0.05)
   await click('Done')
-  await page.getByRole('button',{name:/^Open Fresh excerpt 0:0[34]$/}).click()
+  await page.getByRole('button', { name: /^Open Fresh excerpt 0:0[34]$/ }).click()
   await waitCanvas()
   assert(Math.abs((await length()) - 3.75) < 0.001)
   await open()

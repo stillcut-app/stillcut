@@ -5,7 +5,7 @@ const Workspace = lazy(() => import('./Workspace'))
 const Site = lazy(() => import('./site/Site'))
 const SharePage = lazy(() => import('./SharePage'))
 
-export function App({route}:{route?:string}={}) {
+export function App({ route }: { route?: string } = {}) {
   const [config, setConfig] = useState<Config>(offlineConfig)
   const [unavailable, fail] = useState('')
   const [ready, setReady] = useState(false)
@@ -19,13 +19,16 @@ export function App({route}:{route?:string}={}) {
   const refresh = useCallback(async () => {
     try {
       const c = await getConfig()
-      startTransition(()=>{setConfig(c);fail('')})
+      startTransition(() => {
+        setConfig(c)
+        fail('')
+      })
       return c
     } catch (e) {
       fail(message(e))
       return null
     } finally {
-      startTransition(()=>setReady(true))
+      startTransition(() => setReady(true))
     }
   }, [])
   useEffect(() => {

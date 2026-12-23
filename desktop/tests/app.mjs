@@ -27,8 +27,12 @@ await isolated(({ page, cookie, projectFiles, work }) => {
   )
   return ({ req, res, raw, origin }) => {
     res.setHeader('Content-Type', 'application/json')
-    if(req.url==='/api/changelog'&&req.method==='GET'){
-      res.end(JSON.stringify([{title:'Sample host news',date:'2026-12-23',version:'1.0.0',changes:['Local test only']}]))
+    if (req.url === '/api/changelog' && req.method === 'GET') {
+      res.end(
+        JSON.stringify([
+          { title: 'Sample host news', date: '2026-12-23', version: '1.0.0', changes: ['Local test only'] },
+        ]),
+      )
       return
     }
     if (req.url === '/api/config' && req.method === 'GET') {

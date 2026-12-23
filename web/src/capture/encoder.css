@@ -133,6 +133,57 @@
 .sc-encoder .ec-install > span {
   font-size: 12px;
 }
+.sc-encoder .ec-package {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 14px;
+  border: 1px solid var(--cr-line);
+  border-radius: 14px;
+  background: var(--cr-tint);
+}
+.sc-encoder .ec-package-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  font-size: 14px;
+}
+.sc-encoder .ec-package span {
+  font-size: 12px;
+  color: var(--cr-detail);
+  font-variant-numeric: tabular-nums;
+}
+.sc-encoder .ec-package > .cr-primary {
+  margin-top: 6px;
+}
+.sc-encoder .ec-package progress {
+  width: 100%;
+  height: 8px;
+  margin: 11px 0 4px;
+  border: 0;
+  accent-color: var(--cr-lit);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.sc-encoder .ec-package progress::-webkit-progress-bar {
+  background: var(--cr-line);
+}
+.sc-encoder .ec-package progress::-webkit-progress-value {
+  background: var(--cr-lit);
+}
+.sc-encoder .ec-manual summary {
+  cursor: pointer;
+  color: var(--cr-detail);
+  font-size: 13px;
+  font-weight: 530;
+  padding-block: 6px;
+}
+.sc-encoder .ec-manual .ec-install {
+  padding-top: 5px;
+  border: 0;
+}
 .sc-recorder .sc-encoder .ec-link {
   display: inline-flex;
   width: fit-content;

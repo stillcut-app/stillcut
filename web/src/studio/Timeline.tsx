@@ -133,7 +133,7 @@ interface TimelineProps {
   clock: PlaybackClock
   toggle: () => void
   seek: (s: number) => void
-  stepFrame: (direction:1|-1)=>void
+  stepFrame: (direction: 1 | -1) => void
   undo: () => void
   redo: () => void
   back: boolean
@@ -147,7 +147,7 @@ interface TimelineProps {
 // The preview emits a sample on every display refresh. Components subscribe
 // to discrete changes only. The visual position never waits on a React render.
 export function playbackClock(start: number) {
-  let state = { time: start, playing: false, advancing:false }
+  let state = { time: start, playing: false, advancing: false }
   const subscribers = new Set<() => void>()
   return {
     subscribe(fn: () => void) {
@@ -157,8 +157,8 @@ export function playbackClock(start: number) {
       }
     },
     read: () => state,
-    publish(time: number, playing: boolean, advancing=playing) {
-      if (state.time === time && state.playing === playing && state.advancing===advancing) return
+    publish(time: number, playing: boolean, advancing = playing) {
+      if (state.time === time && state.playing === playing && state.advancing === advancing) return
       state = { time, playing, advancing }
       subscribers.forEach(fn => fn())
     },
@@ -180,22 +180,22 @@ function SplitControl({ doc, onSplit, clock }: Pick<TimelineProps, 'doc' | 'onSp
 type Player = Pick<TimelineProps, 'clock' | 'stepFrame' | 'toggle'> & { total: number }
 function Transport({ clock, stepFrame, toggle, total }: Player) {
   const playing = useSyncExternalStore(clock.subscribe, () => clock.read().playing)
-  const readout=useRef<HTMLTimeElement>(null)
-  useLayoutEffect(()=>{
-    let last=-1
-    const paint=()=>{
-      const {time,playing}=clock.read()
+  const readout = useRef<HTMLTimeElement>(null)
+  useLayoutEffect(() => {
+    let last = -1
+    const paint = () => {
+      const { time, playing } = clock.read()
       // Keep the text column stable without relaying render work to the editor.
-      if(playing&&Math.abs(time-last)<1/30)return
-      last=time
-      if(readout.current)readout.current.textContent=timecode(time)
+      if (playing && Math.abs(time - last) < 1 / 30) return
+      last = time
+      if (readout.current) readout.current.textContent = timecode(time)
     }
     paint()
     return clock.subscribe(paint)
-  },[clock])
+  }, [clock])
   return (
     <div className="tl-play">
-      <time ref={readout}/>
+      <time ref={readout} />
       <IconButton label="Previous frame (←)" onClick={() => stepFrame(-1)}>
         <SkipBack size={16} fill="currentColor" />
       </IconButton>
@@ -209,45 +209,59 @@ function Transport({ clock, stepFrame, toggle, total }: Player) {
     </div>
   )
 }
-function Playhead({ clock, seek, total, width }: Pick<TimelineProps, 'clock' | 'seek'> & {total:number; width:number}) {
-  const head=useRef<HTMLDivElement>(null)
-  useLayoutEffect(()=>{
-    const node=head.current!
-    const span=total*1000
-    const at=(x:number)=>`translate3d(${x}px,0,0)`
-    let motion:Animation|undefined
-    let available=typeof node.animate==='function'
+function Playhead({
+  clock,
+  seek,
+  total,
+  width,
+}: Pick<TimelineProps, 'clock' | 'seek'> & { total: number; width: number }) {
+  const head = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = head.current!
+    const span = total * 1000
+    const at = (x: number) => `translate3d(${x}px,0,0)`
+    let motion: Animation | undefined
+    let available = typeof node.animate === 'function'
     // Run the line and handle on the compositor, so the display can keep
     // moving between 24/30 fps frames or while the canvas is processing a zoom.
-    const paint=()=>{
-      const {time,advancing}=clock.read()
-      const ms=clamp(time*1000,0,span)
-      node.setAttribute('aria-valuenow',String(tidy(time)))
-      node.setAttribute('aria-valuetext',timecode(time))
-      if(available&&advancing&&span>0&&ms<span){
-        try{
-          if(!motion){
-            motion=node.animate([{transform:at(0)},{transform:at(width)}],{duration:span,easing:'linear',fill:'both'})
-            const now=document.timeline.currentTime
-            if(typeof now==='number')motion.startTime=now-ms
-            else motion.currentTime=ms
-          }else if(Math.abs(Number(motion.currentTime)-ms)>32){
+    const paint = () => {
+      const { time, advancing } = clock.read()
+      const ms = clamp(time * 1000, 0, span)
+      node.setAttribute('aria-valuenow', String(tidy(time)))
+      node.setAttribute('aria-valuetext', timecode(time))
+      if (available && advancing && span > 0 && ms < span) {
+        try {
+          if (!motion) {
+            motion = node.animate([{ transform: at(0) }, { transform: at(width) }], {
+              duration: span,
+              easing: 'linear',
+              fill: 'both',
+            })
+            const now = document.timeline.currentTime
+            if (typeof now === 'number') motion.startTime = now - ms
+            else motion.currentTime = ms
+          } else if (Math.abs(Number(motion.currentTime) - ms) > 32) {
             // Correct a decoder discontinuity without restarting animation
             // on each small quantization of HTMLVideoElement.currentTime.
-            motion.currentTime=ms
+            motion.currentTime = ms
           }
           return
-        }catch{available=false}
+        } catch {
+          available = false
+        }
       }
       // Immediate pointer/keyboard seek and pause, or the rAF fallback.
-      node.style.transform=at(span>0?(ms/span)*width:0)
+      node.style.transform = at(span > 0 ? (ms / span) * width : 0)
       motion?.cancel()
-      motion=undefined
+      motion = undefined
     }
     paint()
-    const unsubscribe=clock.subscribe(paint)
-    return ()=>{unsubscribe();motion?.cancel()}
-  },[clock,total,width])
+    const unsubscribe = clock.subscribe(paint)
+    return () => {
+      unsubscribe()
+      motion?.cancel()
+    }
+  }, [clock, total, width])
   return (
     <div
       ref={head}
@@ -290,7 +304,15 @@ export function Timeline({
 }: TimelineProps) {
   const total = duration(doc)
   const peaks = usePeaks(media)
-  const poster=useMemo(()=>stillPoster(media,doc.crop,doc.annotations.filter(a=>a.type==='redact'||a.type==='pixelate')),[media,doc.crop,doc.annotations])
+  const poster = useMemo(
+    () =>
+      stillPoster(
+        media,
+        doc.crop,
+        doc.annotations.filter(a => a.type === 'redact' || a.type === 'pixelate'),
+      ),
+    [media, doc.crop, doc.annotations],
+  )
   const [level, zoom] = useState(0)
   const rail = useRef<HTMLDivElement>(null),
     pane = useRef<HTMLDivElement>(null)
@@ -638,7 +660,9 @@ export function Timeline({
                 </>,
                 name + ' · ' + secondsLabel(len) + 's ' + clip.speed + '×',
                 !media.video ? (
-                  poster&&len*px>226?<img className="tl-still" draggable="false" alt="" src={poster}/>:null
+                  poster && len * px > 226 ? (
+                    <img className="tl-still" draggable="false" alt="" src={poster} />
+                  ) : null
                 ) : peaks && !clip.muted && right > left ? (
                   <Peaks
                     peaks={peaks}

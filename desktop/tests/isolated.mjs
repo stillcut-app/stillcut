@@ -4,7 +4,16 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -18,7 +27,7 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
   // A Windows drive prefix is a valid URL scheme. Build from a relative
   // directory on the same volume so WebView2 uses the embedded protocol.
   const fixtures = join(process.cwd(), 'target')
-  mkdirSync(fixtures, {recursive:true})
+  mkdirSync(fixtures, { recursive: true })
   const frontend = mkdtempSync(join(fixtures, 'stillcut-bridge-'))
   // Keep the synthetic inputs and streamed outputs under the OS temp root,
   // separate from both the app bundle and the ephemeral webview profile.
@@ -104,6 +113,12 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
         const raw = Buffer.concat(chunks)
         if (req.method === 'POST' && req.url === '/api/result') {
           const report = JSON.parse(raw.toString())
+          if (!report.ok) {
+            const sizes = path =>
+              existsSync(path) ? readdirSync(path).map(name => statSync(join(path, name)).size) : []
+            report.stagedBytes = sizes(work)
+            report.projectBytes = sizes(join(projects, identifier, 'projects'))
+          }
           res.end('{}')
           finish(report)
           return
@@ -133,7 +148,20 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
       identifier,
       build: { frontendDist: relative(process.cwd(), page).split(sep).join('/') },
       app: {
-        windows: [{ ...window, visible: false, focus: false, incognito: true, skipTaskbar: true }],
+        windows: [
+          {
+            ...window,
+            // A person editing a project is in the foreground. Give the
+            // permanently hidden test WebView that scheduling policy on macOS.
+            // Keep the installed app's power-saving behavior unchanged.
+            backgroundThrottling:
+              mac && !process.env.STILLCUT_SMOKE_INACTIVE ? 'disabled' : window.backgroundThrottling,
+            visible: false,
+            focus: false,
+            incognito: true,
+            skipTaskbar: true,
+          },
+        ],
         security: {
           capabilities: [
             {

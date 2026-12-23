@@ -177,18 +177,18 @@ function Privacy() {
         local copy. Delete local and cloud copies separately.
       </p>
       <p>
-        The operator may use private object storage. In that case your device can upload to a temporary
-        bucket location. The server reads those bytes to process and store the final files. Deleting a
-        project or link stops access through Stillcut and queues object removal. Backups and storage provider
-        retention settings can keep additional copies.
+        The operator may use private object storage. In that case your device can upload to a temporary bucket
+        location. The server reads those bytes to process and store the final files. Deleting a project or
+        link stops access through Stillcut and queues object removal. Backups and storage provider retention
+        settings can keep additional copies.
       </p>
       <h2>Transcription and suggested edits</h2>
       <p>
         Optional transcription processes the original audio, including muted sections, either on this server
-        with Whisper or through OpenAI’s API. You can enable automatic transcription for future cloud saves
-        in Settings. Suggested highlights send timed text and your instructions to the provider shown in
-        Clips. A connected ChatGPT plan uses your desktop sign-in for these requests. You can sign out in
-        Integrations. Your provider’s own usage, data handling and retention rules may apply.
+        with Whisper or through OpenAI’s API. You can enable automatic transcription for future cloud saves in
+        Settings. Suggested highlights send timed text and your instructions to the provider shown in Clips. A
+        connected ChatGPT plan uses your desktop sign-in for these requests. You can sign out in Integrations.
+        Your provider’s own usage, data handling and retention rules may apply.
       </p>
       <h2>When you share</h2>
       <p>

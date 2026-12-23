@@ -40,11 +40,20 @@ export function PageLink({
   children: ReactNode
   className?: string
 }) {
-  const cfg=useConfig()
+  const cfg = useConfig()
   return (
     <a
       className={className}
-      href={desktop ? href(path) : cfg.webOrigin && cfg.webOrigin===location.origin && cfg.origin!==location.origin && !path.startsWith('/app') ? cfg.origin+path : path}
+      href={
+        desktop
+          ? href(path)
+          : cfg.webOrigin &&
+              cfg.webOrigin === location.origin &&
+              cfg.origin !== location.origin &&
+              !path.startsWith('/app')
+            ? cfg.origin + path
+            : path
+      }
       onClick={
         desktop
           ? e => {
@@ -142,6 +151,9 @@ export function Dialog({
       className={'sc-dialog ' + className}
       ref={el}
       onCancel={e => {
+        // A dismissed file chooser also dispatches "cancel". Only Escape
+        // directed at this dialog should dismiss it and discard its state.
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         if (!locked) onClose()
       }}

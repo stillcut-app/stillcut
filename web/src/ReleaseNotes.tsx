@@ -1,44 +1,77 @@
-import {useEffect,useState} from 'react'
-import {api} from './platform'
-import {version} from './site/catalog'
+import { useEffect, useState } from 'react'
+import { api } from './platform'
+import { version } from './site/catalog'
 import './notes.css'
 
-interface Note { title:string; date:string; version:string; changes:string[] }
-const release:Note={
- version, date:'2026-12-23', title:'Capture, edit and share',
- changes:[
-  'Capture any area and annotate it with arrows, highlights, numbered steps or permanent redactions in exported files.',
-  'Turn a still into a walkthrough or edit a recording with trims, zooms, captions and speed controls.',
-  'Import Loom and Cap exports with supported caption files and metadata.',
-  'Sync original media and edits privately, or share a rendered preview with timestamped feedback.',
-  'Connect your own storage and enable optional transcription or suggested cuts.'
- ]
+interface Note {
+  title: string
+  date: string
+  version: string
+  changes: string[]
 }
-function valid(value:unknown):value is Note {
- const note=value as Note|undefined
- return !!note && typeof note.version==='string' && /^[a-zA-Z0-9._-]{1,32}$/.test(note.version)
-   && typeof note.title==='string' && note.title.length<=192
-   && typeof note.date==='string' && /^\d{4}-\d\d-\d\d$/.test(note.date)
-   && Array.isArray(note.changes) && note.changes.length>0&&note.changes.length<=16&&note.changes.every(t=>typeof t==='string'&&t.length<=720)
+const release: Note = {
+  version,
+  date: '2026-12-23',
+  title: 'Capture, edit and share',
+  changes: [
+    'Capture any area and annotate it with arrows, highlights, numbered steps or permanent redactions in exported files.',
+    'Turn a still into a walkthrough or edit a recording with trims, zooms, captions and speed controls.',
+    'Import Loom and Cap exports with supported caption files and metadata.',
+    'Sync original media and edits privately, or share a rendered preview with timestamped feedback.',
+    'Connect your own storage and enable optional transcription or suggested cuts.',
+  ],
 }
-function Entry({note,operator=false}:{note:Note;operator?:boolean}){
- return <section className="rn-entry">
-   <div><b>{operator?'From this server':'Stillcut'} · {note.version}</b> <time dateTime={note.date}>{note.date}</time></div>
-   <h3>{note.title}</h3>
-   <ul>{note.changes.map((item,i)=><li key={i}>{item}</li>)}</ul>
- </section>
+function valid(value: unknown): value is Note {
+  const note = value as Note | undefined
+  return (
+    !!note &&
+    typeof note.version === 'string' &&
+    /^[a-zA-Z0-9._-]{1,32}$/.test(note.version) &&
+    typeof note.title === 'string' &&
+    note.title.length <= 192 &&
+    typeof note.date === 'string' &&
+    /^\d{4}-\d\d-\d\d$/.test(note.date) &&
+    Array.isArray(note.changes) &&
+    note.changes.length > 0 &&
+    note.changes.length <= 16 &&
+    note.changes.every(t => typeof t === 'string' && t.length <= 720)
+  )
 }
-export function ReleaseNotes(){
- const [extra,set]=useState<Note[]>([])
- useEffect(()=>{
-   const abort=new AbortController()
-   void api<unknown>('/api/changelog','GET',undefined,undefined,{signal:abort.signal}).then(rows=>{
-     if(!abort.signal.aborted&&Array.isArray(rows)&&rows.length<=40&&rows.every(valid))set(rows)
-   }).catch(()=>{})
-   return ()=>abort.abort()
- },[])
- return <div className="release-notes">
-   {extra.map((note,index)=><Entry key={index} note={note} operator/>)}
-   <Entry note={release}/>
- </div>
+function Entry({ note, operator = false }: { note: Note; operator?: boolean }) {
+  return (
+    <section className="rn-entry">
+      <div>
+        <b>
+          {operator ? 'From this server' : 'Stillcut'} · {note.version}
+        </b>{' '}
+        <time dateTime={note.date}>{note.date}</time>
+      </div>
+      <h3>{note.title}</h3>
+      <ul>
+        {note.changes.map((item, i) => (
+          <li key={i}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+export function ReleaseNotes() {
+  const [extra, set] = useState<Note[]>([])
+  useEffect(() => {
+    const abort = new AbortController()
+    void api<unknown>('/api/changelog', 'GET', undefined, undefined, { signal: abort.signal })
+      .then(rows => {
+        if (!abort.signal.aborted && Array.isArray(rows) && rows.length <= 40 && rows.every(valid)) set(rows)
+      })
+      .catch(() => {})
+    return () => abort.abort()
+  }, [])
+  return (
+    <div className="release-notes">
+      {extra.map((note, index) => (
+        <Entry key={index} note={note} operator />
+      ))}
+      <Entry note={release} />
+    </div>
+  )
 }

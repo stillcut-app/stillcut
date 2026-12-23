@@ -561,7 +561,8 @@ try {
       )
       assert(tiles.length === 3, 'missing filmstrip samples')
       for (const [i, channel] of [2, 0, 1].entries()) {
-        assert(sample(tiles[i], 20, 20)[channel] > 170, 'filmstrip source at cut ' + i)
+        const color = sample(tiles[i], 20, 20)
+        assert(color[channel] > 170, 'filmstrip source at cut ' + i + ': ' + color)
         assert(sample(tiles[i], 80, 45).join(',') === '17,34,51,255', 'filmstrip exposed masked pixels')
       }
       assert(video.element.paused && video.element.currentTime === startTime, 'filmstrip moved preview')

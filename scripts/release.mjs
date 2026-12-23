@@ -107,8 +107,8 @@ function copy(from, to) {
 }
 function pack(dir, file, entry = '.') {
   const contents = join(dir, entry)
-  for (const name of ['LICENSE','NOTICE']) {
-    if (!existsSync(join(contents,name))) copyFileSync(name, join(contents,name))
+  for (const name of ['LICENSE', 'NOTICE']) {
+    if (!existsSync(join(contents, name))) copyFileSync(name, join(contents, name))
   }
   const dest = join(staged, file)
   cmd('zip', ['-q', '-r', '-X', '-6', dest, entry], dir)
@@ -192,7 +192,7 @@ function diskImage(arch, bundle, local) {
   cmd('codesign', ['--verify', '--deep', '--strict', local])
   cmd('ditto', [local, join(imageDir, 'Stillcut.app')])
   symlinkSync('/Applications', join(imageDir, 'Applications'))
-  for (const name of ['LICENSE','NOTICE']) copyFileSync(name,join(imageDir,name))
+  for (const name of ['LICENSE', 'NOTICE']) copyFileSync(name, join(imageDir, name))
   copyFileSync('web/dist/third-party.txt', join(imageDir, 'Third-party notices.txt'))
   const dmg = 'Stillcut-mac-' + arch + '.dmg'
   cmd('hdiutil', [
@@ -226,10 +226,10 @@ try {
     files.push('Stillcut-launch.mp4')
   }
   function includeServerFiles(directory) {
-    for (const name of ['LICENSE','NOTICE']) copyFileSync(name,join(directory,name))
+    for (const name of ['LICENSE', 'NOTICE']) copyFileSync(name, join(directory, name))
     mkdirSync(join(directory, 'release'))
-    for (const name of ['Stillcut-extension.zip','Stillcut-launch.mp4']) {
-      if (files.includes(name))copyFileSync(join(staged,name),join(directory,'release',name))
+    for (const name of ['Stillcut-extension.zip', 'Stillcut-launch.mp4']) {
+      if (files.includes(name)) copyFileSync(join(staged, name), join(directory, 'release', name))
     }
   }
   if (mac) {

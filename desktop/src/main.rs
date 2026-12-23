@@ -83,6 +83,8 @@ fn main() {
             encoder::encoder_check,
             encoder::encoder_choose,
             encoder::encoder_forget,
+            encoder::encoder_install,
+            encoder::encoder_cancel,
             transcode::make_mp4,
             transcode::cancel_mp4,
             updates::update_check,

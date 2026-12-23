@@ -1,4 +1,4 @@
-import { lazy,Suspense,useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ArrowUpRight,
   Check,
@@ -34,7 +34,7 @@ import {
 } from './platform'
 import { Confirm, Dialog, ErrorText, IconButton, Logo, Select, Spinner, useToast } from './ui'
 import './share.css'
-const GuideView=lazy(()=>import('./guides/GuideView'))
+const GuideView = lazy(() => import('./guides/GuideView'))
 
 type Note = {
   id: string
@@ -338,7 +338,11 @@ function Shared({ item }: { item: Item }) {
       {item.expires && (
         <p className="note-box">This link expires on {new Date(item.expires * 1000).toLocaleString()}.</p>
       )}
-      {item.video&&item.guideRevision&&<Suspense><GuideView item={item} video={video} seek={seek}/></Suspense>}
+      {item.video && item.guideRevision && (
+        <Suspense>
+          <GuideView item={item} video={video} seek={seek} />
+        </Suspense>
+      )}
       {item.feedback && <Feedback item={item} video={video} seek={seek} />}
       {zoom && (
         <Dialog

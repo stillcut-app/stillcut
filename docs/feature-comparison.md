@@ -16,7 +16,7 @@ These are workflows Stillcut supports today. The links describe the products tha
 - [Desktop capture](desktop.md) covers macOS, Windows, Linux on X11 and Wayland. [Encoder setup](encoder.md) describes the external FFmpeg requirements. The browser asks for a source on each take. A phone can import its own system screen recordings.
 - [Screenshot inspection](pixels.md), [text recognition](read-text.md), [wallpapers](native-wallpapers.md) and [the extension](extension.md) have separate platform notes.
 - [Editor](editor.md), [clips](clips.md), [GIF](gif.md) and [codec fallbacks](codecs.md) describe which edits are saved in a project and which are baked into an export.
-- [Import](imports.md) covers downloaded Loom media and captions, rendered Cap projects, folder and ZIP import, duplicate detection and skipped files. Permissions, comments, analytics and private service sessions are outside the transferable data.
+- [Import](imports.md) covers downloaded Loom media and captions, rendered Cap projects, opt-in recovery of unedited screen takes, folder and ZIP import, duplicate detection and skipped files. Permissions, comments, analytics and private service sessions are outside the transferable data.
 - [Self-hosting](self-hosting.md), [API](api.md) and [updates](updates.md) describe storage, pairing, direct uploads and release distribution. Server transcription and edit suggestions start disabled. [Desktop provider access](desktop-ai.md) is optional.
 
 Stillcut has its own interface, logo, illustrations and implementation. See [credits](credits.md) for third-party code and artwork.

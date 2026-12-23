@@ -174,13 +174,13 @@ export default function Onboarding({ onFinish }: Props) {
   const restricted = sources.some(({ kind }) => access?.[kind] === 'restricted')
   const guidance = restricted
     ? 'Your device restricts some inputs. An administrator may need to allow access.'
-    : isMac && access?.screen!=='granted'
+    : isMac && access?.screen !== 'granted'
       ? 'Continue to pick a screen each time, or allow Stillcut below for quick captures. Reopen if macOS asks.'
-    : blocked && isMac
-      ? 'Enable the inputs you want in System Settings → Privacy & Security. Reopen Stillcut if asked.'
-      : access?.screen === 'onUse'
-        ? 'Your system checks access when you use a source. You can continue now.'
-        : 'Choose what Stillcut can use. You can change access later in system settings.'
+      : blocked && isMac
+        ? 'Enable the inputs you want in System Settings → Privacy & Security. Reopen Stillcut if asked.'
+        : access?.screen === 'onUse'
+          ? 'Your system checks access when you use a source. You can continue now.'
+          : 'Choose what Stillcut can use. You can change access later in system settings.'
 
   function permissionRow({ kind, name, note, Icon }: (typeof sources)[number]) {
     const status = access?.[kind]
@@ -303,8 +303,9 @@ export default function Onboarding({ onFinish }: Props) {
             <p>
               {access?.screen === 'granted' || access?.screen === 'onUse'
                 ? 'Choose a source in the recorder or use a shortcut while Stillcut is open.'
-                : isMac ? 'macOS will ask which display or window to use when you start a capture.'
-                : 'Screen capture needs access. You can still open a file or try the sample project.'}
+                : isMac
+                  ? 'macOS will ask which display or window to use when you start a capture.'
+                  : 'Screen capture needs access. You can still open a file or try the sample project.'}
             </p>
             <Shortcuts isMac={isMac} />
           </>

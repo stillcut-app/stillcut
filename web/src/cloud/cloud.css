@@ -1,22 +1,132 @@
-.cloud-save {width:min(440px,calc(100vw - 24px))}
-.cloud-save p {font-size:14px;line-height:1.55;color:var(--muted)}
-.cloud-save p strong {color:var(--ink);font-weight:600}
-.cloud-save .link {align-self:flex-start;text-align:left}
-.cloud-destination,.cloud-step,.cloud-empty-actions{display:flex;align-items:center;gap:12px}
-.cloud-destination {padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--muted)}
-.cloud-destination div,.cloud-name {min-width:0;display:grid;gap:3px;flex:1}
-.cloud-destination b,.cloud-name b {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600;color:var(--ink)}
-.cloud-destination small,.cloud-name small{font-size:12px;color:var(--muted)}
-.cloud-destination span,.cloud-empty>svg {background:var(--wash);color:var(--blue);border-radius:12px;display:grid;place-items:center;padding:10px}
-.cloud-step{justify-content:flex-start;font-size:13px;font-weight:550}
-.cloud-step progress{width:90px;accent-color:var(--primary)}
-.cloud-empty>svg {width:52px;height:52px}
-.cloud-empty-actions {gap:8px;flex-wrap:wrap;justify-content:center}
-.cloud-grid .file {position:relative;display:block}
-.cloud-grid .file>.icon-btn {position:absolute;bottom:8px;right:5px}
-.cloud-open{display:grid;width:100%;text-align:left;min-width:0;grid-template-columns:100%;gap:0;overflow:hidden;border-radius:inherit}
-.cloud-name{padding:10px 38px 10px 6px}
-.cloud-grid .file-image {position:relative;overflow:hidden;aspect-ratio:16/10;place-items:center;display:grid;background:var(--soft);border-radius:12px}
-.cloud-grid .file-image img{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
-.cloud-grid .file-duration {position:absolute;bottom:9px;right:9px;font-size:11px;background:#12141ac9;color:white;border-radius:5px;padding:2px 6px}
-@media (max-width:440px){.cloud-save .dialog-actions .btn {padding:0 10px;font-size:12px}}
+.cloud-save {
+  width: min(440px, calc(100vw - 24px));
+}
+.cloud-save p {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.cloud-save p strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cloud-save .link {
+  align-self: flex-start;
+  text-align: left;
+}
+.cloud-destination,
+.cloud-step,
+.cloud-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cloud-destination {
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.cloud-destination div,
+.cloud-name {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+.cloud-destination b,
+.cloud-name b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cloud-destination small,
+.cloud-name small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cloud-destination span,
+.cloud-empty > svg {
+  background: var(--wash);
+  color: var(--blue);
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+.cloud-step {
+  justify-content: flex-start;
+  font-size: 13px;
+  font-weight: 550;
+}
+.cloud-step progress {
+  width: 90px;
+  accent-color: var(--primary);
+}
+.cloud-empty > svg {
+  width: 52px;
+  height: 52px;
+}
+.cloud-empty-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.cloud-grid .file {
+  position: relative;
+  display: block;
+}
+.cloud-grid .file > .icon-btn {
+  position: absolute;
+  bottom: 8px;
+  right: 5px;
+}
+.cloud-open {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+  grid-template-columns: 100%;
+  gap: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.cloud-name {
+  padding: 10px 38px 10px 6px;
+}
+.cloud-grid .file-image {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16/10;
+  place-items: center;
+  display: grid;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.cloud-grid .file-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  position: absolute;
+  inset: 0;
+}
+.cloud-grid .file-duration {
+  position: absolute;
+  bottom: 9px;
+  right: 9px;
+  font-size: 11px;
+  background: #12141ac9;
+  color: white;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+@media (max-width: 440px) {
+  .cloud-save .dialog-actions .btn {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}

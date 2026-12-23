@@ -32,9 +32,9 @@ export default defineConfig({
           if (/\.(?:html|svg|webp|webmanifest|png)$/.test(file))
             digest.update(file).update(readFileSync(resolve(options.dir!, file)))
         }
-        const walls=resolve(options.dir!,'wallpapers')
-        for(const file of readdirSync(walls).sort())if(/\.(?:png|jpg)$/.test(file))
-            digest.update(file).update(readFileSync(resolve(walls,file)))
+        const walls = resolve(options.dir!, 'wallpapers')
+        for (const file of readdirSync(walls).sort())
+          if (/\.(?:png|jpg)$/.test(file)) digest.update(file).update(readFileSync(resolve(walls, file)))
         const version = digest.digest('hex').slice(0, 12)
         writeFileSync(path, worker.replace('__SHELL_ID__', version))
       },
@@ -46,5 +46,5 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': proxy, '/m/': proxy, '/downloads/': proxy, '/s/': proxy },
   },
-  build: { manifest:true, target: ['es2022', 'safari16.4'], sourcemap: false, assetsInlineLimit: 1400 },
+  build: { manifest: true, target: ['es2022', 'safari16.4'], sourcemap: false, assetsInlineLimit: 1400 },
 })

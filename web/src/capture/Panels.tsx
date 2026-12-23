@@ -17,7 +17,7 @@ import type { ReactNode } from 'react'
 import { Switch as BaseSwitch } from '@base-ui/react/switch'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { getMics, getOverlayCameras, getSources,macPicker,screenSettings } from './native'
+import { getMics, getOverlayCameras, getSources, macPicker, screenSettings } from './native'
 import { qualities, rateChoices } from './recording'
 import { describeError, supportsCamera } from './web'
 import type { RecorderState } from './controller'
@@ -46,7 +46,15 @@ export function Switch({
   )
 }
 
-export function PanelHeader({ title, back, children }: { title: string; back: () => void; children?: ReactNode }) {
+export function PanelHeader({
+  title,
+  back,
+  children,
+}: {
+  title: string
+  back: () => void
+  children?: ReactNode
+}) {
   return (
     <div className="cr-panel-head" data-tauri-drag-region="">
       <button className="cr-icon" type="button" aria-label="Back to capture" onClick={back}>
@@ -58,19 +66,56 @@ export function PanelHeader({ title, back, children }: { title: string; back: ()
   )
 }
 
-export function Message({ error, close, state }: { error: string; close: () => void;state:RecorderState }) {
-  const mac=state.caps?.platform==='macos' && state.native && /macOS picker|Screen & System Audio|screen recording permission/i.test(error)
+export function Message({ error, close, state }: { error: string; close: () => void; state: RecorderState }) {
+  const mac =
+    state.caps?.platform === 'macos' &&
+    state.native &&
+    /macOS picker|Screen & System Audio|screen recording permission/i.test(error)
   return (
     <div className="cr-message" role="alert">
       <CircleAlert size={18} />
-      <span>{error}
-        {state.native&&state.caps?.platform!=='macos'&&/ffmpeg|encoder|gdigrab|libx264/i.test(error)&&<span className="cr-recover">
-          <button type="button" onClick={()=>{state.setPane('encoder');close()}}>Check encoder</button>
-        </span>}
-        {mac&&<span className="cr-recover">
-          <button type="button" onClick={()=>{state.select(macPicker(state.options.source==='window'?'window':'display'));close()}}>Use macOS picker</button>
-          <button type="button" onClick={()=>void screenSettings().catch(()=>state.setError('Open Privacy & Security in System Settings and check Screen & System Audio Recording.'))}>Open Settings</button>
-        </span>}
+      <span>
+        {error}
+        {state.native &&
+          state.caps?.platform !== 'macos' &&
+          /ffmpeg|encoder|gdigrab|libx264/i.test(error) && (
+            <span className="cr-recover">
+              <button
+                type="button"
+                onClick={() => {
+                  state.setPane('encoder')
+                  close()
+                }}
+              >
+                Check encoder
+              </button>
+            </span>
+          )}
+        {mac && (
+          <span className="cr-recover">
+            <button
+              type="button"
+              onClick={() => {
+                state.select(macPicker(state.options.source === 'window' ? 'window' : 'display'))
+                close()
+              }}
+            >
+              Use macOS picker
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void screenSettings().catch(() =>
+                  state.setError(
+                    'Open Privacy & Security in System Settings and check Screen & System Audio Recording.',
+                  ),
+                )
+              }
+            >
+              Open Settings
+            </button>
+          </span>
+        )}
       </span>
       <button type="button" className="cr-icon" onClick={close} aria-label="Dismiss">
         <X />
@@ -147,9 +192,16 @@ export function SourcePanel({ state }: { state: RecorderState }) {
           <AppWindow /> Windows
         </Toggle>
       </ToggleGroup>
-      {state.caps?.platform==='macos'&&<button type="button" className="cr-picker" onClick={()=>state.select(macPicker(kind))}>
-        <Monitor size={17}/><span><strong>Choose with macOS</strong><small>Pick one {kind} when you start.</small></span><ChevronRight size={16}/>
-      </button>}
+      {state.caps?.platform === 'macos' && (
+        <button type="button" className="cr-picker" onClick={() => state.select(macPicker(kind))}>
+          <Monitor size={17} />
+          <span>
+            <strong>Choose with macOS</strong>
+            <small>Pick one {kind} when you start.</small>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      )}
       {kind === 'window' && !error && (
         <label className="cr-search">
           <Search size={16} />
@@ -248,7 +300,12 @@ export function Choose({
 }) {
   return (
     <div className="cr-choose">
-      <select aria-label={name} aria-description={description} value={value} onChange={e => onChange(e.target.value)}>
+      <select
+        aria-label={name}
+        aria-description={description}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+      >
         {children}
       </select>
       <ChevronDown />
@@ -283,11 +340,19 @@ function OverlayCameraInput({ state }: { state: RecorderState }) {
   if (!devices?.length) {
     const loading = !devices && !error
     return (
-      <Row name="Camera input" details={loading ? 'Finding cameras…' : error || 'No compatible camera found.'}>
+      <Row
+        name="Camera input"
+        details={loading ? 'Finding cameras…' : error || 'No compatible camera found.'}
+      >
         {loading ? (
           <LoaderCircle aria-label="Finding cameras" size={16} />
         ) : (
-          <button type="button" className="cr-icon" aria-label="Refresh cameras" onClick={() => setReload(n => n + 1)}>
+          <button
+            type="button"
+            className="cr-icon"
+            aria-label="Refresh cameras"
+            onClick={() => setReload(n => n + 1)}
+          >
             <RotateCw />
           </button>
         )}
@@ -296,12 +361,20 @@ function OverlayCameraInput({ state }: { state: RecorderState }) {
   }
   return (
     <Row name="Camera input" details="Starts when you record.">
-      <Choose name="Camera input" value={options.overlayCameraId || ''} onChange={overlayCameraId => update({ overlayCameraId })}>
-        <option value="" disabled>Choose camera</option>
+      <Choose
+        name="Camera input"
+        value={options.overlayCameraId || ''}
+        onChange={overlayCameraId => update({ overlayCameraId })}
+      >
+        <option value="" disabled>
+          Choose camera
+        </option>
         {devices.map((device, i) => (
           <option value={device.id} key={device.id}>
             {device.name}
-            {devices.some(other => other.name === device.name && other.id !== device.id) ? ' (' + (i + 1) + ')' : ''}
+            {devices.some(other => other.name === device.name && other.id !== device.id)
+              ? ' (' + (i + 1) + ')'
+              : ''}
           </option>
         ))}
       </Choose>
@@ -428,7 +501,14 @@ export function OptionsPanel({ state }: { state: RecorderState }) {
         back={() => state.setPane('main')}
       />
       <div className="cr-option-list">
-        {nativeOverlay && toggle('bubble', 'Camera overlay', state.caps?.platform==='macos'?'Choose a camera for this take. Stillcut adds it after you stop.':'Add a camera circle to the bottom right for this recording only.')}
+        {nativeOverlay &&
+          toggle(
+            'bubble',
+            'Camera overlay',
+            state.caps?.platform === 'macos'
+              ? 'Choose a camera for this take. Stillcut adds it after you stop.'
+              : 'Add a camera circle to the bottom right for this recording only.',
+          )}
         {nativeOverlay && options.bubble && <OverlayCameraInput state={state} />}
         <Row name="Start delay">
           <Choose name="Start delay" value={options.delay} onChange={v => update({ delay: Number(v) })}>
@@ -509,33 +589,60 @@ export function OptionsPanel({ state }: { state: RecorderState }) {
         )}
         {video &&
           !camera &&
-          caps?.supportsCursorToggle!==false && !(options.trackCursor && (options.source==='display'||options.source==='area')) &&
+          caps?.supportsCursorToggle !== false &&
+          !(options.trackCursor && (options.source === 'display' || options.source === 'area')) &&
           toggle('cursor', 'Show cursor', native ? undefined : 'Some browsers always show it.')}
-        {video&&(options.source==='display'||options.source==='area')&&caps?.supportsCursorPath&&
-           toggle('trackCursor','Editable cursor','Keep pointer positions in the project instead of the video.')}
-        {video&&(options.source==='display'||options.source==='area')&&caps?.supportsClickPoints&&
-           toggle('trackClicks','Highlight clicks','Keep click locations for animated rings.')}
+        {video &&
+          (options.source === 'display' || options.source === 'area') &&
+          caps?.supportsCursorPath &&
+          toggle(
+            'trackCursor',
+            'Editable cursor',
+            'Keep pointer positions in the project instead of the video.',
+          )}
+        {video &&
+          (options.source === 'display' || options.source === 'area') &&
+          caps?.supportsClickPoints &&
+          toggle('trackClicks', 'Highlight clicks', 'Keep click locations for animated rings.')}
         {video &&
           (options.source === 'display' || options.source === 'area') &&
           !!caps?.supportsAutoZoom &&
           toggle('autoZoom', 'Zoom on click', 'Create editable zooms from click locations.')}
-        {video&&<button type="button" className="cr-picker cr-fx-link" onClick={()=>state.setPane('effects')}>
-          <strong>Recording effects</strong><small>Motion, cursor and audio</small><ChevronRight/>
-        </button>}
+        {video && (
+          <button type="button" className="cr-picker cr-fx-link" onClick={() => state.setPane('effects')}>
+            <strong>Recording effects</strong>
+            <small>Motion, cursor and audio</small>
+            <ChevronRight />
+          </button>
+        )}
         {video && (native ? caps?.supportsMic : supportsCamera()) && toggle('mic', 'Microphone')}
         {video &&
           !camera &&
           (!native || caps?.supportsSystemAudio) &&
-          toggle('systemAudio', 'System audio', caps?.platform==='windows'?'Includes all apps and notifications on the default output, even for one window.':native ? undefined : 'Enable sound in the sharing prompt.')}
+          toggle(
+            'systemAudio',
+            'System audio',
+            caps?.platform === 'windows'
+              ? 'Includes all apps and notifications on the default output, even for one window.'
+              : native
+                ? undefined
+                : 'Enable sound in the sharing prompt.',
+          )}
         {video &&
           !camera &&
           !native &&
           supportsCamera() &&
           toggle('bubble', 'Camera overlay', 'Add your camera to the bottom right.')}
         <Inputs state={state} />
-        {native&&video&&caps&&caps.platform!=='macos'&&<button type="button" className="cr-picker cr-fx-link" onClick={()=>state.setPane('encoder')}>
-          <strong>Screen recorder setup</strong><small>Check or locate FFmpeg</small><ChevronRight/>
-        </button>}
+        {native && video && caps && caps.platform !== 'macos' && (
+          <button type="button" className="cr-picker cr-fx-link" onClick={() => state.setPane('encoder')}>
+            <strong>Screen recorder setup</strong>
+            <small>
+              {caps.platform === 'windows' ? 'Set up or choose FFmpeg' : 'Check or locate FFmpeg'}
+            </small>
+            <ChevronRight />
+          </button>
+        )}
       </div>
       <button
         type="button"

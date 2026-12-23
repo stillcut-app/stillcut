@@ -1,15 +1,88 @@
-.sc-after-body{display:grid;gap:14px}
-.after-looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.after-looks button{display:grid;gap:5px;font-weight:510;font-size:12px;color:var(--muted)}
-.after-looks button span{aspect-ratio:1.75;border-radius:10px;overflow:hidden;position:relative;background:var(--soft);border:1px solid var(--line);transition:box-shadow .16s var(--ease)}
-.after-looks button img{width:100%;height:100%;object-fit:cover;display:block}
-.after-looks button svg{position:absolute;bottom:5px;right:5px;border-radius:50%;color:white;background:var(--primary);stroke-width:3px;padding:3px}
-.after-looks button[aria-pressed=true] span{border-color:var(--card);box-shadow:0 0 0 2px var(--primary)}
-.after-looks button[aria-pressed=true]{color:var(--blue)}
-.after-looks button:not([aria-pressed=true]):hover span{box-shadow:0 0 0 2px var(--line)}
-.after-example{padding:10px 12px;border-radius:10px;background:var(--soft);overflow-wrap:anywhere}
-.after-example small{display:block;color:var(--muted);margin-bottom:4px}
-.after-example b{font-weight:550;font-size:14px}
-.after-example p{display:flex;flex-wrap:wrap;font-size:12px;gap:4px 8px;color:var(--blue);margin:4px 0 0}
-.sc-after .dialog-actions{position:sticky;bottom:-22px;background:var(--card);padding:11px 1px 14px;border-top:1px solid var(--line);margin-bottom:-9px}
-@media(max-width:425px){.sc-after .dialog-actions .btn{font-size:13px;padding:0 9px}}
+.sc-after-body {
+  display: grid;
+  gap: 14px;
+}
+.after-looks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.after-looks button {
+  display: grid;
+  gap: 5px;
+  font-weight: 510;
+  font-size: 12px;
+  color: var(--muted);
+}
+.after-looks button span {
+  aspect-ratio: 1.75;
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  transition: box-shadow 0.16s var(--ease);
+}
+.after-looks button img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.after-looks button svg {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  border-radius: 50%;
+  color: white;
+  background: var(--primary);
+  stroke-width: 3px;
+  padding: 3px;
+}
+.after-looks button[aria-pressed='true'] span {
+  border-color: var(--card);
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.after-looks button[aria-pressed='true'] {
+  color: var(--blue);
+}
+.after-looks button:not([aria-pressed='true']):hover span {
+  box-shadow: 0 0 0 2px var(--line);
+}
+.after-example {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.after-example small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.after-example b {
+  font-weight: 550;
+  font-size: 14px;
+}
+.after-example p {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 4px 8px;
+  color: var(--blue);
+  margin: 4px 0 0;
+}
+.sc-after .dialog-actions {
+  position: sticky;
+  bottom: -22px;
+  background: var(--card);
+  padding: 11px 1px 14px;
+  border-top: 1px solid var(--line);
+  margin-bottom: -9px;
+}
+@media (max-width: 425px) {
+  .sc-after .dialog-actions .btn {
+    font-size: 13px;
+    padding: 0 9px;
+  }
+}

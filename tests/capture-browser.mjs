@@ -143,23 +143,37 @@ try {
   await click('Record')
   await capture('native-video')
   await page.getByRole('switch', { name: 'Zoom on click' }).click()
-  await page.getByRole('button',{name:/^Zoom on click/}).click()
-  const scene=page.locator('.cr-fx-demo canvas')
+  await page.getByRole('button', { name: /^Zoom on click/ }).click()
+  const scene = page.locator('.cr-fx-demo canvas')
   await btn('Preview recording effects').waitFor()
-  await page.waitForFunction(()=>document.querySelector('.cr-fx-demo canvas')?.width>300)
-  await page.getByRole('slider',{name:'Zoom amount'}).fill('2.25')
-  await page.getByRole('slider',{name:'Motion blur'}).fill('35')
+  await page.waitForFunction(() => document.querySelector('.cr-fx-demo canvas')?.width > 300)
+  await page.getByRole('slider', { name: 'Zoom amount' }).fill('2.25')
+  await page.getByRole('slider', { name: 'Motion blur' }).fill('35')
   await capture('record-motion')
-  const startView=await scene.evaluate(c=>c.toDataURL())
+  const startView = await scene.evaluate(c => c.toDataURL())
   await click('Preview recording effects')
-  await page.waitForFunction(image=>document.querySelector('.cr-fx-demo canvas').toDataURL()!==image,startView)
+  await page.waitForFunction(
+    image => document.querySelector('.cr-fx-demo canvas').toDataURL() !== image,
+    startView,
+  )
+  await click('Stop preview')
+  await btn('Preview recording effects').waitFor()
   await click('Cursor')
-  await page.getByRole('switch',{name:'Editable cursor'}).click()
+  await page.getByRole('switch', { name: 'Editable cursor' }).click()
   await click('Breeze')
-  await page.getByRole('switch',{name:'Highlight clicks'}).click()
+  await page.getByRole('switch', { name: 'Highlight clicks' }).click()
+  assert(
+    await page
+      .locator('.cr-fx-demo')
+      .evaluate(
+        el =>
+          el.getBoundingClientRect().top >=
+          document.querySelector('.cr-fx-tabs').getBoundingClientRect().bottom,
+      ),
+  )
   await capture('record-cursor')
   await click('Audio')
-  await page.getByRole('slider',{name:'Output volume'}).fill('70')
+  await page.getByRole('slider', { name: 'Output volume' }).fill('70')
   await capture('record-audio')
   await click('Done')
   await page.getByRole('switch', { name: 'Zoom on click' }).click()
@@ -216,11 +230,11 @@ try {
   assert.equal(request.mic, true)
   assert.equal(request.trackCursor, false)
   assert.equal(request.trackClicks, false)
-  const effects=await page.evaluate(()=>window.testCapture.result[0].effects)
-  assert.equal(effects.zoom,2.25)
-  assert.equal(effects.blur,35)
-  assert.equal(effects.pointer,'breeze')
-  assert.equal(effects.volume,70)
+  const effects = await page.evaluate(() => window.testCapture.result[0].effects)
+  assert.equal(effects.zoom, 2.25)
+  assert.equal(effects.blur, 35)
+  assert.equal(effects.pointer, 'breeze')
+  assert.equal(effects.volume, 70)
   assert.equal(request.autoZoom, false, 'A moving app window must not record absolute click positions.')
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.evaluate(() => window.testCapture.hotkey('screenshot'))
@@ -368,7 +382,10 @@ try {
   await page.evaluate(() => window.resumePng())
   await waitCount(5)
   assert.equal(await page.evaluate(() => window.testCapture.result.at(-1).action), 'save')
-  assert.equal(await page.evaluate(() => window.testCapture.calls.findLast(c => c.cmd === 'layout').args.mode), 'launcher')
+  assert.equal(
+    await page.evaluate(() => window.testCapture.calls.findLast(c => c.cmd === 'layout').args.mode),
+    'launcher',
+  )
   await page.evaluate(() => window.testCapture.hotkey('screenshot'))
   await selection()
   await page.evaluate(() => {
@@ -386,7 +403,10 @@ try {
   assert.equal(await page.evaluate(() => window.testCapture.result.at(-1).action), 'edit')
   const handoff = await page.evaluate(() => {
     const calls = window.testCapture.calls
-    return calls.slice(calls.findLastIndex(c => c.cmd === 'screenshot')).filter(c => c.cmd === 'layout').map(c => c.args.mode)
+    return calls
+      .slice(calls.findLastIndex(c => c.cmd === 'screenshot'))
+      .filter(c => c.cmd === 'layout')
+      .map(c => c.args.mode)
   })
   assert.deepEqual(handoff, ['editor'], 'Opening the editor must skip the intermediate launcher resize')
 
@@ -571,7 +591,10 @@ try {
   await load('desktop&ffmpeg&video&overlay&auto', 420, 536)
   await btn('Add camera overlay').waitFor()
   await click(/^Recording options/)
-  assert.equal(await page.evaluate(() => window.testCapture.calls.some(c => c.cmd === 'capture_cameras')), false)
+  assert.equal(
+    await page.evaluate(() => window.testCapture.calls.some(c => c.cmd === 'capture_cameras')),
+    false,
+  )
   await fps.selectOption('119')
   await click('Done')
   const chooseOverlay = async () => {
@@ -592,10 +615,15 @@ try {
   await page.evaluate(() => window.testCapture.flag(true))
   await click('Stop')
   await waitCount(1)
-  const lastStart = () => page.evaluate(() => window.testCapture.calls.filter(c => c.cmd === 'start_recording').at(-1).args)
+  const lastStart = () =>
+    page.evaluate(() => window.testCapture.calls.filter(c => c.cmd === 'start_recording').at(-1).args)
   assert.equal((await lastStart()).overlayCameraId, 'camera:0000000000000001')
   assert.equal((await lastStart()).mic, false)
-  assert.equal(await page.evaluate(() => window.testCapture.result[0].action), 'edit', 'Interrupted takes require review')
+  assert.equal(
+    await page.evaluate(() => window.testCapture.result[0].action),
+    'edit',
+    'Interrupted takes require review',
+  )
   await btn('Record screen').waitFor()
   await page.evaluate(() => window.testCapture.flag(false))
   await chooseOverlay()
@@ -604,8 +632,14 @@ try {
   assert.equal((await lastStart()).overlayCameraId, null, 'Global shortcuts must never arm the camera')
   await click('Stop')
   await waitCount(2)
-  assert.equal(await page.evaluate(() => window.testCapture.cameras.length), 0, 'No web camera stream is opened')
-  console.log('Native overlay requires a device per take, caps the rate, clears after stop and ignores shortcut starts.')
+  assert.equal(
+    await page.evaluate(() => window.testCapture.cameras.length),
+    0,
+    'No web camera stream is opened',
+  )
+  console.log(
+    'Native overlay requires a device per take, caps the rate, clears after stop and ignores shortcut starts.',
+  )
   assert.equal(errors.length, 0, errors.join('; '))
   console.log(
     'Camera-only, import fallback, face bubble, discard, dark theme and source cleanup verified on ' +

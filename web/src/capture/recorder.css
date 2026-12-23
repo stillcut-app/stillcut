@@ -718,34 +718,49 @@
   height: 17px;
 }
 .sc-recorder .cr-launch.cr-with-fx {
-  grid-template-rows:40px 36px minmax(100px,1fr) 39px 36px 36px 37px 45px;
-  row-gap:7px;
+  grid-template-rows: 40px 36px minmax(100px, 1fr) 39px 36px 36px 37px 45px;
+  row-gap: 7px;
 }
 .sc-recorder .cr-open-fx {
-  flex:1;
-  height:100%;
-  gap:9px;
-  justify-content:space-between;
+  flex: 1;
+  height: 100%;
+  gap: 9px;
+  justify-content: space-between;
 }
-.sc-recorder .cr-open-fx>span {
-  display:inline-flex;
-  align-items:center;
-  padding:4px 5px 4px 9px;
-  background:var(--cr-tint);
-  color:var(--cr-detail);
-  border-radius:8px;
-  font-size:12px;
-  font-weight:550;
-  gap:3px;
+.sc-recorder .cr-open-fx > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 5px 4px 9px;
+  background: var(--cr-tint);
+  color: var(--cr-detail);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 550;
+  gap: 3px;
 }
-.sc-recorder .cr-open-fx span svg {height:13px;width:13px}
-.sc-recorder .cr-open-fx:hover>span,.sc-recorder .cr-effects-row:has([aria-checked=true]) .cr-open-fx>span {
-  color:var(--cr-blue);
-  background:var(--cr-highlight);
+.sc-recorder .cr-open-fx span svg {
+  height: 13px;
+  width: 13px;
 }
-.sc-recorder .cr-picker.cr-fx-link {width:100%;margin:7px 0;justify-content:space-between;white-space:normal}
-.sc-recorder .cr-picker.cr-fx-link small {flex:1;text-align:right}
-.sc-recorder .cr-picker.cr-fx-link svg{width:14px;color:var(--cr-detail)}
+.sc-recorder .cr-open-fx:hover > span,
+.sc-recorder .cr-effects-row:has([aria-checked='true']) .cr-open-fx > span {
+  color: var(--cr-blue);
+  background: var(--cr-highlight);
+}
+.sc-recorder .cr-picker.cr-fx-link {
+  width: 100%;
+  margin: 7px 0;
+  justify-content: space-between;
+  white-space: normal;
+}
+.sc-recorder .cr-picker.cr-fx-link small {
+  flex: 1;
+  text-align: right;
+}
+.sc-recorder .cr-picker.cr-fx-link svg {
+  width: 14px;
+  color: var(--cr-detail);
+}
 .sc-recorder .cr-switch {
   position: relative;
   width: 36px;
@@ -858,25 +873,35 @@
   padding-top: 7px;
 }
 .sc-recorder .cr-recover button {
-  color:var(--cr-blue);
-  font-weight:600;
-  padding-block:4px;
+  color: var(--cr-blue);
+  font-weight: 600;
+  padding-block: 4px;
 }
 .sc-recorder .cr-picker {
-  display:flex;
-  align-items:center;
-  flex:none;
-  gap:12px;
-  padding:10px 12px;
-  text-align:left;
-  border:1px solid var(--cr-line);
-  border-radius:12px;
-  font-size:13px;
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--cr-line);
+  border-radius: 12px;
+  font-size: 13px;
 }
-.sc-recorder .cr-picker:hover{background:var(--cr-tint)}
-.sc-recorder .cr-picker span{flex:1}
-.sc-recorder .cr-picker small{display:block;color:var(--cr-detail);font-size:12px}
-.sc-recorder .cr-picker svg:first-child{color:var(--cr-blue)}
+.sc-recorder .cr-picker:hover {
+  background: var(--cr-tint);
+}
+.sc-recorder .cr-picker span {
+  flex: 1;
+}
+.sc-recorder .cr-picker small {
+  display: block;
+  color: var(--cr-detail);
+  font-size: 12px;
+}
+.sc-recorder .cr-picker svg:first-child {
+  color: var(--cr-blue);
+}
 .sc-recorder .cr-message span {
   flex: 1;
   min-width: 0;
@@ -904,7 +929,7 @@
   font-weight: 600;
   letter-spacing: -0.024em;
 }
-.sc-recorder.cr-desktop .cr-panel-head {
+.sc-recorder[data-mac-titlebar] .cr-panel-head {
   padding-top: 27px;
 }
 .sc-recorder .cr-panel > .cr-segment,

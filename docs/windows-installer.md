@@ -13,7 +13,7 @@ Finish any recording and choose **Quit Stillcut** from the tray before upgrading
 
 For portable use, extract the entire ZIP into its own folder, then open `Stillcut.exe`. Keep `WebView2Loader.dll` next to it. The portable and installed apps use the same local account data, including projects, preferences and device pairing.
 
-Both downloads include the Microsoft WebView2 **loader**, its license and notices, and Stillcut's notices. Obtain the [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft if your device lacks it. For screen recording, use [Screen recorder setup](encoder.md#windows) to check or select FFmpeg 7 or later. Choose a trusted build with libx264, AAC, DirectShow and gdigrab. [System audio](desktop.md#windows-and-linux-recording) can use the built-in Windows playback mix without a separate driver. The installer works offline and never installs dependencies silently.
+Both downloads include the Microsoft WebView2 **loader**, its license and notices, and Stillcut's notices. Obtain the [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft if your device lacks it. For screen recording, open [Screen recorder setup](encoder.md#windows). Use **Download and use** to fetch and verify a private copy of FFmpeg, or check an existing installation of version 7 or later. Choose a trusted build with libx264, AAC, DirectShow and gdigrab. [System audio](desktop.md#windows-and-linux-recording) can use the built-in Windows playback mix without a separate driver. The installer works offline and never installs dependencies silently.
 
 ## Upgrade and remove
 

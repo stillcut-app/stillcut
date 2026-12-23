@@ -2,22 +2,28 @@ import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import type { CaptureOptions, NativeCaps, NativeVideo, Region, Source, VideoControls } from './types'
 
 export const capabilities = () => invoke<NativeCaps>('capture_caps')
-export const checkEncoder = () => invoke<{ready:boolean;message:string}>('encoder_check')
-export async function getOverlayCameras(platform?:NativeCaps['platform']){
-  if(platform==='macos'){
-    const report=await invoke<{camera:string}>('request_permission',{kind:'camera'})
-    if(report.camera!=='granted') throw new Error('Allow camera access in System Settings → Privacy & Security → Camera, then try again.')
+export const checkEncoder = () => invoke<{ ready: boolean; message: string }>('encoder_check')
+export async function getOverlayCameras(platform?: NativeCaps['platform']) {
+  if (platform === 'macos') {
+    const report = await invoke<{ camera: string }>('request_permission', { kind: 'camera' })
+    if (report.camera !== 'granted')
+      throw new Error('Allow camera access in System Settings → Privacy & Security → Camera, then try again.')
   }
-  return invoke<Array<{ id:string; name:string }>>('capture_cameras')
+  return invoke<Array<{ id: string; name: string }>>('capture_cameras')
 }
 export const getSources = () => invoke<Source[]>('capture_sources')
 export const sourcePreview = (id: string) => invoke<string>('capture_preview', { id })
-export const takeStill = (id: string, overlay: boolean, recording=false) =>
+export const takeStill = (id: string, overlay: boolean, recording = false) =>
   invoke<string>('screenshot', { id, overlay, recording })
-export const macPicker = (kind:Source['kind']):Source=>({
-  id:'picker:'+kind,kind,name:'macOS picker',width:0,height:0,primary:false
+export const macPicker = (kind: Source['kind']): Source => ({
+  id: 'picker:' + kind,
+  kind,
+  name: 'macOS picker',
+  width: 0,
+  height: 0,
+  primary: false,
 })
-export const screenSettings = () => invoke<void>('open_permission_settings',{kind:'screen'})
+export const screenSettings = () => invoke<void>('open_permission_settings', { kind: 'screen' })
 export const imageSrc = (path: string) => convertFileSrc(path)
 export const resetWindow = (mode: 'launcher' | 'editor' = 'launcher') => invoke<void>('layout', { mode })
 export const discardFrame = (path: string) => invoke<void>('work_remove', { path }).catch(() => undefined)
@@ -41,8 +47,8 @@ export async function recordDesktop(
     quality: prefs.quality,
     height: prefs.height,
     cursor: prefs.cursor,
-    trackCursor:!!prefs.trackCursor,
-    trackClicks:!!prefs.trackClicks,
+    trackCursor: !!prefs.trackCursor,
+    trackClicks: !!prefs.trackClicks,
     autoZoom: prefs.autoZoom,
     maxSeconds,
     maxBytes,

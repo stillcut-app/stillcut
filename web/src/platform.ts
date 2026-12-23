@@ -1,14 +1,16 @@
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
-const client=typeof window!=='undefined'
-export const desktop = client&&'__TAURI_INTERNALS__' in window
+const client = typeof window !== 'undefined'
+export const desktop = client && '__TAURI_INTERNALS__' in window
 export const mac =
-  client&&/mac/i.test(navigator.platform) &&
+  client &&
+  /mac/i.test(navigator.platform) &&
   !(/iPhone|iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1)
-export const mobile = client&&(
-  /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ||
-  (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)))
+export const mobile =
+  client &&
+  (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)))
 export const desktopMac = desktop && mac
 export type Item = {
   id: string
@@ -28,8 +30,8 @@ export type Library = { items: Item[]; devices: Device[]; used: number }
 export type Config = {
   origin: string
   webOrigin?: string
-  storage?: {direct: boolean; endpoint: string | null}
-  features?: {transcript:'off'|'whisper'|'openai'; plan:'off'|'openai'|'ollama'}
+  storage?: { direct: boolean; endpoint: string | null }
+  features?: { transcript: 'off' | 'whisper' | 'openai'; plan: 'off' | 'openai' | 'ollama' }
   operator: string
   location: string
   contact: string
@@ -73,8 +75,8 @@ export function direct(item: Item) {
 // In a split-domain installation the dashboard uses its own origin for
 // playback. Only the links copied for recipients point at the public site.
 export function playback(item: Item) {
-  const path='/m/' + item.id + (item.video ? '/clip.mp4' : '/shot.png')
-  return desktop?href(path):path
+  const path = '/m/' + item.id + (item.video ? '/clip.mp4' : '/shot.png')
+  return desktop ? href(path) : path
 }
 export function shareUrl(item: Item) {
   return publicUrl('/s/' + item.id)
@@ -166,12 +168,23 @@ function result<T>(r: Reply): T {
     throw new ServerError(data?.error || 'Couldn’t reach the Stillcut server.', r.status)
   return data as T
 }
-export async function api<T>(path: string, method = 'GET', input?: unknown, reviewKey?: string, options?:{device?:string;signal?:AbortSignal}): Promise<T> {
+export async function api<T>(
+  path: string,
+  method = 'GET',
+  input?: unknown,
+  reviewKey?: string,
+  options?: { device?: string; signal?: AbortSignal },
+): Promise<T> {
   const body = input !== undefined ? JSON.stringify(input) : null
   if (desktop) {
-    if(options?.signal?.aborted)throw cancelled()
-    const reply=await invoke<Reply>('api', { path, method, body, destination: options?.device ? {origin:base,device:options.device} : null })
-    if(options?.signal?.aborted)throw cancelled()
+    if (options?.signal?.aborted) throw cancelled()
+    const reply = await invoke<Reply>('api', {
+      path,
+      method,
+      body,
+      destination: options?.device ? { origin: base, device: options.device } : null,
+    })
+    if (options?.signal?.aborted) throw cancelled()
     return result(reply)
   }
   let r
@@ -190,7 +203,7 @@ export async function api<T>(path: string, method = 'GET', input?: unknown, revi
       cache: 'no-store',
     })
   } catch {
-    if(options?.signal?.aborted)throw cancelled()
+    if (options?.signal?.aborted) throw cancelled()
     throw new Error('Can’t reach Stillcut. Check your connection and try again.')
   }
   return result({ status: r.status, body: await r.text() })
@@ -314,26 +327,43 @@ async function stage(blob: Blob, signal?: AbortSignal) {
 }
 /** A rendered fallback WebM stays on this device. The native MP4 goes straight
  * to the save dialog, avoiding a second video-sized allocation in WebView. */
-export async function nativeMP4(data:Blob,seconds:number,compression:'compact'|'balanced'|'high',signal:AbortSignal,update:(value:number)=>void){
-  if(!desktop||!/^video\/webm\b/i.test(data.type))throw new Error('Choose a WebM movie to convert.')
-  return withStaged(data,async source=>{
-    const key=id()
-    const progress=new Channel<number>()
-    progress.onmessage=value=>{if(!signal.aborted)update(value)}
-    const cancel=()=>{void invoke('cancel_mp4',{id:key}).catch(()=>{})}
-    signal.throwIfAborted()
-    signal.addEventListener('abort',cancel,{once:true})
-    try {
-      const path=await invoke<string>('make_mp4',{request:{id:key,source,duration:seconds,compression},progress})
-      if(signal.aborted){
-        await forgetFile(path).catch(()=>{})
-        throw cancelled()
+export async function nativeMP4(
+  data: Blob,
+  seconds: number,
+  compression: 'compact' | 'balanced' | 'high',
+  signal: AbortSignal,
+  update: (value: number) => void,
+) {
+  if (!desktop || !/^video\/webm\b/i.test(data.type)) throw new Error('Choose a WebM movie to convert.')
+  return withStaged(
+    data,
+    async source => {
+      const key = id()
+      const progress = new Channel<number>()
+      progress.onmessage = value => {
+        if (!signal.aborted) update(value)
       }
-      return path
-    } finally {
-      signal.removeEventListener('abort',cancel)
-    }
-  },signal)
+      const cancel = () => {
+        void invoke('cancel_mp4', { id: key }).catch(() => {})
+      }
+      signal.throwIfAborted()
+      signal.addEventListener('abort', cancel, { once: true })
+      try {
+        const path = await invoke<string>('make_mp4', {
+          request: { id: key, source, duration: seconds, compression },
+          progress,
+        })
+        if (signal.aborted) {
+          await forgetFile(path).catch(() => {})
+          throw cancelled()
+        }
+        return path
+      } finally {
+        signal.removeEventListener('abort', cancel)
+      }
+    },
+    signal,
+  )
 }
 async function withStaged<T>(data: Source, fn: (path: string) => Promise<T>, signal?: AbortSignal) {
   if (signal?.aborted) throw cancelled()
@@ -349,26 +379,36 @@ async function withStaged<T>(data: Source, fn: (path: string) => Promise<T>, sig
     await forgetFile(path).catch(() => {})
   }
 }
-function sendPng(data:Source):data is Blob {
-  return typeof data!=='string' && data.type==='image/png' && data.size>0 && data.size<=68*1024*1024 && !projectFiles.has(data)
+function sendPng(data: Source): data is Blob {
+  return (
+    typeof data !== 'string' &&
+    data.type === 'image/png' &&
+    data.size > 0 &&
+    data.size <= 68 * 1024 * 1024 &&
+    !projectFiles.has(data)
+  )
 }
-export async function copyImage(data: Source|Promise<Blob>, signal?: AbortSignal) {
+export async function copyImage(data: Source | Promise<Blob>, signal?: AbortSignal) {
   signal?.throwIfAborted()
   if (desktop) {
-    const source=await data
-    if(sendPng(source)){
-      const png=await source.arrayBuffer()
+    const source = await data
+    if (sendPng(source)) {
+      const png = await source.arrayBuffer()
       signal?.throwIfAborted()
-      return invoke<void>('copy_image',png)
+      return invoke<void>('copy_image', png)
     }
     return withStaged(source, path => invoke<void>('copy_image', { path }), signal)
   }
   // WebKit needs clipboard.write in the original click handler. The item,
   // including any user-selected look, can finish encoding afterwards.
-  const png = (typeof data === 'string' ? fetch(data, {signal}).then(res=>res.blob()) : Promise.resolve(data))
-    .then(image=>{signal?.throwIfAborted();return image})
+  const png = (
+    typeof data === 'string' ? fetch(data, { signal }).then(res => res.blob()) : Promise.resolve(data)
+  ).then(image => {
+    signal?.throwIfAborted()
+    return image
+  })
   // A denial or unsupported clipboard API can fail before reading this item.
-  void png.catch(()=>{})
+  void png.catch(() => {})
   if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined')
     throw new Error('This browser can’t copy images. Use Download instead.')
   return navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
@@ -389,7 +429,7 @@ export function extensionOf(data: Source) {
         'video/webm': 'webm',
         'video/quicktime': 'mov',
         'video/x-m4v': 'm4v',
-        'application/x-subrip':'srt',
+        'application/x-subrip': 'srt',
       } as Record<string, string>
     )[data.type.split(';')[0]] || 'bin'
   )
@@ -397,10 +437,10 @@ export function extensionOf(data: Source) {
 export async function save(data: Source, title: string, signal?: AbortSignal) {
   if (signal?.aborted) throw cancelled()
   const name = fileName(title) + '.' + extensionOf(data)
-  if (desktop && sendPng(data)){
-    const png=await data.arrayBuffer()
+  if (desktop && sendPng(data)) {
+    const png = await data.arrayBuffer()
     signal?.throwIfAborted()
-    return invoke<boolean>('save_file',png,{headers:{'x-name':encodeURIComponent(name)}})
+    return invoke<boolean>('save_file', png, { headers: { 'x-name': encodeURIComponent(name) } })
   }
   if (desktop) return withStaged(data, path => invoke<boolean>('save_file', { path, name }), signal)
   const a = document.createElement('a')
@@ -412,7 +452,7 @@ export async function save(data: Source, title: string, signal?: AbortSignal) {
   if (typeof data !== 'string') setTimeout(() => URL.revokeObjectURL(a.href), 30000)
   return true
 }
-export async function upload<T=Item>(
+export async function upload<T = Item>(
   data: Source,
   name: string,
   video: boolean,
@@ -447,29 +487,54 @@ export async function upload<T=Item>(
       signal,
     )
   if (typeof data === 'string') throw new Error('Choose a local file.')
-  const purpose=project?'projects':'media'
-  let url=(project?'/api/projects':'/api/uploads')+'?kind='+(video?'video':'image')+(project?'':'&ttl='+ttl)
-  const directBucket=bucketEndpoint
-  if(directBucket) {
-    const request=await api<{ticket:string;url:string;contentType:string}>('/api/storage/tickets','POST',{purpose,bytes:data.size},undefined,{signal,device})
-    const put=new URL(request.url)
-    if (put.origin!==directBucket||put.username||put.password||
-        (put.protocol!=='https:'&&!(localServer()&&['localhost','127.0.0.1','[::1]'].includes(put.hostname)))||
-        !/^[\w-]{22}$/.test(request.ticket)||request.contentType!=='application/octet-stream') throw new Error('The bucket address did not match this installation.')
-    if(signal.aborted)throw cancelled()
-    progress(.02)
+  const purpose = project ? 'projects' : 'media'
+  let url =
+    (project ? '/api/projects' : '/api/uploads') +
+    '?kind=' +
+    (video ? 'video' : 'image') +
+    (project ? '' : '&ttl=' + ttl)
+  const directBucket = bucketEndpoint
+  if (directBucket) {
+    const request = await api<{ ticket: string; url: string; contentType: string }>(
+      '/api/storage/tickets',
+      'POST',
+      { purpose, bytes: data.size },
+      undefined,
+      { signal, device },
+    )
+    const put = new URL(request.url)
+    if (
+      put.origin !== directBucket ||
+      put.username ||
+      put.password ||
+      (put.protocol !== 'https:' &&
+        !(localServer() && ['localhost', '127.0.0.1', '[::1]'].includes(put.hostname))) ||
+      !/^[\w-]{22}$/.test(request.ticket) ||
+      request.contentType !== 'application/octet-stream'
+    )
+      throw new Error('The bucket address did not match this installation.')
+    if (signal.aborted) throw cancelled()
+    progress(0.02)
     try {
       // No app cookies or API keys cross the storage boundary. The browser
       // computes the signed Content-Length from the Blob without buffering it.
-      const sent=await fetch(put,{method:'PUT',body:data,signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':request.contentType}})
-      if(!sent.ok)throw new Error()
-    }catch{
-      if(signal.aborted) throw cancelled()
+      const sent = await fetch(put, {
+        method: 'PUT',
+        body: data,
+        signal,
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        headers: { 'Content-Type': request.contentType },
+      })
+      if (!sent.ok) throw new Error()
+    } catch {
+      if (signal.aborted) throw cancelled()
       throw new Error('Couldn’t upload to object storage. Check bucket permissions and CORS.')
     }
-    if(signal.aborted)throw cancelled()
-    progress(.94)
-    url+='&ticket='+request.ticket
+    if (signal.aborted) throw cancelled()
+    progress(0.94)
+    url += '&ticket=' + request.ticket
   }
   return new Promise<T>((resolve, reject) => {
     const x = new XMLHttpRequest()
@@ -499,25 +564,37 @@ export async function upload<T=Item>(
     }
     x.onloadend = () => signal.removeEventListener('abort', abort)
     signal.addEventListener('abort', abort, { once: true })
-    x.send(directBucket?null:data)
+    x.send(directBucket ? null : data)
   })
 }
 
-export async function downloadProject(id:string,device:string,signal:AbortSignal):Promise<Source> {
-  if(signal.aborted)throw cancelled()
-  if(!/^[\w-]{22}$/.test(id))throw new Error('Invalid project.')
-  if(desktop) {
-    const abort=()=>void invoke('cancel_upload').catch(()=>{})
-    signal.addEventListener('abort',abort,{once:true})
+export async function downloadProject(id: string, device: string, signal: AbortSignal): Promise<Source> {
+  if (signal.aborted) throw cancelled()
+  if (!/^[\w-]{22}$/.test(id)) throw new Error('Invalid project.')
+  if (desktop) {
+    const abort = () => void invoke('cancel_upload').catch(() => {})
+    signal.addEventListener('abort', abort, { once: true })
     try {
-      const path=await invoke<string>('download_project',{id,origin:base,device})
-      if(signal.aborted){await forgetFile(path);throw cancelled()}
+      const path = await invoke<string>('download_project', { id, origin: base, device })
+      if (signal.aborted) {
+        await forgetFile(path)
+        throw cancelled()
+      }
       return path
-    }finally{signal.removeEventListener('abort',abort)}
+    } finally {
+      signal.removeEventListener('abort', abort)
+    }
   }
-  const res=await fetch('/api/projects/'+id+'/source',{headers:{'x-stillcut-device':device},signal,credentials:'same-origin',cache:'no-store',redirect:'error'})
-  if(!res.ok)throw new Error('The original could not be opened. Check your connection and library.')
-  const source=await res.blob()
-  if(!source.size||source.size!==Number(res.headers.get('content-length')))throw new Error('The download is incomplete. Try again.')
+  const res = await fetch('/api/projects/' + id + '/source', {
+    headers: { 'x-stillcut-device': device },
+    signal,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+  })
+  if (!res.ok) throw new Error('The original could not be opened. Check your connection and library.')
+  const source = await res.blob()
+  if (!source.size || source.size !== Number(res.headers.get('content-length')))
+    throw new Error('The download is incomplete. Try again.')
   return source
 }

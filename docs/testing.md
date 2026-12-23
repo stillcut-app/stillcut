@@ -61,7 +61,7 @@ npm run test:studio
 | Split origins | Use 127.0.0.1 and localhost on the same ephemeral port to test separate cookies, private project access, cropped screenshot fragments and transfer of edits to the dashboard. |
 | Onboarding | Run the interactive permission guide against simulated OS responses, decline access, recheck status and start locally. |
 | Cloud | Use a temporary object-store fixture. Verify initial consent, direct PUT, remote reopen, concurrent changes, save as copy, API key revocation and deletion. |
-| Imports | Import synthetic media and captions, match a rendered Cap project, handle duplicates and cancel a batch. |
+| Imports | Import synthetic media and captions, match a rendered Cap project, handle duplicates and cancel a batch. Check individual consent for unedited Cap screen takes and ensure excluded tracks stay unread. |
 | Clips | Save a shortened copy, check transcript timing and caption edits, and review simulated provider responses before applying cuts. |
 | Looks | Test the built-in styles, saved presets, wallpaper persistence, mobile layout and undo. |
 | Automatic upload | A saved image and recording create links after explicit opt-in. Failed uploads remain recoverable. An imported file stays local. |

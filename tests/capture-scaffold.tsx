@@ -121,7 +121,16 @@ Object.defineProperty(navigator, 'mediaDevices', {
 if (desktop) {
   const still = scene('#22cd86').toDataURL()
   const handlers: Record<string, unknown> = {
-    encoder_check: {source:'system',state:'ready',ready:true,version:'8.1.1',audio:true,backend:'gdigrab',arm64:false,message:'Screen recording is ready.'},
+    encoder_check: {
+      source: 'system',
+      state: 'ready',
+      ready: true,
+      version: '8.1.1',
+      audio: true,
+      backend: 'gdigrab',
+      arm64: false,
+      message: 'Screen recording is ready.',
+    },
     capture_caps: {
       platform: ffmpeg ? 'windows' : 'macos',
       maxFps: ffmpeg && !overlay ? 60 : 120,

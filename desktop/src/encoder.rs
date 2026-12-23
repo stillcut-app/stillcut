@@ -1,5 +1,8 @@
-//! Optional, user-installed FFmpeg. The webview never supplies a path, argument,
-//! URL or installer. Only the native file chooser can nominate a new executable.
+//! Optional FFmpeg. The webview never supplies a path, argument, URL or
+//! installer. New files come from the native chooser or the pinned Windows build.
+#[cfg(any(windows, test))]
+mod package;
+
 use crate::{
     Cmd,
     files::{private_dir, private_file, random_name, remove_if_present},
@@ -17,6 +20,7 @@ use std::{
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tokio::{io::AsyncReadExt, process::Command, sync::Semaphore, time::timeout};
+use tokio_util::sync::CancellationToken;
 
 const NAME: &str = if cfg!(windows) {
     "ffmpeg.exe"
@@ -27,7 +31,7 @@ const LIMIT: u64 = 512 << 20;
 const OUTPUT: usize = 512 << 10;
 const CHANGED: &str =
     "The selected FFmpeg has changed. Choose the updated file again to approve it.";
-const BUSY: &str = "Finish the current encoder check first.";
+const BUSY: &str = "Finish the current encoder setup first.";
 const READ_ERROR: &str = "Couldn’t read this program. Check its permissions and try again.";
 static OPERATION: Semaphore = Semaphore::const_new(1);
 
@@ -325,6 +329,9 @@ pub(crate) struct Report {
     audio: Option<bool>,
     backend: &'static str,
     arm64: bool,
+    #[cfg(windows)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package: Option<package::Offer>,
     message: String,
 }
 
@@ -341,6 +348,8 @@ impl Report {
             path: (!display.is_empty())
                 .then(|| display.chars().filter(|ch| !ch.is_control()).collect()),
             arm64: cfg!(target_arch = "aarch64"),
+            #[cfg(windows)]
+            package: package::offer(),
             backend: Backend::current().input(),
             message: "FFmpeg found. Check its recording capabilities.".into(),
         }
@@ -502,7 +511,8 @@ fn analyze(
     report
 }
 
-async fn listing(file: &Stamp, query: &str) -> Result<String> {
+async fn listing(file: &Stamp, query: &str, stop: &CancellationToken) -> Result<String> {
+    ensure!(!stop.is_cancelled(), READ_ERROR);
     ensure!(stamp(&file.path)? == *file, CHANGED);
     let mut cmd = Command::new(&file.path);
     cmd.args(["-hide_banner", "-nostdin", query])
@@ -515,29 +525,38 @@ async fn listing(file: &Stamp, query: &str) -> Result<String> {
     cmd.creation_flags(0x0800_0000);
     let mut child = cmd.spawn()?;
     let mut out = Vec::new();
-    child
-        .stdout
-        .take()
-        .context(READ_ERROR)?
-        .take(OUTPUT as u64 + 1)
-        .read_to_end(&mut out)
-        .await?;
-    ensure!(
-        out.len() <= OUTPUT && child.wait().await?.success(),
-        READ_ERROR
-    );
+    let read = tokio::select! {
+        biased;
+        _ = stop.cancelled() => Err(anyhow::anyhow!(READ_ERROR)),
+        result = async {
+            child
+                .stdout
+                .take()
+                .context(READ_ERROR)?
+                .take(OUTPUT as u64 + 1)
+                .read_to_end(&mut out)
+                .await?;
+            ensure!(out.len() <= OUTPUT && child.wait().await?.success(), READ_ERROR);
+            Result::<()>::Ok(())
+        } => result,
+    };
+    if read.is_err() {
+        // Wait for the process to release its Windows image before cleanup.
+        let _ = child.kill().await;
+    }
+    read?;
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
 // Only list compiled-in capabilities. No input, microphone, camera, screen or
 // network protocol is opened. Do not pipe raw diagnostics to the webview.
-async fn diagnose(file: &Stamp, report: Report) -> Report {
+async fn diagnose(file: &Stamp, report: Report, stop: &CancellationToken) -> Report {
     let check = async {
-        let version = listing(file, "-version").await?;
+        let version = listing(file, "-version", stop).await?;
         ensure!(version.starts_with("ffmpeg version "), READ_ERROR);
-        let formats = listing(file, "-formats").await?;
-        let encoders = listing(file, "-encoders").await?;
-        let filters = listing(file, "-filters").await?;
+        let formats = listing(file, "-formats", stop).await?;
+        let encoders = listing(file, "-encoders", stop).await?;
+        let filters = listing(file, "-filters", stop).await?;
         Result::<_>::Ok((version, formats, encoders, filters))
     };
     match timeout(Duration::from_secs(12), check).await {
@@ -573,6 +592,58 @@ fn setup_allowed(app: &AppHandle) -> Cmd<()> {
         );
     }
     Ok(())
+}
+
+// Both the file chooser and the fixed Windows package must pass the same
+// capability test before changing the current selection. Exclude capture
+// only for the commit, never for a network transfer or a capability query.
+fn approve(app: &AppHandle, file: &Stamp, approved: Approved, report: &mut Report) -> Cmd<()> {
+    if !report.ready || !stamp(&file.path).is_ok_and(|now| now == *file) {
+        return Err(CHANGED.into());
+    }
+    setup_allowed(app)?;
+    let recorder = app.try_state::<crate::capture::Recorder>();
+    let _claim = recorder
+        .as_ref()
+        .map(|r| r.begin())
+        .transpose()
+        .map_err(|_| "Finish the current capture before changing encoders.")?;
+    let path = state().profile.clone().ok_or(READ_ERROR)?;
+    persist(&path, &approved)
+        .map_err(|_| "Couldn’t save the encoder setting. Check folder permissions.")?;
+    let mut slot = state();
+    slot.verified = Some((file.clone(), approved.sha256.clone()));
+    slot.approved = Some(approved);
+    slot.invalid = false;
+    slot.choice = None;
+    report.source = "selected";
+    slot.checked = Some((file.clone(), report.clone()));
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn encoder_install(
+    app: AppHandle,
+    id: String,
+    progress: tauri::ipc::Channel<u8>,
+) -> Cmd<Report> {
+    #[cfg(windows)]
+    {
+        package::install(app, id, progress).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, id, progress);
+        Err("In-app FFmpeg setup is available on Windows only.".into())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn encoder_cancel(id: String) {
+    #[cfg(windows)]
+    package::cancel(&id);
+    #[cfg(not(windows))]
+    let _ = id;
 }
 
 #[tauri::command]
@@ -713,7 +784,7 @@ pub(crate) async fn encoder_check(
     } else {
         None
     };
-    report = diagnose(&file, report).await;
+    report = diagnose(&file, report, &CancellationToken::new()).await;
     if !stamp(&file.path).is_ok_and(|now| now == file) {
         return Ok(report.issue("changed", CHANGED));
     }
@@ -721,17 +792,10 @@ pub(crate) async fn encoder_check(
         if !report.ready {
             return Ok(report);
         }
-        setup_allowed(&app)?;
-        let path = state().profile.clone().ok_or(READ_ERROR)?;
-        persist(&path, &approved)
-            .map_err(|_| "Couldn’t save the encoder setting. Check folder permissions.")?;
-        let mut slot = state();
-        slot.verified = Some((file.clone(), approved.sha256.clone()));
-        slot.approved = Some(approved);
-        slot.invalid = false;
-        report.source = "selected";
+        approve(&app, &file, approved, &mut report)?;
+    } else {
+        state().checked = Some((file, report.clone()));
     }
-    state().checked = Some((file, report.clone()));
     Ok(report)
 }
 

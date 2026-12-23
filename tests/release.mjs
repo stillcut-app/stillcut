@@ -2,7 +2,16 @@
 // windowed app in CI. The test only starts the server inside a throwaway folder.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  lstatSync,
+  readdirSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -11,16 +20,22 @@ const root = resolve('release')
 const temp = mkdtempSync(join(tmpdir(), 'stillcut-archives-'))
 const extract = (name, dir) => execFileSync('unzip', ['-q', join(root, name), '-d', join(temp, dir)])
 async function verify(dir) {
+  const files = new Map()
   for (const line of readFileSync(join(dir, 'SHA256SUMS'), 'utf8').trim().split('\n')) {
+    assert.match(line, /^[a-f0-9]{64}  (?:Stillcut-[a-zA-Z0-9.-]+|latest\.json(?:\.sig)?)$/)
     const [digest, file] = line.split('  ')
+    assert(!files.has(file), 'Duplicate archive ' + file)
+    assert(lstatSync(join(dir, file)).isFile(), 'Expected a regular release file')
     const hash = createHash('sha256')
     for await (const chunk of createReadStream(join(dir, file))) hash.update(chunk)
     assert.equal(hash.digest('hex'), digest, file)
+    files.set(file, digest)
     console.log(file, statSync(join(dir, file)).size, 'bytes')
   }
+  return files
 }
 try {
-  await verify(root)
+  const outer = await verify(root)
   const source = execFileSync('unzip', ['-Z1', join(root, 'Stillcut-source.zip')], { encoding: 'utf8' })
     .trim()
     .split('\n')
@@ -33,6 +48,11 @@ try {
     'Only source files belong in the source archive',
   )
   for (const name of [
+    'LICENSE',
+    'NOTICE',
+    'SECURITY.md',
+    'desktop/updater.pub',
+    'launch/render.mjs',
     'desktop/src/main.rs',
     'desktop/icons/icon.icns',
     'web/src/app.tsx',
@@ -51,9 +71,34 @@ try {
   assert.equal(JSON.parse(readFileSync(join(temp, 'extension', 'manifest.json'))).manifest_version, 3)
   extract('Stillcut-selfhost.zip', 'host')
   const host = join(temp, 'host', 'Stillcut')
-  await verify(join(host, 'release'))
+  const downloads = join(host, 'release')
+  const inner = await verify(downloads)
+  assert(outer.delete('Stillcut-selfhost.zip'))
+  assert.deepEqual(inner, outer, 'The bundle contains the exact downloadable artifacts except itself')
+  assert.deepEqual(
+    readdirSync(downloads)
+      .filter(name => name !== '.gitkeep' && name !== 'SHA256SUMS')
+      .sort(),
+    [...inner.keys()].sort(),
+  )
+  if (process.env.STILLCUT_VERIFY_TREE === '1') {
+    const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
+    const packaged = source.filter(name => !name.endsWith('/')).map(name => name.slice('Stillcut/'.length))
+    assert.deepEqual(packaged.sort(), tracked.sort(), 'Source archive should exactly match the tracked files')
+    extract('Stillcut-source.zip', 'source')
+    for (const name of tracked) {
+      const current = readFileSync(name)
+      for (const path of [join(temp, 'source', 'Stillcut', name), join(host, name)]) {
+        assert(
+          lstatSync(path).isFile() && readFileSync(path).equals(current),
+          'Different in archive: ' + name,
+        )
+      }
+    }
+    console.log('Both source trees match all', tracked.length, 'tracked files')
+  }
   const extra = []
-  if(existsSync(join(host,'release','Stillcut-launch.mp4'))) extra.push('Stillcut-launch.mp4')
+  if (existsSync(join(host, 'release', 'Stillcut-launch.mp4'))) extra.push('Stillcut-launch.mp4')
   for (const [arch, machine] of [
     ['x64', 0x8664],
     ['arm64', 0xaa64],
@@ -62,8 +107,12 @@ try {
     if (!existsSync(join(host, 'release', name))) continue
     extra.push(name)
     extract(name, arch)
-    const installer = name.replace('.zip','.exe')
-    assert(readFileSync(join(host,'release',installer)).subarray(0,2).equals(Buffer.from('MZ')))
+    const installer = name.replace('.zip', '.exe')
+    assert(
+      readFileSync(join(host, 'release', installer))
+        .subarray(0, 2)
+        .equals(Buffer.from('MZ')),
+    )
     extra.push(installer)
     for (const filename of ['Stillcut.exe', 'WebView2Loader.dll']) {
       const bin = readFileSync(join(temp, arch, filename))
@@ -217,15 +266,22 @@ try {
       for (const file of config.downloads) {
         const r = await fetch(s.origin + '/downloads/' + file, { method: 'HEAD' })
         assert.equal(r.status, 200)
-        assert.equal(Number(r.headers.get('content-length')), statSync(join(root, file)).size)
+        // The bundled checksums omit the enclosing ZIP to avoid recursion.
+        assert.equal(Number(r.headers.get('content-length')), statSync(join(downloads, file)).size)
       }
+      assert.equal(
+        await (await get('/downloads/SHA256SUMS')).text(),
+        readFileSync(join(downloads, 'SHA256SUMS'), 'utf8'),
+      )
       assert.equal((await get('/downloads/Stillcut-selfhost.zip')).status, 404)
-      if(extra.includes('Stillcut-launch.mp4')){
-        const film=await fetch(s.origin+'/downloads/Stillcut-launch.mp4',{headers:{Range:'bytes=0-63'}})
-        assert.equal(film.status,206)
-        assert.equal(film.headers.get('content-type'),'video/mp4')
-        assert.match(film.headers.get('content-disposition'),/^inline/)
-        assert.equal(Buffer.from(await film.arrayBuffer()).toString('ascii',4,8),'ftyp')
+      if (extra.includes('Stillcut-launch.mp4')) {
+        const film = await fetch(s.origin + '/downloads/Stillcut-launch.mp4', {
+          headers: { Range: 'bytes=0-63' },
+        })
+        assert.equal(film.status, 206)
+        assert.equal(film.headers.get('content-type'), 'video/mp4')
+        assert.match(film.headers.get('content-disposition'), /^inline/)
+        assert.equal(Buffer.from(await film.arrayBuffer()).toString('ascii', 4, 8), 'ftyp')
       }
       for (const path of [
         '/',

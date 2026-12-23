@@ -37,8 +37,9 @@ export default function Help() {
       <p>
         On macOS, use <strong>Choose with macOS</strong> to grant access to one source. For ongoing access,
         open System Settings, go to Privacy &amp; Security and select Screen &amp; System Audio Recording.
-        Enable the exact Stillcut app you’re running, then quit it from the tray and reopen it.
-        A different local build can need fresh approval. Read the <a href="/docs/recording">recording guide</a> for platform details.
+        Enable the exact Stillcut app you’re running, then quit it from the tray and reopen it. A different
+        local build can need fresh approval. Read the <a href="/docs/recording">recording guide</a> for
+        platform details.
       </p>
       <p>
         Use a solid redaction to hide sensitive information. Review every frame of a moving recording before
@@ -115,8 +116,8 @@ export default function Help() {
       <p>
         Choose a screen size and appearance. Scroll through long pages first if images load lazily. Dark mode
         depends on the website. Save a PNG or send it to the Stillcut editor. Set the editor address to{' '}
-        <strong>{cfg.webOrigin||cfg.origin}</strong>. Check
-        the URL and review the image for private content.
+        <strong>{cfg.webOrigin || cfg.origin}</strong>. Check the URL and review the image for private
+        content.
       </p>
       <h2 id="sharing">Sharing in Discord</h2>
       <p>

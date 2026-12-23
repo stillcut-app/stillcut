@@ -4,7 +4,7 @@ import { Studio } from '../studio/Studio'
 import { message } from '../platform'
 import { persist, readPrefs, type Work } from '../projects'
 import { Publish, type Publishing } from '../Publish'
-import { Spinner, useToast,useConfig } from '../ui'
+import { Spinner, useToast, useConfig } from '../ui'
 import '../workspace.css'
 
 export default function Demo() {
@@ -12,7 +12,7 @@ export default function Demo() {
   const [error, setError] = useState('')
   const [publisher, offer] = useState<Publishing>()
   const toast = useToast()
-  const cfg=useConfig()
+  const cfg = useConfig()
   useEffect(() => {
     let active = true
     sample()
@@ -28,21 +28,27 @@ export default function Demo() {
   }, [])
   async function expand(next: Work) {
     try {
-      if(cfg.webOrigin&&cfg.webOrigin!==location.origin){
-        const origin=cfg.webOrigin
-        const nonce=crypto.randomUUID()
-        const other=window.open(origin+'/app?import=sample#'+nonce,'_blank')
-        if(!other)throw new Error('Allow a new tab to open your project on the dashboard.')
-        const stop=()=>{clearTimeout(timer);window.removeEventListener('message',reply)}
-        const reply=(e:MessageEvent)=>{
-          if(e.origin!==origin||e.source!==other||e.data?.nonce!==nonce)return
-          if(e.data.type==='stillcut-sample-ready'){
-            const {doc,mode,cursor,title}=next
-            other.postMessage({type:'stillcut-sample',nonce,title,edits:{doc,mode,cursor}},origin)
-          }else if(e.data.type==='stillcut-sample-saved')stop()
+      if (cfg.webOrigin && cfg.webOrigin !== location.origin) {
+        const origin = cfg.webOrigin
+        const nonce = crypto.randomUUID()
+        const other = window.open(origin + '/app?import=sample#' + nonce, '_blank')
+        if (!other) throw new Error('Allow a new tab to open your project on the dashboard.')
+        const stop = () => {
+          clearTimeout(timer)
+          window.removeEventListener('message', reply)
         }
-        const timer=window.setTimeout(()=>{stop();toast('The dashboard didn’t receive your sample. Your edits are still here.',true)},30000)
-        window.addEventListener('message',reply)
+        const reply = (e: MessageEvent) => {
+          if (e.origin !== origin || e.source !== other || e.data?.nonce !== nonce) return
+          if (e.data.type === 'stillcut-sample-ready') {
+            const { doc, mode, cursor, title } = next
+            other.postMessage({ type: 'stillcut-sample', nonce, title, edits: { doc, mode, cursor } }, origin)
+          } else if (e.data.type === 'stillcut-sample-saved') stop()
+        }
+        const timer = window.setTimeout(() => {
+          stop()
+          toast('The dashboard didn’t receive your sample. Your edits are still here.', true)
+        }, 30000)
+        window.addEventListener('message', reply)
         return
       }
       await persist(next)

@@ -100,7 +100,7 @@ License files 132, 133, 23
 
 aes 0.9.4 — MIT OR Apache-2.0
 https://crates.io/crates/aes/0.9.4
-License files 32, 239
+License files 32, 240
 
 aho-corasick 1.1.5 — Unlicense OR MIT
 https://crates.io/crates/aho-corasick/1.1.5
@@ -136,11 +136,11 @@ License files 8, 221
 
 ashpd 0.14.3 — MIT
 https://crates.io/crates/ashpd/0.14.3
-License files 279
+License files 280
 
 async-broadcast 0.7.2 — MIT OR Apache-2.0
 https://crates.io/crates/async-broadcast/0.7.2
-License files 246, 247
+License files 247, 248
 
 async-channel 2.5.0 — Apache-2.0 OR MIT
 https://crates.io/crates/async-channel/2.5.0
@@ -172,7 +172,7 @@ License files 32, 23
 
 atk 0.19.0 — MIT
 https://crates.io/crates/atk/0.19.0
-License files 254, 23
+License files 255, 23
 
 atk-sys 0.19.0 — MIT
 https://crates.io/crates/atk-sys/0.19.0
@@ -260,7 +260,7 @@ License files 26
 
 cairo-rs 0.22.11 — MIT
 https://crates.io/crates/cairo-rs/0.22.11
-License files 254, 23
+License files 255, 23
 
 cairo-sys-rs 0.22.9 — MIT
 https://crates.io/crates/cairo-sys-rs/0.22.9
@@ -280,7 +280,7 @@ License files 23
 
 cbc 0.2.1 — MIT OR Apache-2.0
 https://crates.io/crates/cbc/0.2.1
-License files 32, 243
+License files 32, 244
 
 cfb 0.14.0 — MIT
 https://crates.io/crates/cfb/0.14.0
@@ -292,7 +292,7 @@ License files 32, 49
 
 cipher 0.5.3 — MIT OR Apache-2.0
 https://crates.io/crates/cipher/0.5.3
-License files 32, 240
+License files 32, 241
 
 clipboard-win 5.5.0 — BSL-1.0
 https://crates.io/crates/clipboard-win/5.5.0
@@ -312,7 +312,7 @@ License files 32, 113
 
 constant_time_eq 0.6.2 — CC0-1.0 OR MIT-0 OR Apache-2.0
 https://crates.io/crates/constant_time_eq/0.6.2
-License files 8, 160, 236
+License files 8, 160, 237
 
 cookie 0.18.4 — MIT OR Apache-2.0
 https://crates.io/crates/cookie/0.18.4
@@ -320,7 +320,7 @@ License files 150, 151
 
 cookie-factory 0.3.3 — MIT
 https://crates.io/crates/cookie-factory/0.3.3
-License files 283
+License files 284
 
 core-foundation 0.10.1 — MIT OR Apache-2.0
 https://crates.io/crates/core-foundation/0.10.1
@@ -340,7 +340,7 @@ License files 32, 146
 
 cpubits 0.1.1 — MIT OR Apache-2.0
 https://crates.io/crates/cpubits/0.1.1
-License files 32, 242
+License files 32, 243
 
 cpufeatures 0.2.17 — MIT OR Apache-2.0
 https://crates.io/crates/cpufeatures/0.2.17
@@ -393,7 +393,7 @@ License files 204
 
 dbus 0.9.12 — Apache-2.0/MIT
 https://crates.io/crates/dbus/0.9.12
-License files 261, 262
+License files 262, 263
 
 deranged 0.5.9 — MIT OR Apache-2.0
 https://crates.io/crates/deranged/0.5.9
@@ -425,7 +425,7 @@ License files 119, 120
 
 dlopen2 0.8.2 — MIT
 https://crates.io/crates/dlopen2/0.8.2
-License files 263
+License files 264
 
 dom_query 0.30.1 — MIT
 https://crates.io/crates/dom_query/0.30.1
@@ -441,7 +441,7 @@ License files 32, 149
 
 downcast-rs 1.2.1 — MIT/Apache-2.0
 https://crates.io/crates/downcast-rs/1.2.1
-License files 32, 272
+License files 32, 273
 
 dpi 0.1.2 — Apache-2.0 AND MIT
 https://crates.io/crates/dpi/0.1.2
@@ -474,7 +474,7 @@ License files 23
 
 enumflags2 0.7.12 — MIT OR Apache-2.0
 https://crates.io/crates/enumflags2/0.7.12
-License files 250, 251
+License files 251, 252
 
 equivalent 1.0.3 — Apache-2.0 OR MIT
 https://crates.io/crates/equivalent/1.0.3
@@ -522,7 +522,7 @@ License files 8, 121
 
 field-offset 0.3.7 — MIT OR Apache-2.0
 https://crates.io/crates/field-offset/0.3.7
-License files 8, 255
+License files 8, 256
 
 filetime 0.2.30 — MIT/Apache-2.0
 https://crates.io/crates/filetime/0.2.30
@@ -530,7 +530,7 @@ License files 32, 49
 
 fixedbitset 0.5.9 — MIT OR Apache-2.0
 https://crates.io/crates/fixedbitset/0.5.9
-License files 32, 270
+License files 32, 271
 
 flate2 1.1.11 — MIT OR Apache-2.0
 https://crates.io/crates/flate2/1.1.11
@@ -598,11 +598,11 @@ License files 27, 28
 
 gdk 0.19.0 — MIT
 https://crates.io/crates/gdk/0.19.0
-License files 254, 23
+License files 255, 23
 
 gdk-pixbuf 0.22.11 — MIT
 https://crates.io/crates/gdk-pixbuf/0.22.11
-License files 254, 23
+License files 255, 23
 
 gdk-pixbuf-sys 0.22.9 — MIT
 https://crates.io/crates/gdk-pixbuf-sys/0.22.9
@@ -618,7 +618,7 @@ License files 23
 
 gdkx11 0.19.0 — MIT
 https://crates.io/crates/gdkx11/0.19.0
-License files 254, 23
+License files 255, 23
 
 gdkx11-sys 0.19.0 — MIT
 https://crates.io/crates/gdkx11-sys/0.19.0
@@ -650,7 +650,7 @@ License files 12
 
 gio 0.22.11 — MIT
 https://crates.io/crates/gio/0.22.11
-License files 254, 23
+License files 255, 23
 
 gio-sys 0.22.11 — MIT
 https://crates.io/crates/gio-sys/0.22.11
@@ -658,7 +658,7 @@ License files 23
 
 glib 0.22.11 — MIT
 https://crates.io/crates/glib/0.22.11
-License files 254, 23
+License files 255, 23
 
 glib-sys 0.22.11 — MIT
 https://crates.io/crates/glib-sys/0.22.11
@@ -678,7 +678,7 @@ License files 23
 
 gtk 0.19.0 — MIT
 https://crates.io/crates/gtk/0.19.0
-License files 254, 23
+License files 255, 23
 
 gtk-sys 0.19.0 — MIT
 https://crates.io/crates/gtk-sys/0.19.0
@@ -710,11 +710,11 @@ License files 32, 65
 
 hex 0.4.3 — MIT OR Apache-2.0
 https://crates.io/crates/hex/0.4.3
-License files 13, 252
+License files 13, 253
 
 hkdf 0.13.0 — MIT OR Apache-2.0
 https://crates.io/crates/hkdf/0.13.0
-License files 32, 244
+License files 32, 245
 
 hmac 0.13.0 — MIT OR Apache-2.0
 https://crates.io/crates/hmac/0.13.0
@@ -831,7 +831,7 @@ License files 195
 
 inout 0.2.6 — MIT OR Apache-2.0
 https://crates.io/crates/inout/0.2.6
-License files 32, 241
+License files 32, 242
 
 ipnet 2.12.3 — MIT OR Apache-2.0
 https://crates.io/crates/ipnet/2.12.3
@@ -839,11 +839,11 @@ License files 54, 55
 
 is-docker 0.2.0 — MIT
 https://crates.io/crates/is-docker/0.2.0
-License files 277
+License files 278
 
 is-wsl 0.4.0 — MIT
 https://crates.io/crates/is-wsl/0.4.0
-License files 277
+License files 278
 
 itoa 1.0.19 — MIT OR Apache-2.0
 https://crates.io/crates/itoa/1.0.19
@@ -851,11 +851,11 @@ License files 8, 23
 
 javascriptcore-rs 2.1.0 — MIT
 https://crates.io/crates/javascriptcore-rs/2.1.0
-License files 258
+License files 259
 
 javascriptcore-rs-sys 2.1.0 — MIT
 https://crates.io/crates/javascriptcore-rs-sys/2.1.0
-License files 259
+License files 260
 
 jiff 1.1.1 — Unlicense OR MIT
 https://crates.io/crates/jiff/1.1.1
@@ -895,11 +895,11 @@ License files 143, 144
 
 libappindicator 0.10.0 — Apache-2.0 OR MIT
 https://crates.io/crates/libappindicator/0.10.0
-License files 32, 264
+License files 32, 265
 
 libappindicator-sys 0.10.0 — Apache-2.0 OR MIT
 https://crates.io/crates/libappindicator-sys/0.10.0
-License files 264, 32
+License files 265, 32
 
 libc 0.2.192 — MIT OR Apache-2.0
 https://crates.io/crates/libc/0.2.192
@@ -907,11 +907,11 @@ License files 8, 45
 
 libdbus-sys 0.2.7 — Apache-2.0/MIT
 https://crates.io/crates/libdbus-sys/0.2.7
-License files 261, 262
+License files 262, 263
 
 libloading 0.9.1 — ISC
 https://crates.io/crates/libloading/0.9.1
-License files 265
+License files 266
 
 libopus-wasm 0.4.1 — MIT
 https://www.npmjs.com/package/libopus-wasm/v/0.4.1
@@ -920,11 +920,11 @@ License files 14, 15
 
 libspa 0.10.1 — MIT
 https://crates.io/crates/libspa/0.10.1
-License files 282
+License files 283
 
 libspa-sys 0.10.1 — MIT
 https://crates.io/crates/libspa-sys/0.10.1
-License files 282
+License files 283
 
 libsqlite3-sys 0.35.0 — MIT
 https://crates.io/crates/libsqlite3-sys/0.35.0
@@ -933,7 +933,7 @@ License files 96
 
 linux-raw-sys 0.12.1 — Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 https://crates.io/crates/linux-raw-sys/0.12.1
-License files 249, 32, 232, 23
+License files 250, 32, 232, 23
 
 litemap 0.8.3 — Unicode-3.0
 https://crates.io/crates/litemap/0.8.3
@@ -970,7 +970,7 @@ License files 59, 60, 61
 
 memoffset 0.9.1 — MIT
 https://crates.io/crates/memoffset/0.9.1
-License files 256
+License files 257
 
 mime 0.3.18 — MIT OR Apache-2.0
 https://crates.io/crates/mime/0.3.18
@@ -1010,7 +1010,7 @@ License files 189
 
 nom 8.0.0 — MIT
 https://crates.io/crates/nom/8.0.0
-License files 269
+License files 270
 
 num 0.4.3 — MIT OR Apache-2.0
 https://crates.io/crates/num/0.4.3
@@ -1119,7 +1119,7 @@ License files 32, 23
 
 os_pipe 1.2.4 — MIT
 https://crates.io/crates/os_pipe/1.2.4
-License files 267
+License files 268
 
 osakit 0.3.1 — MIT OR Apache-2.0
 https://crates.io/crates/osakit/0.3.1
@@ -1127,7 +1127,7 @@ License files 8, 226
 
 pango 0.22.9 — MIT
 https://crates.io/crates/pango/0.22.9
-License files 254, 23
+License files 255, 23
 
 pango-sys 0.22.11 — MIT
 https://crates.io/crates/pango-sys/0.22.11
@@ -1135,7 +1135,7 @@ License files 23
 
 parking 2.2.1 — Apache-2.0 OR MIT
 https://crates.io/crates/parking/2.2.1
-License files 32, 23, 248
+License files 32, 23, 249
 
 parking_lot 0.12.5 — MIT OR Apache-2.0
 https://crates.io/crates/parking_lot/0.12.5
@@ -1175,11 +1175,11 @@ License files 32, 23
 
 pipewire 0.10.1 — MIT
 https://crates.io/crates/pipewire/0.10.1
-License files 282
+License files 283
 
 pipewire-sys 0.10.1 — MIT
 https://crates.io/crates/pipewire-sys/0.10.1
-License files 282
+License files 283
 
 plist 1.11.0 — MIT
 https://crates.io/crates/plist/1.11.0
@@ -1196,7 +1196,7 @@ License files 32, 23
 
 pollster 1.0.3 — MIT OR Apache-2.0
 https://crates.io/crates/pollster/1.0.3
-License files 32, 284
+License files 32, 285
 
 potential_utf 0.1.6 — Unicode-3.0
 https://crates.io/crates/potential_utf/0.1.6
@@ -1305,7 +1305,7 @@ License files 32, 70, 71
 
 rustls-native-certs 0.8.5 — Apache-2.0 OR ISC OR MIT
 https://crates.io/crates/rustls-native-certs/0.8.5
-License files 278, 32, 70, 71
+License files 279, 32, 70, 71
 
 rustls-pki-types 1.16.0 — MIT OR Apache-2.0
 https://crates.io/crates/rustls-pki-types/1.16.0
@@ -1350,7 +1350,7 @@ License files 32, 148
 
 secret-service 5.2.0 — MIT OR Apache-2.0
 https://crates.io/crates/secret-service/5.2.0
-License files 32, 238
+License files 32, 239
 
 security-framework 3.7.0 — MIT OR Apache-2.0
 https://crates.io/crates/security-framework/3.7.0
@@ -1447,11 +1447,11 @@ License files 32, 49
 
 soup3 0.9.0 — MIT
 https://crates.io/crates/soup3/0.9.0
-License files 259
+License files 260
 
 soup3-sys 0.9.0 — MIT
 https://crates.io/crates/soup3-sys/0.9.0
-License files 259
+License files 260
 
 stable_deref_trait 1.2.1 — MIT OR Apache-2.0
 https://crates.io/crates/stable_deref_trait/1.2.1
@@ -1635,7 +1635,7 @@ License files 32, 163, 217
 
 tree_magic_mini 3.2.2 — MIT
 https://crates.io/crates/tree_magic_mini/3.2.2
-License files 268
+License files 269
 
 try-lock 0.2.5 — MIT
 https://crates.io/crates/try-lock/0.2.5
@@ -1711,23 +1711,23 @@ License files 22
 
 wayland-backend 0.3.17 — MIT
 https://crates.io/crates/wayland-backend/0.3.17
-License files 271
+License files 272
 
 wayland-client 0.31.15 — MIT
 https://crates.io/crates/wayland-client/0.31.15
-License files 271
+License files 272
 
 wayland-protocols 0.32.13 — MIT
 https://crates.io/crates/wayland-protocols/0.32.13
-License files 271
+License files 272
 
 wayland-protocols-wlr 0.3.12 — MIT
 https://crates.io/crates/wayland-protocols-wlr/0.3.12
-License files 271
+License files 272
 
 wayland-sys 0.31.11 — MIT
 https://crates.io/crates/wayland-sys/0.31.11
-License files 271
+License files 272
 
 web-time 1.1.0 — MIT OR Apache-2.0
 https://crates.io/crates/web-time/1.1.0
@@ -1739,11 +1739,11 @@ License files 32, 187
 
 webkit2gtk 3.1.0 — MIT
 https://crates.io/crates/webkit2gtk/3.1.0
-License files 257
+License files 258
 
 webkit2gtk-sys 3.1.0 — MIT
 https://crates.io/crates/webkit2gtk-sys/3.1.0
-License files 260
+License files 261
 
 webpki-roots 1.0.12 — CDLA-Permissive-2.0
 https://crates.io/crates/webpki-roots/1.0.12
@@ -1751,11 +1751,11 @@ License files 84
 
 webview2-com 0.39.1 — MIT
 https://crates.io/crates/webview2-com/0.39.1
-License files 234
+License files 235
 
 webview2-com-sys 0.39.1 — MIT
 https://crates.io/crates/webview2-com-sys/0.39.1
-License files 234
+License files 235
 
 weezl 0.1.12 — MIT OR Apache-2.0
 https://crates.io/crates/weezl/0.1.12
@@ -1775,43 +1775,43 @@ License files 32, 218, 219
 
 windows 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows 0.62.2 — MIT OR Apache-2.0
 https://crates.io/crates/windows/0.62.2
-License files 233, 10
+License files 234, 10
 
 windows-collections 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-collections/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-collections 0.3.2 — MIT OR Apache-2.0
 https://crates.io/crates/windows-collections/0.3.2
-License files 233, 10
+License files 234, 10
 
 windows-core 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-core/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-core 0.62.2 — MIT OR Apache-2.0
 https://crates.io/crates/windows-core/0.62.2
-License files 233, 10
+License files 234, 10
 
 windows-future 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-future/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-future 0.3.2 — MIT OR Apache-2.0
 https://crates.io/crates/windows-future/0.3.2
-License files 233, 10
+License files 234, 10
 
 windows-link 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-link/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-link 0.2.1 — MIT OR Apache-2.0
 https://crates.io/crates/windows-link/0.2.1
-License files 233, 10
+License files 234, 10
 
 windows-native-keyring-store 1.1.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-native-keyring-store/1.1.0
@@ -1819,75 +1819,75 @@ License files 143, 144
 
 windows-numerics 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-numerics/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-numerics 0.3.1 — MIT OR Apache-2.0
 https://crates.io/crates/windows-numerics/0.3.1
-License files 233, 10
+License files 234, 10
 
 windows-reference 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-reference/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-result 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-result/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-result 0.4.1 — MIT OR Apache-2.0
 https://crates.io/crates/windows-result/0.4.1
-License files 233, 10
+License files 234, 10
 
 windows-strings 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-strings/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-strings 0.5.1 — MIT OR Apache-2.0
 https://crates.io/crates/windows-strings/0.5.1
-License files 233, 10
+License files 234, 10
 
 windows-sys 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-sys/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-sys 0.52.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-sys/0.52.0
-License files 233, 10
+License files 234, 10
 
 windows-sys 0.59.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-sys/0.59.0
-License files 233, 10
+License files 234, 10
 
 windows-sys 0.61.2 — MIT OR Apache-2.0
 https://crates.io/crates/windows-sys/0.61.2
-License files 233, 10
+License files 234, 10
 
 windows-targets 0.52.6 — MIT OR Apache-2.0
 https://crates.io/crates/windows-targets/0.52.6
-License files 233, 10
+License files 234, 10
 
 windows-threading 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-threading/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-threading 0.2.1 — MIT OR Apache-2.0
 https://crates.io/crates/windows-threading/0.2.1
-License files 233, 10
+License files 234, 10
 
 windows-time 0.101.0 — MIT OR Apache-2.0
 https://crates.io/crates/windows-time/0.101.0
-License files 233, 10
+License files 234, 10
 
 windows-version 0.1.7 — MIT OR Apache-2.0
 https://crates.io/crates/windows-version/0.1.7
-License files 233, 10
+License files 234, 10
 
 windows_aarch64_gnullvm 0.52.6 — MIT OR Apache-2.0
 https://crates.io/crates/windows_aarch64_gnullvm/0.52.6
-License files 233, 10
+License files 234, 10
 
 windows_x86_64_gnullvm 0.52.6 — MIT OR Apache-2.0
 https://crates.io/crates/windows_x86_64_gnullvm/0.52.6
-License files 233, 10
+License files 234, 10
 
 winnow 1.0.5 — MIT
 https://crates.io/crates/winnow/1.0.5
@@ -1895,7 +1895,7 @@ License files 23
 
 wl-clipboard-rs 0.9.5 — MIT OR Apache-2.0
 https://crates.io/crates/wl-clipboard-rs/0.9.5
-License files 32, 266
+License files 32, 267
 
 writeable 0.6.4 — Unicode-3.0
 https://crates.io/crates/writeable/0.6.4
@@ -1915,11 +1915,11 @@ License files 23
 
 x11rb 0.13.2 — MIT OR Apache-2.0
 https://crates.io/crates/x11rb/0.13.2
-License files 32, 273
+License files 32, 274
 
 x11rb-protocol 0.13.2 — MIT OR Apache-2.0
 https://crates.io/crates/x11rb-protocol/0.13.2
-License files 32, 273
+License files 32, 274
 
 xattr 1.7.0 — MIT OR Apache-2.0
 https://crates.io/crates/xattr/1.7.0
@@ -1928,15 +1928,15 @@ License files 32, 230
 xcap 0.11.0 — Apache-2.0
 https://crates.io/crates/xcap/0.11.0
 Source archive https://static.crates.io/crates/xcap/xcap-0.11.0.crate
-License files 237
+License files 238
 
 xcb 1.7.1 — MIT
 https://crates.io/crates/xcb/1.7.1
-License files 285
+License files 286
 
 xkeysym 0.2.1 — MIT OR Apache-2.0 OR Zlib
 https://crates.io/crates/xkeysym/0.2.1
-License files 274, 275, 276
+License files 275, 276, 277
 
 yoke 0.8.4 — Unicode-3.0
 https://crates.io/crates/yoke/0.8.4
@@ -1944,11 +1944,11 @@ License files 90
 
 zbus 5.19.0 — MIT
 https://crates.io/crates/zbus/5.19.0
-License files 245
+License files 246
 
 zbus 6.8.0 — MIT
 https://crates.io/crates/zbus/6.8.0
-License files 245
+License files 246
 
 zbus-secret-service-keyring-store 1.0.1 — MIT OR Apache-2.0
 https://crates.io/crates/zbus-secret-service-keyring-store/1.0.1
@@ -1956,15 +1956,15 @@ License files 143, 144
 
 zbus_names 4.3.5 — MIT
 https://crates.io/crates/zbus_names/4.3.5
-License files 245
+License files 246
 
 zbus_utils 6.2.0 — MIT
 https://crates.io/crates/zbus_utils/6.2.0
-License files 245
+License files 246
 
 zcheapstr 1.4.0 — MIT
 https://crates.io/crates/zcheapstr/1.4.0
-License files 253
+License files 254
 
 zerocopy 0.8.66 — BSD-2-Clause OR Apache-2.0 OR MIT
 https://crates.io/crates/zerocopy/0.8.66
@@ -1988,7 +1988,11 @@ License files 90
 
 zip 9.10.1 — MIT
 https://crates.io/crates/zip/9.10.1
-License files 235
+License files 236
+
+zlib-rs 0.6.10 — Zlib
+https://crates.io/crates/zlib-rs/0.6.10
+License files 233
 
 zmij 1.0.23 — MIT
 https://crates.io/crates/zmij/1.0.23
@@ -1996,11 +2000,11 @@ License files 23
 
 zocket 0.2.1 — MIT
 https://crates.io/crates/zocket/0.2.1
-License files 280
+License files 281
 
 zruntime 0.2.5 — MIT
 https://crates.io/crates/zruntime/0.2.5
-License files 281
+License files 282
 
 zune-core 0.5.5 — MIT OR Apache-2.0 OR Zlib
 https://crates.io/crates/zune-core/0.5.5
@@ -2013,7 +2017,7 @@ License files 32, 141, 142
 
 zvariant 5.15.1 — MIT
 https://crates.io/crates/zvariant/5.15.1
-License files 245
+License files 246
 
 zvariant_utils 4.2.0 — MIT
 https://crates.io/crates/zvariant_utils/4.2.0
@@ -15338,6 +15342,30 @@ Software.
 
 License file 233
 ================================================================
+zlib-rs 0.6.10 · LICENSE
+
+(C) 2024 Trifecta Tech Foundation 
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+License file 234
+================================================================
 windows-sys 0.61.2 · license-apache-2.0
 windows-link 0.2.1 · license-apache-2.0
 windows-link 0.101.0 · license-apache-2.0
@@ -15569,7 +15597,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-License file 234
+License file 235
 ================================================================
 webview2-com 0.39.1 · webview2-rs-LICENSE.txt
 webview2-com-sys 0.39.1 · webview2-rs-LICENSE.txt
@@ -15598,7 +15626,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 235
+License file 236
 ================================================================
 zip 9.10.1 · LICENSE
 
@@ -15624,7 +15652,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 236
+License file 237
 ================================================================
 constant_time_eq 0.6.2 · LICENSE-MIT0
 
@@ -15643,7 +15671,7 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-License file 237
+License file 238
 ================================================================
 xcap 0.11.0 · LICENSE
 
@@ -15849,7 +15877,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-License file 238
+License file 239
 ================================================================
 secret-service 5.2.0 · LICENSE-MIT
 
@@ -15879,7 +15907,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 239
+License file 240
 ================================================================
 aes 0.9.4 · LICENSE-MIT
 
@@ -15910,7 +15938,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 240
+License file 241
 ================================================================
 cipher 0.5.3 · LICENSE-MIT
 
@@ -15940,7 +15968,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 241
+License file 242
 ================================================================
 inout 0.2.6 · LICENSE-MIT
 
@@ -15971,7 +15999,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 242
+License file 243
 ================================================================
 cpubits 0.1.1 · LICENSE-MIT
 
@@ -16001,7 +16029,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 243
+License file 244
 ================================================================
 cbc 0.2.1 · LICENSE-MIT
 
@@ -16032,7 +16060,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 244
+License file 245
 ================================================================
 hkdf 0.13.0 · LICENSE-MIT
 
@@ -16063,7 +16091,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 245
+License file 246
 ================================================================
 zbus 5.19.0 · LICENSE
 zbus_names 4.3.5 · LICENSE
@@ -16097,7 +16125,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 246
+License file 247
 ================================================================
 async-broadcast 0.7.2 · LICENSE-APACHE
 
@@ -16292,7 +16320,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-License file 247
+License file 248
 ================================================================
 async-broadcast 0.7.2 · LICENSE-MIT
 
@@ -16318,7 +16346,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 248
+License file 249
 ================================================================
 parking 2.2.1 · LICENSE-THIRD-PARTY
 
@@ -16332,7 +16360,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 
-License file 249
+License file 250
 ================================================================
 linux-raw-sys 0.12.1 · COPYRIGHT
 
@@ -16366,7 +16394,7 @@ is licensed under:
 
 at your option.
 
-License file 250
+License file 251
 ================================================================
 enumflags2 0.7.12 · LICENSE-APACHE
 
@@ -16439,7 +16467,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-License file 251
+License file 252
 ================================================================
 enumflags2 0.7.12 · LICENSE-MIT
 
@@ -16469,7 +16497,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 252
+License file 253
 ================================================================
 hex 0.4.3 · LICENSE-MIT
 
@@ -16494,7 +16522,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 253
+License file 254
 ================================================================
 zcheapstr 1.4.0 · LICENSE
 
@@ -16524,7 +16552,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 254
+License file 255
 ================================================================
 gtk 0.19.0 · COPYRIGHT
 atk 0.19.0 · COPYRIGHT
@@ -16551,7 +16579,7 @@ executables that link to those libraries may be subject to terms of the GNU
 LGPL or other licenses. For more information check the license of each GNOME
 library.
 
-License file 255
+License file 256
 ================================================================
 field-offset 0.3.7 · LICENSE-MIT
 
@@ -16577,7 +16605,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 256
+License file 257
 ================================================================
 memoffset 0.9.1 · LICENSE
 
@@ -16601,7 +16629,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 257
+License file 258
 ================================================================
 webkit2gtk 3.1.0 · LICENSE
 
@@ -16626,7 +16654,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-License file 258
+License file 259
 ================================================================
 javascriptcore-rs 2.1.0 · LICENSE
 
@@ -16653,7 +16681,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 259
+License file 260
 ================================================================
 javascriptcore-rs-sys 2.1.0 · LICENSE
 soup3 0.9.0 · LICENSE
@@ -16681,7 +16709,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 260
+License file 261
 ================================================================
 webkit2gtk-sys 3.1.0 · LICENSE
 
@@ -16704,7 +16732,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-License file 261
+License file 262
 ================================================================
 dbus 0.9.12 · LICENSE-APACHE
 libdbus-sys 0.2.7 · LICENSE-APACHE
@@ -16911,7 +16939,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-License file 262
+License file 263
 ================================================================
 dbus 0.9.12 · LICENSE-MIT
 libdbus-sys 0.2.7 · LICENSE-MIT
@@ -16936,7 +16964,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 263
+License file 264
 ================================================================
 dlopen2 0.8.2 · dlopen2-LICENSE.txt
 https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE
@@ -16965,7 +16993,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 264
+License file 265
 ================================================================
 libappindicator 0.10.0 · LICENSE-MIT
 libappindicator-sys 0.10.0 · libappindicator-LICENSE-MIT.txt
@@ -16994,7 +17022,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 265
+License file 266
 ================================================================
 libloading 0.9.1 · LICENSE
 
@@ -17011,7 +17039,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF 
 NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
-License file 266
+License file 267
 ================================================================
 wl-clipboard-rs 0.9.5 · LICENSE-MIT
 
@@ -17041,7 +17069,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 267
+License file 268
 ================================================================
 os_pipe 1.2.4 · LICENSE
 
@@ -17065,7 +17093,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-License file 268
+License file 269
 ================================================================
 tree_magic_mini 3.2.2 · LICENSE
 
@@ -17091,7 +17119,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 269
+License file 270
 ================================================================
 nom 8.0.0 · LICENSE
 
@@ -17116,7 +17144,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-License file 270
+License file 271
 ================================================================
 fixedbitset 0.5.9 · LICENSE-MIT
 
@@ -17146,7 +17174,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 271
+License file 272
 ================================================================
 wayland-backend 0.3.17 · LICENSE.txt
 wayland-sys 0.31.11 · LICENSE.txt
@@ -17174,7 +17202,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-License file 272
+License file 273
 ================================================================
 downcast-rs 1.2.1 · LICENSE-MIT
 
@@ -17204,7 +17232,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 273
+License file 274
 ================================================================
 x11rb 0.13.2 · LICENSE-MIT
 x11rb-protocol 0.13.2 · LICENSE-MIT
@@ -17235,7 +17263,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 274
+License file 275
 ================================================================
 xkeysym 0.2.1 · LICENSE-APACHE
 
@@ -17441,7 +17469,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-License file 275
+License file 276
 ================================================================
 xkeysym 0.2.1 · LICENSE-MIT
 
@@ -17465,7 +17493,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 276
+License file 277
 ================================================================
 xkeysym 0.2.1 · LICENSE-ZLIB
 
@@ -17481,7 +17509,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 3. This notice may not be removed or altered from any source distribution.
 
-License file 277
+License file 278
 ================================================================
 is-wsl 0.4.0 · LICENSE
 is-docker 0.2.0 · LICENSE
@@ -17508,7 +17536,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 278
+License file 279
 ================================================================
 rustls-native-certs 0.8.5 · LICENSE
 
@@ -17522,7 +17550,7 @@ These are included as LICENSE-APACHE, LICENSE-MIT and LICENSE-ISC
 respectively.  You may use this software under the terms of any
 of these licenses, at your option.
 
-License file 279
+License file 280
 ================================================================
 ashpd 0.14.3 · LICENSE
 
@@ -17548,7 +17576,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-License file 280
+License file 281
 ================================================================
 zocket 0.2.1 · LICENSE
 
@@ -17578,7 +17606,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 281
+License file 282
 ================================================================
 zruntime 0.2.5 · LICENSE
 
@@ -17614,7 +17642,7 @@ benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
 
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 
-License file 282
+License file 283
 ================================================================
 pipewire 0.10.1 · LICENSE
 libspa 0.10.1 · LICENSE
@@ -17642,7 +17670,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 283
+License file 284
 ================================================================
 cookie-factory 0.3.3 · cookie-factory-LICENSE-MIT.txt
 The crate lists Geoffroy Couprie and Pierre Chifflier as its authors.
@@ -17669,7 +17697,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-License file 284
+License file 285
 ================================================================
 pollster 1.0.3 · LICENSE-MIT
 
@@ -17699,7 +17727,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-License file 285
+License file 286
 ================================================================
 xcb 1.7.1 · LICENSE
 

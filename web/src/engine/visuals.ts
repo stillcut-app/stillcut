@@ -1,5 +1,5 @@
 import type { Annotation, Background, Caption, Project, Size } from './model'
-import {drawPointer} from './pointer'
+import { drawPointer } from './pointer'
 import { captionWeight, radians, type Geometry } from './geometry'
 
 export type Context = CanvasRenderingContext2D
@@ -297,7 +297,7 @@ export function drawPlane(
   media: Size,
   source: Picture,
   mosaic: HTMLCanvasElement,
-  time=0,
+  time = 0,
 ) {
   const { width, bar, height, imageHeight } = g
   const { x, y, width: cw, height: ch } = p.crop
@@ -313,7 +313,7 @@ export function drawPlane(
   }
   drawHeader(ctx, g, p)
   paint(ctx, source, sx, sy, sw, sh, 0, bar, width, imageHeight)
-  if (p.annotations.length||p.pointer?.enabled) {
+  if (p.annotations.length || p.pointer?.enabled) {
     ctx.save()
     ctx.beginPath()
     ctx.rect(0, bar, width, imageHeight)
@@ -323,7 +323,7 @@ export function drawPlane(
     ctx.translate(-sx, -sy)
     // Keep each mask fully opaque over all other annotations too.
     for (const a of p.annotations) if (a.type !== 'redact') drawAnnotation(ctx, a, source, media, mosaic)
-    if(p.pointer?.enabled)drawPointer(ctx,media,p,time)
+    if (p.pointer?.enabled) drawPointer(ctx, media, p, time)
     for (const a of p.annotations) if (a.type === 'redact') drawAnnotation(ctx, a, source, media, mosaic)
     ctx.restore()
   }

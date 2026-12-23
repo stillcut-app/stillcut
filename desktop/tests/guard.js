@@ -4,6 +4,20 @@
   const errors = []
   window.stillcutSmokeErrors = errors
   const storage = (window.stillcutSmokeStorage = [])
+  // Keep pending storage steps for isolated WebKit timeouts. Avoid
+  // recording filenames, document contents and media payloads.
+  const pending = (window.stillcutSmokeTransactions = [])
+  let serial = 0
+  const buffer = Blob.prototype.arrayBuffer
+  Blob.prototype.arrayBuffer = async function () {
+    const label = ++serial + ' blob read (' + this.size + ' bytes)'
+    pending.push(label)
+    try {
+      return await buffer.call(this)
+    } finally {
+      pending.splice(pending.indexOf(label), 1)
+    }
+  }
   for (const [object, key] of [
     [IDBFactory.prototype, 'open'],
     [IDBObjectStore.prototype, 'put'],
@@ -15,6 +29,16 @@
         storage.push('IndexedDB ' + (this.name || '') + ' ' + key + ' ' + String(error).slice(0, 200))
       try {
         const request = operation.apply(this, args)
+        if (key === 'transaction') {
+          const label = ++serial + ' ' + request.mode + ' ' + Array.from(request.objectStoreNames).join(',')
+          pending.push(label)
+          const done = () => {
+            const pos = pending.indexOf(label)
+            if (pos !== -1) pending.splice(pos, 1)
+          }
+          request.addEventListener('complete', done)
+          request.addEventListener('abort', done)
+        }
         request.addEventListener('error', () => report(request.error))
         if (key === 'transaction') request.addEventListener('abort', () => report(request.error))
         return request

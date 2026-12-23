@@ -1,8 +1,8 @@
 export interface CaptureResult {
   sourceKind?: SourceKind
   effects?: RecordingEffects
-  cursorPath?:import('../engine/model').CursorSample[]
-  clicks?: { time:number;x:number;y:number }[]
+  cursorPath?: import('../engine/model').CursorSample[]
+  clicks?: { time: number; x: number; y: number }[]
   source: Blob | string | Promise<Blob>
   kind: 'image' | 'video'
   title: string
@@ -62,8 +62,8 @@ export interface CaptureOptions {
   bubble: boolean
   overlayCameraId?: string
   cursor: boolean
-  trackCursor?:boolean
-  trackClicks?:boolean
+  trackCursor?: boolean
+  trackClicks?: boolean
   autoZoom: boolean
   effects?: RecordingEffects
   result: 'edit' | 'copy' | 'save'
@@ -91,9 +91,9 @@ export interface NativeCaps {
   supportsSystemAudio: boolean
   supportsPause: boolean
   supportsAutoZoom?: boolean
-  supportsClickPoints?:boolean
-  supportsCursorPath?:boolean
-  supportsCursorToggle?:boolean
+  supportsClickPoints?: boolean
+  supportsCursorPath?: boolean
+  supportsCursorToggle?: boolean
   supportsQuality?: boolean
   maxFps?: number
   refreshRate?: number
@@ -103,7 +103,7 @@ export interface NativeCaps {
 }
 
 export type NativeVideo = {
-  cursorPath?:CaptureResult['cursorPath']
+  cursorPath?: CaptureResult['cursorPath']
   path: string
   duration: number
   points?: CaptureResult['points']
