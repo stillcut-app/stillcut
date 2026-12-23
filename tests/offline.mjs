@@ -67,7 +67,7 @@ try {
       // and the new service worker is waiting. The native MP4 above did not
       // load the Opus or VP8 encoders into the page.
       await click('Done')
-      await page.locator('.quick-launch').waitFor()
+      await page.locator('.quick-launch, .files').first().waitFor()
       const sample = join(s.dir, 'weak.webm')
       execFileSync('ffmpeg', [
         '-v',

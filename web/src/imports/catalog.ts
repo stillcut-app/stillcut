@@ -20,10 +20,16 @@ export type Entry = {
   provider: Provider
   title: string
   extras: Extras
+  original?: true
+}
+export type Unrendered = {
+  projects: { root: string; files: Input[] }[]
+  remaining: number
 }
 export type Batch = {
   items: Entry[]
   notices: Notice[]
+  unrendered?: Unrendered
 }
 type Pick = {
   file: Input
@@ -160,6 +166,7 @@ export async function catalog(
     signal.throwIfAborted()
     if (files.length) await collect(files, provider, signal, progress, batch, budget)
   }
+  if (batch.unrendered) batch.unrendered.remaining = budget.remaining
   return batch
 }
 
@@ -284,7 +291,20 @@ async function collect(
     const relative = (item: Pick) => item.path.slice(root ? root.length + 1 : 0).toLowerCase()
     const output = capOutputs.map(p => contents.find(item => relative(item) === p)).find(Boolean)
     if (!output) {
-      warn(root.split('/').at(-1) || 'Cap project', 'No rendered video. Export an MP4 in Cap first.')
+      // Retain folder references only. No raw tracks or sidecars from this
+      // project enter the normal list, matching pass or import queue.
+      const reviewable =
+        provider === 'cap' && root && contents.some(item => relative(item) === 'recording-meta.json')
+      if (reviewable) {
+        batch.unrendered ??= { projects: [], remaining: 0 }
+        batch.unrendered.projects.push({ root, files: contents.map(item => item.file) })
+      }
+      warn(
+        root.split('/').at(-1) || 'Cap project',
+        reviewable
+          ? 'No rendered video. Export in Cap to keep your edits or review unedited takes separately.'
+          : 'No rendered video. Export an MP4 in Cap first.',
+      )
       continue
     }
     add(output, root)

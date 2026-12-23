@@ -82,6 +82,13 @@ jobs:
           node tests/encoder.mjs
           npm run test:cloud
           npm run test:recorder
+          npm run test:imports
+      - name: Build and open the component workshop
+        env:
+          STILLCUT_BROWSER: chrome
+        run: |
+          npm run studio:build
+          npm run test:studio
       - name: Check public pages, keyboard access and small displays
         env:
           STILLCUT_BROWSER: chrome
@@ -130,9 +137,11 @@ jobs:
         run: |
           cargo clippy --manifest-path desktop/Cargo.toml --locked --all-targets -- -D warnings
           cargo test --manifest-path desktop/Cargo.toml --locked -- --test-threads=1
-      - name: Run synthetic audio and interruption checks
+      - name: Run native tests including audio, storage and interruption
         if: runner.os != 'macOS'
-        run: cargo test --manifest-path desktop/Cargo.toml --locked capture::loopback -- --test-threads=1
+        run: |
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then export STILLCUT_TEST_FFMPEG=/usr/bin/ffmpeg; fi
+          cargo test --manifest-path desktop/Cargo.toml --locked -- --test-threads=1
       - name: Open the isolated native editor with the bundled sample
         env:
           MACOSX_DEPLOYMENT_TARGET: '15.0'

@@ -90,14 +90,22 @@ try {
   const video = await clip('tour.mp4', 'blue')
   const rendered = await clip('cap.mp4', 'green')
   const instant = await clip('instant.mp4', 'yellow')
+  const screen = await clip('screen.mp4', 'red')
   const folder = join(tmp, 'Cap exports'),
     studio = join(folder, 'Product demo.cap'),
+    draft = join(folder, 'Draft.cap'),
     quick = join(folder, 'Instant.cap')
+  const segment = n => 'content/segments/segment-' + n + '/'
+  const take = n => ({
+    display: { path: segment(n) + 'display.mp4', fps: 12 },
+    cursor: segment(n) + 'cursor.json',
+  })
   for (const dir of [
     join(studio, 'output'),
     join(studio, 'content', 'segments', 'segment-0'),
     join(quick, 'content'),
-    join(folder, 'Draft.cap', 'content', 'segments', 'segment-0'),
+    join(draft, segment(0)),
+    join(draft, segment(1)),
   ])
     await mkdir(dir, { recursive: true })
   await writeFile(
@@ -105,7 +113,7 @@ try {
     JSON.stringify({
       pretty_name: 'Edited launch',
       sharing: { link: 'https://example.invalid/private' },
-      segments: [{ display: { path: 'content/segments/segment-0/display.mp4' } }],
+      segments: [take(0)],
     }),
   )
   await writeFile(
@@ -117,8 +125,29 @@ try {
   )
   await writeFile(join(studio, 'output', 'result.mp4'), rendered)
   await writeFile(join(studio, 'content', 'segments', 'segment-0', 'display.mp4'), video)
+  await writeFile(join(studio, take(0).cursor), '{}')
   await writeFile(join(studio, 'private.txt'), 'Private workspace notes')
-  await writeFile(join(folder, 'Draft.cap', 'content', 'segments', 'segment-0', 'display.mp4'), video)
+  await writeFile(
+    join(draft, 'recording-meta.json'),
+    JSON.stringify({
+      pretty_name: 'Release notes',
+      status: { status: 'Complete' },
+      sharing: { link: 'https://example.invalid/private' },
+      transcript: 'Private notes',
+      segments: [take(0), { display: take(1).display, camera: { path: segment(1) + 'camera.mp4' } }],
+    }),
+  )
+  await writeFile(join(draft, take(0).display.path), screen)
+  await writeFile(join(draft, take(0).cursor), '{"private":"ignore"}')
+  await writeFile(join(draft, take(1).display.path), video)
+  await writeFile(join(draft, segment(1), 'camera.mp4'), rendered)
+  await writeFile(join(draft, 'transcript.txt'), 'Private words')
+  await writeFile(
+    join(draft, 'project-config.json'),
+    JSON.stringify({
+      timeline: { captionSegments: [{ start: 0.1, end: 1.55, text: 'Private edit' }] },
+    }),
+  )
   await writeFile(join(quick, 'content', 'output.mp4'), instant)
   await writeFile(
     join(quick, 'recording-meta.json'),
@@ -137,6 +166,21 @@ try {
       await choose.setInputFiles(entries)
       await dlg.locator('.im-heading').waitFor()
     }
+    // Distinguish listing selected directory entries from actually reading a
+    // file. The temporary page only receives our synthetic test folder.
+    const watchDraft = () =>
+      page.evaluate(() => {
+        window.draftReads = []
+        for (const method of ['text', 'slice', 'stream', 'arrayBuffer']) {
+          const original = File.prototype[method]
+          File.prototype[method] = function (...args) {
+            const relative = this.webkitRelativePath?.split('Draft.cap/')[1]
+            if (relative) window.draftReads.push(relative)
+            return original.apply(this, args)
+          }
+        }
+      })
+    const draftReads = () => page.evaluate(() => [...new Set(window.draftReads)].sort())
     const projects = () =>
       page.evaluate(async () => {
         const db = await new Promise((ok, no) => {
@@ -269,13 +313,17 @@ try {
 
     await open()
     await click('Cap', dlg)
+    await watchDraft()
     await dlg.locator('input[aria-label="Choose folder"]').setInputFiles(folder)
     await summary('2 of 2 selected')
+    assert.equal(await button('Review unedited takes', dlg).count(), 1)
+    assert.equal(await dlg.getByLabel(/Include Unedited/).count(), 0)
     await dlg.locator('.im-notes summary').click()
     await dlg.getByText(/No rendered video/).waitFor()
     await shot('import-cap-folder')
     await click('Import 2', dlg)
     await summary('2 imported')
+    assert.deepEqual(await draftReads(), [])
     await click('View library', dlg)
     const cap = (await projects()).filter(p => p.details.provider === 'cap')
     assert.equal(cap.length, 2)
@@ -469,6 +517,150 @@ try {
     assert.deepEqual(requests, [])
     console.log(
       'ZIP subfolders, Cap renders, isolated companions, bounds, paths, CRC and local-only behavior passed.',
+    )
+
+    await size(360, 535)
+    await open()
+    await click('Cap', dlg)
+    await watchDraft()
+    await dlg.locator('input[aria-label="Choose folder"]').setInputFiles(folder)
+    await summary('2 of 2 selected')
+    await click('Clear selection', dlg)
+    await click('Review unedited takes', dlg)
+    await summary('0 of 2 selected')
+    await summary('Unedited originals')
+    assert.deepEqual(await draftReads(), ['recording-meta.json'])
+    assert.equal(await button('Select all', dlg).count(), 0)
+    assert.equal(await button('Add files', dlg).count(), 0)
+    assert.equal(await dlg.getByRole('checkbox', { checked: true }).count(), 0)
+    assert(await button('Import originals', dlg).isDisabled())
+    assert.equal(await dlg.evaluate(el => el.scrollWidth - el.clientWidth), 0)
+    await shot('import-cap-originals-small')
+    const first = dlg.getByLabel('Include Unedited · Take 1 · Release notes')
+    const second = dlg.getByLabel('Include Unedited · Take 2 · Release notes')
+    await second.check()
+    await click('Back', dlg)
+    await summary('0 of 2 selected')
+    await click('Select all', dlg)
+    await summary('2 of 2 selected')
+    await click('Review unedited takes', dlg)
+    await summary('0 of 2 selected')
+    assert(!(await second.isChecked()))
+    await first.check()
+    await summary('1 of 2 selected')
+    assert.deepEqual(await draftReads(), ['recording-meta.json'])
+    await click('Import 1 original', dlg)
+    await summary('1 imported')
+    assert.deepEqual(await draftReads(), [take(0).display.path, 'recording-meta.json'])
+    await click('View library', dlg)
+    const recovered = await projects()
+    assert.equal(recovered.length, 9)
+    const takeOne = recovered.find(item => item.title === 'Unedited · Take 1 · Release notes')
+    assert.equal(takeOne.details.provider, 'cap')
+    assert.equal(takeOne.details.fileName, 'display.mp4')
+    assert.match(takeOne.details.description, /without Cap edits or masks/)
+    assert.deepEqual(takeOne.captions, [])
+    assert(!takeOne.transcript && !takeOne.details.transcript)
+    assert(!/private|example\.invalid|Draft\.cap/i.test(JSON.stringify(takeOne)))
+    assert(!recovered.some(item => item.title.includes('Take 2')))
+
+    await size(1152, 760)
+    const legacy = archive('Original.cap.zip', [
+      [
+        'recording-meta.json',
+        JSON.stringify({
+          pretty_name: 'Early launch',
+          display: { path: 'content/display.mp4' },
+          camera: null,
+          cursor: 'cursor.json',
+          segments: [{ start: 0, end: 2 }],
+        }),
+      ],
+      ['content/display.mp4', video],
+      // Only their directory entries may be consulted, never their contents.
+      ['cursor.json', '{"events":[]}', { badCrc: true }],
+      ['content/camera.mp4', rendered, { badCrc: true }],
+      ['captions.srt', '1\n00:00:00,120 --> 00:00:01,040\nPrivate words', { badCrc: true }],
+    ])
+    const ineligible = (name, patch, { badCrc = false, missing = false } = {}) => {
+      const base = name + '.cap/'
+      return [
+        [
+          base + 'recording-meta.json',
+          JSON.stringify({
+            pretty_name: name,
+            segments: [take(0)],
+            ...patch,
+          }),
+          { badCrc },
+        ],
+        [base + take(0).cursor, '{}'],
+        [base + segment(0) + 'camera.mp4', rendered],
+        ...(missing
+          ? [
+              [base + segment(0) + 'display/init.mp4', video],
+              [base + segment(0) + 'display/0.m4s', 'fragment'],
+            ]
+          : [[base + take(0).display.path, screen]]),
+      ]
+    }
+    const rejected = archive('Excluded.zip', [
+      ...ineligible('No evidence', { segments: [{ display: take(0).display }] }),
+      ...ineligible('Camera', { segments: [{ ...take(0), camera_only: true }] }),
+      ...ineligible('Camera source', { segments: [{ ...take(0), source: 'camera' }] }),
+      ...ineligible('Device', {
+        segments: [{ ...take(0), display: { ...take(0).display, device_id: 'camera' } }],
+      }),
+      ...ineligible('Audio', { audioOnly: true }),
+      ...ineligible('Audio segment', { segments: [{ ...take(0), audio_only: true }] }),
+      ...ineligible('Blank', { blank: true }),
+      ...ineligible('Duplicate', { segments: [take(0), take(0)] }),
+      ...ineligible('Wrong path', {
+        segments: [{ ...take(0), display: { path: segment(0) + 'camera.mp4' } }],
+      }),
+      ...ineligible('External', {
+        segments: [{ ...take(0), display: { path: 'https://example.invalid/display.mp4' } }],
+      }),
+      ...ineligible('Traversal', {
+        segments: [{ ...take(0), display: { path: '../Original/content/display.mp4' } }],
+      }),
+      ...ineligible('Wrong cursor', { segments: [{ ...take(0), cursor: take(1).cursor }] }),
+      ...ineligible('Busy', { status: { status: 'InProgress' } }),
+      ...ineligible('Damaged', {}, { badCrc: true }),
+      ...ineligible('Fragments', {}, { missing: true }),
+      ['Unrelated.cap/content/display.mp4', screen],
+      ['Unrelated.cap/content/camera.mp4', rendered],
+      ['Unrelated.cap/anything.mp4', instant],
+    ])
+    await open()
+    await click('Other', dlg)
+    await zip.setInputFiles(legacy)
+    await summary('No media found')
+    assert.equal(await button('Review unedited takes', dlg).count(), 0)
+    await click('Back', dlg)
+    await click('Cap', dlg)
+    await zip.setInputFiles([legacy, rejected])
+    await summary('No rendered videos')
+    assert.equal(await dlg.getByText(/ZIP integrity/).count(), 0)
+    assert(await button('Import', dlg).isDisabled())
+    await click('Review unedited takes', dlg)
+    await summary('0 of 1 selected')
+    await dlg.locator('.im-notes summary').click()
+    assert.equal(await dlg.getByText(/ZIP integrity/).count(), 1)
+    await dlg.getByLabel('Include Unedited · Take 1 · Early launch').check()
+    await dlg.getByRole('switch', { name: 'Skip duplicate media' }).click()
+    await click('Import 1 original', dlg)
+    await summary('1 imported')
+    await click('View library', dlg)
+    const withLegacy = await projects()
+    assert.equal(withLegacy.length, 10)
+    const selected = withLegacy.find(item => item.title === 'Unedited · Take 1 · Early launch')
+    assert.deepEqual(selected.captions, [])
+    assert.equal(selected.sourceSize, video.length)
+    assert(!/private|example\.invalid|Original\.cap/i.test(JSON.stringify(selected)))
+    assert.deepEqual(requests, [])
+    console.log(
+      'Cap opt-in folder and ZIP screen recovery, consent reset, source exclusions and local-only reads passed.',
     )
   })
 } finally {

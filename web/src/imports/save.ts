@@ -35,11 +35,12 @@ async function fingerprint(file: File, signal: AbortSignal, report: Report) {
 
 // Do not pass an arbitrary File MIME, an SVG or a remote playlist to a
 // browser media element. Decoding the complete source is still mandatory.
-async function safeSource(file: File, video: boolean) {
+async function safeSource(file: File, video: boolean, original = false) {
   const ext = file.name.split('.').at(-1)?.toLowerCase()
   const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
   const code = (start: number, n: number) => String.fromCharCode(...bytes.slice(start, start + n))
   const iso = code(4, 4) === 'ftyp'
+  if (original && !iso) throw new ImportIssue('This take is not a standalone MP4. Export it from Cap.')
   let type = ''
   if (video) {
     if (code(0, 4) === '\x1a\x45\xdf\xa3') type = 'video/webm'
@@ -73,7 +74,7 @@ export async function saveEntry(
     } else file = input
     signal.throwIfAborted()
     report({ state: 'checking', bytes: 0 })
-    const source = await safeSource(file, video)
+    const source = await safeSource(file, video, entry.original)
     const importKey = await fingerprint(file, signal, report)
     signal.throwIfAborted()
     if (options.skipDuplicates && known.has(importKey)) return { state: 'duplicate' }

@@ -5,7 +5,7 @@ import { createServer, request } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -19,7 +19,10 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
   // directory on the same volume so WebView2 uses the embedded protocol.
   const fixtures = join(process.cwd(), 'target')
   mkdirSync(fixtures, {recursive:true})
-  const folder = mkdtempSync(join(fixtures, 'stillcut-bridge-'))
+  const frontend = mkdtempSync(join(fixtures, 'stillcut-bridge-'))
+  // Keep the synthetic inputs and streamed outputs under the OS temp root,
+  // separate from both the app bundle and the ephemeral webview profile.
+  const folder = mkdtempSync(join(tmpdir(), 'stillcut-source-'))
   const identifier = 'app.stillcut.bridge' + randomBytes(12).toString('hex')
   const home = homedir()
   const mac = process.platform === 'darwin',
@@ -37,7 +40,7 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
   const projects = mac ? settings : win ? cache : process.env.XDG_DATA_HOME || join(home, '.local/share')
   const appDirs = [...new Set([cache, settings, projects])].map(dir => join(dir, identifier))
   for (const dir of appDirs) assert(!existsSync(dir))
-  const page = join(folder, 'page')
+  const page = join(frontend, 'page')
   const work = join(cache, identifier, 'work')
   const cookie = 'stillcut=' + randomBytes(32).toString('base64url')
   const binary = join(
@@ -196,5 +199,6 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
     const cleanup = { recursive: true, force: true, maxRetries: 16, retryDelay: 75 }
     for (const dir of appDirs) rmSync(dir, cleanup)
     rmSync(folder, cleanup)
+    rmSync(frontend, cleanup)
   }
 }

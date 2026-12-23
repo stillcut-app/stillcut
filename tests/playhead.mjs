@@ -11,7 +11,9 @@ await session(async({load,waitCanvas,page,s,runtime})=>{
       const src=join(s.dir,'slow.mp4')
       execFileSync('ffmpeg',['-hide_banner','-v','error','-filter_threads','1','-f','lavfi','-i','testsrc2=size=480x270:rate=24',
         '-t','4','-c:v','libx264','-threads','2','-pix_fmt','yuv420p','-movflags','+faststart',src])
-      await load('/app','.quick-launch')
+      // The sample may already be in the local library by the time the
+      // movie is ready. Both library states support a file import.
+      await load('/app','.quick-launch, .files')
       await page.locator('input[type=file]').first().setInputFiles(src)
     }else await load(route,'.tl-head')
     await waitCanvas()

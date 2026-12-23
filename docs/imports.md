@@ -35,7 +35,19 @@ For the most reliable match, [export the finished video from Cap](https://cap.so
 
 When selecting a folder or ZIP of `.cap` projects, Stillcut looks for the [rendered Studio or Instant output](https://github.com/CapSoftware/Cap/blob/main/crates/project/src/meta.rs) at `output/result.mp4` or `content/output.mp4`. It can read the title in `recording-meta.json` and [edited caption timing](https://github.com/CapSoftware/Cap/blob/main/crates/project/src/configuration.rs) in `project-config.json`. An explicitly exported subtitle file takes precedence. For a plain transcript of the finished cut, put `transcript.txt` inside `output/`.
 
-A render reflects the version last exported. For recent or sensitive edits, make a fresh export and check it before sharing. A project without a render appears in **Import notes**. Raw camera, microphone and display segments, keystrokes, project notes, source-time text from trimmed clips, masks, presets and Cap’s editable timeline stay in the original package. A folder containing `recording-meta.json` is treated as a Cap package even when the folder name has lost its `.cap` suffix.
+A render reflects the version last exported. For recent or sensitive edits, make a fresh export and check it before sharing. A project without a render appears in **Import notes**. Normal import skips the project's raw tracks, keystrokes, notes and source-time text. A folder containing `recording-meta.json` is treated as a Cap package even when the folder name has lost its `.cap` suffix.
+
+### Recover an unedited screen take
+
+**Originals can reveal private material you cut, covered or blurred in Cap.** Use this option only for local projects you trust and are allowed to recover. Choose a finished export whenever the edits matter.
+
+1. Select **Cap** and choose a project folder or ZIP with its original subfolders. For a project without a rendered video, choose **Review unedited takes**. This checks recording metadata on this device. It leaves the normal import selection separate.
+2. Check the project name, take number, path and size. Every original starts unchecked. Select individual takes, then choose **Import 1 original** or the corresponding count. **Back** clears these choices and restores the normal selection. If you also want rendered files, import them separately.
+3. Each selected display MP4 becomes a separate local project labeled **Unedited**. Review it before sharing or saving to cloud. Cuts, masks, effects, overlays, captions and the Cap timeline do not transfer. Stillcut never opens separate camera, microphone, system audio, cursor or keyboard tracks for this recovery. It keeps the chosen MP4 intact, including any sound already in that file. Importing does not upload it.
+
+Stillcut checks [Cap’s Studio recording metadata](https://github.com/CapSoftware/Cap/blob/main/crates/project/src/meta.rs#L1447-L1540) for a display entry that matches a selected `content/segments/segment-N/display.mp4` or the older single-take `content/display.mp4`. Take 1 corresponds to segment 0. [Cap can use the same display filename for a camera or an audio placeholder](https://github.com/CapSoftware/Cap/blob/main/crates/recording/src/studio_recording.rs#L4111-L4241). To distinguish screen recordings, Stillcut requires a matching reference and nonempty file for either the [separate camera](https://github.com/CapSoftware/Cap/blob/main/crates/recording/src/studio_recording.rs#L4339-L4415) or [cursor track](https://github.com/CapSoftware/Cap/blob/main/crates/recording/src/studio_recording.rs#L4516-L4536). Only the presence of that companion is checked.
+
+This deliberately skips some real screen recordings, including those without either companion. Ambiguous paths, blank projects, camera-only and audio-only captures, unfinished writes, loose original files and fragmented media such as `.m4s` cannot be recovered here. Open these projects in Cap and export a playable MP4. For an original over the archived media limit, extract the whole project and choose its folder.
 
 ## Other exports and companion files
 
@@ -72,4 +84,4 @@ Metadata is limited to 4 MiB per companion and 32 MiB per selection. CSV reports
 
 ## Verify locally
 
-With the production frontend and server built, Playwright and FFmpeg with H.264 support installed, run `node tests/imports.mjs`. Set `STILLCUT_SCREENSHOTS` to an output folder for visual checks. The test creates temporary MP4, PNG, CSV, JSON, SRT, VTT, TXT, Cap folder and ZIP fixtures. It checks matching, duplicate prevention, cancellation, archive bounds, paths, checksum failures and network isolation without private accounts or real captures.
+With the production frontend and server built, Playwright and FFmpeg with H.264 support installed, run `node tests/imports.mjs`. Set `STILLCUT_SCREENSHOTS` to an output folder for visual checks. The test creates temporary MP4, PNG, CSV, JSON, SRT, VTT, TXT, Cap folder and ZIP fixtures. It checks matching, duplicate prevention, cancellation, archive bounds, paths, checksum failures and network isolation without private accounts or real captures. It also checks that normal imports leave unrendered projects unread, review checks only metadata, and returning to review clears original take selections.

@@ -1,19 +1,21 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { LibraryView } from '../web/src/Library'
 import { readPrefs } from '../web/src/projects'
 import '../web/src/workspace.css'
+import '../web/src/dashboard.css'
 export default { title: 'Library/Local and shared' } satisfies Meta
 function Example({ locked = false }) {
-  const [shared, show] = useState(locked)
+  const [section, show] = useState<ComponentProps<typeof LibraryView>['section']>(locked ? 'remote' : 'local')
   const [action, tell] = useState('')
   const note = (s: string) => () => tell(s)
   return (
     <>
       <LibraryView
         projects={[]}
-        shared={shared}
-        viewShared={show}
+        section={section}
+        viewSection={show}
+        migrate={note('Import from a recorder')}
         prefs={readPrefs()}
         error=""
         localError=""

@@ -46,7 +46,8 @@ await session(async({load,page,click,button,s,size,shot,waitCanvas,runtime})=>{
      errors.push(path+' '+v.id)
    }
  }
- const settled=()=>page.waitForFunction(()=>document.querySelector('.site-top')&&document.querySelector('main')&&document.fonts.status==='loaded')
+ // Public HTML is visible before hydration has connected interactive tools.
+ const settled=()=>page.waitForFunction(()=>document.querySelector('.site-top')&&document.querySelector('main[aria-busy="false"]')&&document.fonts.status==='loaded')
  async function checkLayout(){
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,page.url()+' page overflow')
@@ -95,15 +96,20 @@ await session(async({load,page,click,button,s,size,shot,waitCanvas,runtime})=>{
  console.log('Move, resize, draw, undo, copy and edit a selection')
  await load('/','.site-top')
  await size(390,844)
+ await settled()
  await shot('homepage-phone')
  await click('Menu')
  const nav=page.getByRole('navigation',{name:'Main'})
  await nav.getByText('Docs').click()
+ await page.waitForURL('**/docs')
+ await settled()
  const field=page.getByRole('searchbox',{name:'Search guides'})
  await field.fill('bucket')
  const directory=page.getByRole('navigation',{name:'Guide directory'})
  await directory.getByText('Cloud storage',{exact:true}).waitFor()
  await directory.getByText('Cloud storage',{exact:true}).click()
+ await page.waitForURL('**/docs/storage')
+ await settled()
  await page.locator('.guide-layout').waitFor()
  await checkLayout()
  await shot('storage-phone')

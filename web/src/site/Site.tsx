@@ -154,16 +154,16 @@ export default function Site({page,ready}:{page:string;ready:boolean}){
  return <div className="sc-site">
    <a className="skip" href="#content">Skip to content</a>
    <Header page={page}/>
-   <main id="content">
-     <Suspense fallback={<div className="demoload"><Spinner/></div>}>
+   <Suspense fallback={<main id="content" aria-busy="true" className="demoload"><Spinner/></main>}>
+     <main id="content" aria-busy={!ready}>
        {page==='/'?<Home/>:
         page==='/capture'||page==='/editor'||page==='/sharing'?<Feature path={page}/>:
         page==='/download'?<Downloads/>:
         page==='/help'?<Help/>:page==='/report'?<Report/>:
         page.startsWith('/docs')||page==='/security'||page==='/changelog'?<Guide page={page}/>:
         <Policy page={page} title={pages[page]?.[0]} ready={ready}/>}
-     </Suspense>
-   </main>
+     </main>
+   </Suspense>
    <Footer/>
  </div>
 }

@@ -16,6 +16,7 @@ try{
  await mkdir(dist+'pages',{recursive:true})
  for(const [path,page] of Object.entries(pages)){
    const guide=path.startsWith('/docs')||['/security','/changelog'].includes(path)
+   const pageModule=guide?'Guide':path==='/help'?'Help':path==='/report'?'Report':['/terms','/aup','/privacy'].includes(path)?'Policy':'Site'
    const deps=new Set(),styles=new Set()
    const visit=file=>{
      const chunk=manifest[file]
@@ -25,7 +26,7 @@ try{
      for(const css of chunk.css||[])if(!base.includes('/'+css))styles.add(css)
    }
    for(const [file,{name}] of Object.entries(manifest)){
-     if(name==='Site'||(guide&&name==='Guide'))visit(file)
+     if(name==='Site'||name===pageModule)visit(file)
    }
    if(!styles.size)throw Error('No site styles in the Vite manifest')
    const title=esc(page.title),description=esc(page.description),origin='https://stillcut.invalid'
@@ -45,7 +46,13 @@ try{
    <meta name="twitter:image" content="${origin}/social.png">
    <meta name="twitter:card" content="summary_large_image">
    ${path==='/report'?'<meta name="robots" content="noindex">':''}`
-   const lines=[...styles].map(css=>`<link rel="stylesheet" href="/${css}">`).join('\n')
+   // Start fetching this page's interaction code alongside its styles. The
+   // recorder, media codecs and other routes stay lazy.
+   const scripts=[...deps].map(id=>manifest[id].file).filter(file=>file.endsWith('.js')&&!base.includes('/'+file))
+   const lines=[
+     ...[...styles].map(css=>`<link rel="stylesheet" href="/${css}">`),
+     ...scripts.map(file=>`<link rel="modulepreload" crossorigin href="/${file}">`)
+   ].join('\n')
    const file=path==='/'?'home':path.slice(1).replaceAll('/','-')
    const output=base.replace('<!--stillcut-head-->',seo).replace('</head>',lines+'\n</head>')
      .replace('<div id="root"></div>',()=>`<div id="root">${page.html}</div>`)

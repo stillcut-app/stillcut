@@ -16,7 +16,7 @@ const base = server.resolvedUrls.local[0]
 let browser
 try {
   browser = await chromium.launch({
-    channel: existsSync('/Applications/Google Chrome.app') ? 'chrome' : undefined,
+    channel: process.env.STILLCUT_BROWSER === 'chrome' || existsSync('/Applications/Google Chrome.app') ? 'chrome' : undefined,
     headless: true,
   })
   const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })

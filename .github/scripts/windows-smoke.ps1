@@ -1,5 +1,6 @@
 # Run only through the manually dispatched workflow on a disposable GitHub VM.
-# No capture, screenshots, permissions, synthetic clicks or desktop-wide cleanup.
+# Only the extra, isolated Win32 desktop can receive synthetic input or capture.
+# No host desktop capture, permission prompts or desktop-wide cleanup.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or
@@ -117,7 +118,7 @@ try {
 if ($hashes.Count -ne $payload.Count) { throw 'Incomplete portable ZIP.' }
 Write-Host "Verified the Stillcut $version $arch setup and portable ZIP."
 
-function Start-StillcutFixture([string]$File, [string]$Arguments = '') {
+function New-StillcutStartInfo([string]$File, [string]$Arguments = '') {
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $File
     $info.Arguments = $Arguments
@@ -134,7 +135,11 @@ function Start-StillcutFixture([string]$File, [string]$Arguments = '') {
     }
     $info.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER'] = $webProfile
     $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--force-renderer-accessibility'
-    return [Diagnostics.Process]::Start($info)
+    return $info
+}
+
+function Start-StillcutFixture([string]$File, [string]$Arguments = '') {
+    return [Diagnostics.Process]::Start((New-StillcutStartInfo $File $Arguments))
 }
 
 function Invoke-StillcutSetup([string]$File, [string]$Arguments) {
@@ -275,6 +280,14 @@ $child = Get-CimInstance -ClassName Win32_Process -Property ProcessId -Filter "N
 if (@($child).Count -ne 1 -or -not $child) { throw 'The installer did not relaunch one Stillcut instance.' }
 Assert-StillcutWindow ([Diagnostics.Process]::GetProcessById($child.ProcessId))
 
+# Exercise the exact installed copy after reinstall. An unavailable interactive
+# session can skip the isolated desktop, never a failed capture after it starts.
+. "$PSScriptRoot\windows-capture.ps1"
+$coverageFailure = $null
+try { Invoke-StillcutCapture }
+catch { $coverageFailure = $_ }
+Assert-StillcutData
+
 $null = Invoke-StillcutSetup $uninstall '/S'
 # NSIS hands off to a temporary copy so it can remove its own executable.
 $deadline = [DateTime]::UtcNow.AddSeconds(45)
@@ -287,3 +300,4 @@ foreach ($path in $removed) {
 }
 Assert-StillcutData
 Write-Host 'Fresh install, passive reinstall, restart, uninstall and user data retention passed.'
+if ($coverageFailure) { throw $coverageFailure }

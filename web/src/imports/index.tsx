@@ -20,6 +20,7 @@ import { Dialog, ErrorText, IconButton, Options, Spinner, Toggle } from '../ui'
 import { fmtBytes } from '../platform'
 import { listProjects } from '../projects'
 import { accept, catalog, type Batch, type Entry } from './catalog'
+import { reviewOriginals } from './originals'
 import { saveEntry, type Progress, type Result } from './save'
 import { plain, type Provider } from './sidecars'
 import { extend, initialSelection, release, type Input, type Selection } from './sources'
@@ -38,8 +39,8 @@ const providers = {
   cap: {
     name: 'Cap',
     title: 'Bring your Cap projects',
-    hint: 'Choose exported files or a folder of .cap projects containing rendered videos.',
-    more: 'Export a finished video in Cap first. Include SRT or VTT for editable captions. Stillcut skips raw tracks and private cuts. If your video already shows captions, turn off “Add captions to timeline” at review.',
+    hint: 'Choose exported videos, a Cap project folder or a ZIP. You can review unfinished recordings separately.',
+    more: 'Export a finished video in Cap to keep your edits and masks. Include SRT or VTT for editable captions. When a project has no render, you can separately review eligible unedited screen takes. Nothing is selected in that review until you choose it.',
   },
   other: {
     name: 'Other',
@@ -88,6 +89,7 @@ function Notes({ batch }: { batch: Batch }) {
 function summaryOf(item: Entry) {
   const { extras, file } = item
   const notes = [fmtBytes(file.size)]
+  if (item.original) return 'Original screen track · ' + notes[0]
   if (extras.cues?.length) notes.push(plural(extras.cues.length, 'caption'))
   if (extras.transcript) notes.push('Transcript')
   if (extras.tags?.length) notes.push(plural(extras.tags.length, 'tag'))
@@ -98,12 +100,12 @@ function summaryOf(item: Entry) {
 
 function ItemList({
   items,
-  excluded,
+  selected,
   onChange,
   results,
 }: {
   items: Entry[]
-  excluded: Set<Input>
+  selected: (file: Input) => boolean
   onChange: (file: Input) => void
   results?: Map<Input, Result>
 }) {
@@ -120,10 +122,12 @@ function ItemList({
       >
         {items.slice(first, first + pageSize).map((item, i) => {
           const { file, name, title, video } = item
-          const archivePath =
+          const displayPath =
             'archive' in file
               ? file.archive + ' / ' + plain(file.webkitRelativePath.split('/').slice(1).join(' / '), 512)
-              : ''
+              : item.original
+                ? plain(file.webkitRelativePath.split('/').join(' / '), 512)
+                : ''
           const result = results?.get(file)
           const state = result?.state
           const note = result && 'note' in result && result.note
@@ -137,13 +141,19 @@ function ItemList({
                   ? 'Import failed'
                   : 'Not imported'
           return (
-            <div role="listitem" key={first + i} data-result={state}>
-              <label className="im-row" title={archivePath || name}>
+            <div
+              role="listitem"
+              key={first + i}
+              data-result={state}
+              data-original={item.original || undefined}
+            >
+              <label className="im-row" title={displayPath || name}>
                 {!results ? (
                   <input
                     type="checkbox"
-                    checked={!excluded.has(file)}
+                    checked={selected(file)}
                     aria-label={'Include ' + title}
+                    aria-description={item.original ? displayPath : undefined}
                     onChange={() => onChange(file)}
                   />
                 ) : state === 'saved' ? (
@@ -160,7 +170,7 @@ function ItemList({
                 </span>
                 <span>
                   <strong>{title}</strong>
-                  {archivePath && <small className="im-path">{archivePath}</small>}
+                  {displayPath && <small className="im-path">{displayPath}</small>}
                   <small>{detail}</small>
                   {note && <small className="im-note">{note}</small>}
                 </span>
@@ -191,6 +201,8 @@ export default function Migration({ close, finished }: Props) {
   const [provider, setProvider] = useState<Provider>('loom')
   const [batch, setBatch] = useState<Batch>(empty)
   const [excluded, setExcluded] = useState(new Set<Input>())
+  const [originals, setOriginals] = useState<Batch>()
+  const [confirmed, setConfirmed] = useState(new Set<Input>())
   const [captions, setCaptions] = useState(true)
   const [skipDuplicates, setSkipDuplicates] = useState(true)
   const [error, setError] = useState('')
@@ -210,7 +222,14 @@ export default function Migration({ close, finished }: Props) {
   const panel = useRef<HTMLDivElement>(null)
   const [folders] = useState(() => 'webkitdirectory' in document.createElement('input'))
   const active = stage === 'reading' || stage === 'saving'
-  const queue = useMemo(() => batch.items.filter(item => !excluded.has(item.file)), [batch.items, excluded])
+  const visible = originals ?? batch
+  const queue = useMemo(
+    () =>
+      originals
+        ? originals.items.filter(item => confirmed.has(item.file))
+        : batch.items.filter(item => !excluded.has(item.file)),
+    [originals, confirmed, batch, excluded],
+  )
   const count = queue.length
   const timed = queue.some(item => item.extras.cues?.length)
   const bytes = useMemo(() => queue.reduce((sum, item) => sum + item.file.size, 0), [queue])
@@ -225,6 +244,7 @@ export default function Migration({ close, finished }: Props) {
   )
   useEffect(() => {
     if (stage === 'choose') return
+    panel.current?.scrollTo(0, 0)
     panel.current?.focus({ preventScroll: true })
     if (stage !== 'saving') return
     const warn = (event: BeforeUnloadEvent) => {
@@ -233,9 +253,15 @@ export default function Migration({ close, finished }: Props) {
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [stage])
+  }, [stage, originals])
   const finish = () => (imported ? finished(imported) : close())
   function reset() {
+    if (originals) {
+      setOriginals(undefined)
+      setConfirmed(new Set())
+      setError('')
+      return
+    }
     release(selection.current)
     selection.current = initialSelection()
     setBatch(empty())
@@ -248,7 +274,7 @@ export default function Migration({ close, finished }: Props) {
     work.current?.abort()
   }
   async function review(newFiles: File[]) {
-    if (!newFiles.length || work.current) return
+    if (!newFiles.length || work.current || originals || stage === 'summary') return
     const previous = selection.current
     let input: Selection | undefined
     const task = new AbortController()
@@ -277,6 +303,28 @@ export default function Migration({ close, finished }: Props) {
       work.current = null
     }
   }
+  async function reviewTakes() {
+    if (!batch.unrendered || work.current || originals) return
+    const task = new AbortController()
+    work.current = task
+    setError('')
+    setReading('Checking Cap recording metadata')
+    setStopping(false)
+    setStage('reading')
+    try {
+      const data = await reviewOriginals(batch.unrendered, task.signal, (done, total) =>
+        setReading(done + ' of ' + plural(total, 'Cap project')),
+      )
+      task.signal.throwIfAborted()
+      setConfirmed(new Set())
+      setOriginals(data)
+    } catch {
+      if (!task.signal.aborted) setError('Couldn’t read these projects. Try an exported MP4.')
+    } finally {
+      work.current = null
+      setStage('review')
+    }
+  }
   function change(event: ChangeEvent<HTMLInputElement>) {
     const input = Array.from(event.currentTarget.files || [])
     event.currentTarget.value = ''
@@ -286,7 +334,7 @@ export default function Migration({ close, finished }: Props) {
     event.stopPropagation()
     event.preventDefault()
     setDrag(false)
-    if (active || stage === 'summary') return
+    if (active || stage === 'summary' || originals) return
     if (!event.dataTransfer.files.length) {
       setError('Choose local files. Stillcut doesn’t fetch shared links.')
       return
@@ -302,10 +350,11 @@ export default function Migration({ close, finished }: Props) {
     void review(Array.from(event.dataTransfer.files))
   }
   function toggle(file: Input) {
-    const next = new Set(excluded)
+    const next = new Set(originals ? confirmed : excluded)
     if (next.has(file)) next.delete(file)
     else next.add(file)
-    setExcluded(next)
+    if (originals) setConfirmed(next)
+    else setExcluded(next)
   }
 
   async function save() {
@@ -531,14 +580,18 @@ export default function Migration({ close, finished }: Props) {
             {stage === 'review' ? (
               <div className="im-heading">
                 <div>
-                  <h3>
-                    {batch.items.length
-                      ? count + ' of ' + batch.items.length + ' selected'
-                      : 'No media found'}
+                  <h3 role="status">
+                    {visible.items.length
+                      ? count + ' of ' + visible.items.length + ' selected'
+                      : originals
+                        ? 'No confirmed screen takes'
+                        : batch.unrendered
+                          ? 'No rendered videos'
+                          : 'No media found'}
                   </h3>
                   {count > 0 && <small>{fmtBytes(bytes)} of media</small>}
                 </div>
-                {!!batch.items.length && (
+                {!originals && !!batch.items.length && (
                   <button
                     className="link"
                     type="button"
@@ -560,16 +613,43 @@ export default function Migration({ close, finished }: Props) {
                 <p>{summary}</p>
               </div>
             )}
-            {!!batch.items.length && (
+            {stage === 'review' && originals && !!originals.items.length && (
+              <section className="im-originals im-caution">
+                <CircleAlert size={18} aria-hidden />
+                <div>
+                  <strong>Unedited originals</strong>
+                  <p>
+                    Cap’s cuts and masks are missing. Private details may be visible. Choose each screen take
+                    to save separately on this device. No separate audio or camera tracks are included.
+                  </p>
+                </div>
+              </section>
+            )}
+            {!!visible.items.length && (
               <ItemList
-                key={stage}
-                items={stage === 'review' ? batch.items : queue}
-                excluded={excluded}
+                key={stage + (originals ? '-originals' : '')}
+                items={stage === 'review' ? visible.items : queue}
+                selected={file => (originals ? confirmed.has(file) : !excluded.has(file))}
                 onChange={toggle}
                 results={stage === 'summary' ? results : undefined}
               />
             )}
-            <Notes batch={batch} />
+            {stage === 'review' && !originals && batch.unrendered && (
+              <section className="im-originals">
+                <FolderOpen size={18} aria-hidden />
+                <div>
+                  <strong>{plural(batch.unrendered.projects.length, 'Cap project')} without a render</strong>
+                  <p>
+                    Original screen takes may reveal trimmed or masked content. Check recording metadata to
+                    review them in a separate, local import.
+                  </p>
+                  <button type="button" className="link" onClick={reviewTakes}>
+                    Review unedited takes <ArrowRight size={14} aria-hidden />
+                  </button>
+                </div>
+              </section>
+            )}
+            <Notes batch={visible} />
             {stage === 'review' && (
               <>
                 {!!count && (
@@ -609,11 +689,18 @@ export default function Migration({ close, finished }: Props) {
             <ArrowLeft size={15} />
             Back
           </button>
-          <button type="button" className="btn" onClick={() => files.current?.click()}>
-            Add files
-          </button>
+          {!originals && (
+            <button type="button" className="btn" onClick={() => files.current?.click()}>
+              Add files
+            </button>
+          )}
           <button type="button" className="btn primary" disabled={!count} onClick={save}>
-            Import{count ? ' ' + count : ''} <ArrowRight size={15} />
+            {originals
+              ? count
+                ? 'Import ' + plural(count, 'original')
+                : 'Import originals'
+              : 'Import' + (count ? ' ' + count : '')}
+            <ArrowRight size={15} />
           </button>
         </div>
       ) : stage === 'summary' ? (

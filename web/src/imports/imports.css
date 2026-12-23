@@ -166,6 +166,44 @@
 .sc-migration .im-heading .link {
   min-height: 34px;
 }
+.sc-migration .im-originals {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--wash) 60%, var(--card));
+  font-size: 13px;
+}
+.sc-migration .im-originals > svg {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+.sc-migration .im-originals strong {
+  color: var(--ink);
+  font-weight: 560;
+}
+.sc-migration .im-originals p {
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.sc-migration .im-originals .link {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 0 -5px;
+  text-align: left;
+}
+.sc-migration .im-caution {
+  background: color-mix(in srgb, var(--warning) 9%, var(--card));
+}
+.sc-migration .im-caution > svg {
+  color: var(--warning);
+}
 .sc-migration .im-finished p {
   margin-top: 5px;
 }
@@ -221,6 +259,10 @@
   line-height: 1.5;
   color: var(--muted);
   unicode-bidi: isolate;
+}
+.sc-migration [data-original] .im-row :is(strong, .im-path) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .sc-migration .im-symbol {
   display: grid;
