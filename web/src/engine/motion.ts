@@ -191,8 +191,9 @@ export async function encode(
           encoder = new AudioSampleSource({ codec: audioCodec, bitrate: audioBitrate })
           output.addAudioTrack(encoder)
         } else {
-          encoder = await (await import('./weak-audio')).opusWriter(audioBitrate, signal)
-          output.addAudioTrack(encoder.source)
+          const opus = await (await import('./weak-audio')).opusWriter(audioBitrate, signal)
+          encoder = opus
+          output.addAudioTrack(opus.source)
         }
         audio = soundtrack(project, tracks, epoch, signal, compatibility)
       }

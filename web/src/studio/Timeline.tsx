@@ -209,7 +209,7 @@ function Transport({ clock, stepFrame, toggle, total }: Player) {
     </div>
   )
 }
-function Playhead({ clock, seek, total, width }: Omit<Player, 'toggle'>&{width:number}) {
+function Playhead({ clock, seek, total, width }: Pick<TimelineProps, 'clock' | 'seek'> & {total:number; width:number}) {
   const head=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
     const node=head.current!
