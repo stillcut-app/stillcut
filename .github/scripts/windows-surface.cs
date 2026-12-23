@@ -1,6 +1,6 @@
 // Built in memory by Windows PowerShell on the disposable hosted VM.
-// No input, screen reads or capture on the inherited desktop. The private
-// desktop contains one borderless color chart and one verified package.
+// This job reserves the disposable VM display for a full-screen test card.
+// It never runs in local builds, on self-hosted workers or with a GH token.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -76,22 +76,23 @@ public sealed class StillcutSurface {
         return frames;
     }
 
-    readonly string name = "StillcutTest-" + Guid.NewGuid().ToString("N");
+    const string name = "Default";
     IntPtr desktop, job, window;
     Process app;
     Form form;
     int w, h;
     bool flip;
     string phase = "chart";
-    string diagnostic;
 
     void Phase(string step) {
         phase = step;
-        Console.WriteLine("Private Stillcut fixture: " + phase);
+        Console.WriteLine("Stillcut fixture: " + phase);
     }
 
     public static string Run(ProcessStartInfo start, string projects, bool video) {
-        if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
+        if (Environment.GetEnvironmentVariable("STILLCUT_GUEST_SURFACE") != "disposable-chart" ||
+            Environment.GetEnvironmentVariable("GH_TOKEN") != null ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
             Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME") != "workflow_dispatch" ||
             Environment.GetEnvironmentVariable("GITHUB_REF") != "refs/heads/" + Environment.GetEnvironmentVariable("DEFAULT_BRANCH") ||
@@ -102,13 +103,12 @@ public sealed class StillcutSurface {
         var host = new StillcutSurface();
         string skip = null;
         Exception failure = null;
-        // A new thread has no HWNDs or hooks and can bind to a private desktop.
+        // Isolate the chart on its own DPI-aware UI thread.
         var thread = new Thread(delegate() {
             try { skip = host.Exercise(start, projects, video); }
             catch (Exception e) { failure = e; }
         });
-        // Avoid an STA's hidden OLE window before SetThreadDesktop. We query
-        // UI Automation only on the separate app, never on this form.
+        // Query UI Automation only on the verified Stillcut process.
         thread.SetApartmentState(ApartmentState.MTA);
         thread.Start();
         thread.Join();
@@ -118,15 +118,13 @@ public sealed class StillcutSurface {
     }
 
     string Exercise(ProcessStartInfo start, string projects, bool video) {
-        IntPtr original = OpenInputDesktop(0, false, 0x101);
-        if (original == IntPtr.Zero) return "input desktop unavailable";
+        // WebView2 can reject an alternate Win32 desktop on Server 2025
+        // (0x80070578). Use the disposable VM as the isolation boundary.
+        desktop = OpenInputDesktop(0, false, 0x41); // read and enumerate only
+        if (desktop == IntPtr.Zero) return "input desktop unavailable";
         try {
-            if (ObjectName(original) != "Default") return "locked or nonstandard window station";
-            desktop = CreateDesktop(name, null, IntPtr.Zero, 0, 0x1c7, IntPtr.Zero);
-            if (desktop == IntPtr.Zero || !SetThreadDesktop(desktop) ||
-                ObjectName(GetThreadDesktop(GetCurrentThreadId())) != name || !SwitchDesktop(desktop))
-                return "cannot isolate the input desktop";
-            if (!SpinWait.SpinUntil(IsActive, 2000)) return "private desktop did not activate";
+            if (ObjectName(desktop) != name || ObjectName(GetThreadDesktop(GetCurrentThreadId())) != name)
+                return "locked or nonstandard window station";
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero || GetSystemMetrics(80) != 1)
                 return "no single DPI-aware synthetic display";
             w = GetSystemMetrics(0);
@@ -141,7 +139,7 @@ public sealed class StillcutSurface {
                 form.Paint += delegate(object sender, PaintEventArgs e) { Draw(e.Graphics, w, h, flip); };
                 form.Show();
                 form.Activate();
-                if (!Wait(4000, ChartVisible)) return "the private display cannot render the reference chart";
+                if (!Wait(4000, ChartVisible)) return "the guest display cannot render the reference chart";
                 Phase("launch installed application");
                 StartInstalled(start);
                 if (!Wait(45000, WelcomeVisible))
@@ -152,6 +150,11 @@ public sealed class StillcutSurface {
                 if (!Wait(10000, SkipSetup) || !Wait(15000, RecorderReady))
                     throw new Exception("The recorder did not open after setup.");
                 Pause(500);
+                // Refuse to capture if the expected chart has been covered.
+                for (int i = 0; i < 4; i++) {
+                    if (!Near(Pixel(form.Handle, i%2 == 0 ? 32 : w-32, i/2 == 0 ? 64 : h-96), i, 8))
+                        throw new Exception("The guest display no longer shows the reference chart.");
+                }
                 Phase("open area picker");
                 KeysTo(window, 0x11, 0x10, 0x32); // Ctrl+Shift+2
                 if (!Wait(18000, AreaVisible)) throw new Exception("Area selector did not render.");
@@ -199,16 +202,13 @@ public sealed class StillcutSurface {
             }
             return null;
         } finally {
-            // End only our job (including an encoder if the test failed)
-            // before returning to the runner's desktop.
+            // End only our verified app and its encoder, including on failure.
             try {
                 if (job != IntPtr.Zero && (!TerminateJobObject(job, 1) || !SpinWait.SpinUntil(JobEmpty, 5000)))
                     throw new Exception("Could not stop the isolated job.");
-                if (IsActive() && !SwitchDesktop(original)) throw new Exception("Could not restore the hosted desktop.");
             } finally {
                 if (job != IntPtr.Zero) CloseHandle(job);
                 if (app != null) app.Dispose();
-                CloseDesktop(original);
             }
         }
     }
@@ -226,28 +226,16 @@ public sealed class StillcutSurface {
         finally { CloseDesktop(input); }
     }
 
-    void RequirePrivate() {
+    void RequireGuest() {
         if (!IsActive() || ObjectName(GetThreadDesktop(GetCurrentThreadId())) != name)
-            throw new Exception("Private desktop lost focus. Aborting fixture.");
+            throw new Exception("Guest display lost focus. Aborting fixture.");
     }
 
     bool Wait(int ms, Func<bool> test) {
         var timer = Stopwatch.StartNew();
         do {
-            RequirePrivate();
+            RequireGuest();
             if (app != null && app.HasExited) {
-                if (diagnostic != null && File.Exists(diagnostic)) {
-                    // This is the verified package's own stderr inside the
-                    // temporary, token-free profile. Never retain the file.
-                    using (var file = new FileStream(diagnostic, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                    using (var reader = new StreamReader(file)) {
-                        for (int i = 0; i < 8; i++) {
-                            string line = reader.ReadLine();
-                            if (line == null) break;
-                            Console.WriteLine("Stillcut process: " + line.Substring(0, Math.Min(240, line.Length)));
-                        }
-                    }
-                }
                 throw new Exception("Stillcut exited during " + phase +
                     " (exit code 0x" + app.ExitCode.ToString("X8") + ").");
             }
@@ -272,7 +260,7 @@ public sealed class StillcutSurface {
     }
 
     Color Pixel(IntPtr expected, int x, int y) {
-        RequirePrivate();
+        RequireGuest();
         if (GetAncestor(WindowFromPoint(new Point(x, y)), 2) != expected) return Color.Empty;
         IntPtr dc = GetDC(IntPtr.Zero);
         if (dc == IntPtr.Zero) return Color.Empty;
@@ -350,7 +338,7 @@ public sealed class StillcutSurface {
     }
 
     void Move(int x, int y) {
-        RequirePrivate();
+        RequireGuest();
         if (GetForegroundWindow() != window || GetAncestor(WindowFromPoint(new Point(x, y)), 2) != window ||
             !SetCursorPos(x, y)) throw new Exception("Area selection is outside the verified window.");
         Pause(150);
@@ -369,8 +357,8 @@ public sealed class StillcutSurface {
     }
 
     void Send(IntPtr target, Input[] input) {
-        RequirePrivate();
-        // Verify the exact HWND is on our private desktop. An external
+        RequireGuest();
+        // Verify the exact HWND is on our guest display. An external
         // process's thread desktop handle may not be readable here.
         bool present = false;
         if (!EnumDesktopWindows(desktop, delegate(IntPtr hwnd, IntPtr param) {
@@ -389,7 +377,7 @@ public sealed class StillcutSurface {
     }
 
     void StartInstalled(ProcessStartInfo start) {
-        RequirePrivate();
+        RequireGuest();
         job = CreateJobObject(IntPtr.Zero, null);
         var limits = new Limits { flags = 0x2000 }; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(Limits))))
@@ -401,38 +389,11 @@ public sealed class StillcutSurface {
         IntPtr env = Marshal.StringToHGlobalUni(String.Join("\0", entries) + "\0");
         ProcessInfo pi;
         try {
-            // Only the two fresh fixture files may be inherited. No terminal,
-            // workflow handles or standard streams from the runner.
-            string scratch = Path.GetDirectoryName(start.EnvironmentVariables["WEBVIEW2_USER_DATA_FOLDER"]);
-            diagnostic = Path.Combine(scratch, "startup.log");
-            using (var empty = File.Open(Path.Combine(scratch,"stdin"), FileMode.CreateNew,
-                FileAccess.ReadWrite, FileShare.Read | FileShare.Inheritable))
-            using (var log = File.Open(diagnostic, FileMode.CreateNew, FileAccess.Write,
-                FileShare.ReadWrite | FileShare.Inheritable)) {
-                si.flags = 0x100; // STARTF_USESTDHANDLES
-                si.input = empty.SafeFileHandle.DangerousGetHandle();
-                si.output = si.error = log.SafeFileHandle.DangerousGetHandle();
-                IntPtr length = IntPtr.Zero;
-                InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref length);
-                si.attributes = Marshal.AllocHGlobal(length);
-                IntPtr files = Marshal.AllocHGlobal(2 * IntPtr.Size);
-                bool initialized = false;
-                try {
-                    Marshal.WriteIntPtr(files, si.input);
-                    Marshal.WriteIntPtr(files, IntPtr.Size, si.output);
-                    initialized = InitializeProcThreadAttributeList(si.attributes, 1, 0, ref length);
-                    if (!initialized || !UpdateProcThreadAttribute(si.attributes, 0, new IntPtr(0x20002),
-                        files, new IntPtr(2 * IntPtr.Size), IntPtr.Zero, IntPtr.Zero))
-                        throw new Exception("Could not isolate fixture streams.");
-                    if (!CreateProcess(start.FileName, new StringBuilder("\"" + start.FileName + "\""),
-                        IntPtr.Zero, IntPtr.Zero, true, 0x80404, env, start.WorkingDirectory, ref si, out pi))
-                        throw new Exception("Cannot launch Stillcut on the private desktop.");
-                } finally {
-                    if (initialized) DeleteProcThreadAttributeList(si.attributes);
-                    Marshal.FreeHGlobal(si.attributes);
-                    Marshal.FreeHGlobal(files);
-                }
-            }
+            // Explicit desktop, sanitized environment, no inherited handles,
+            // suspended until we own the entire child tree.
+            if (!CreateProcess(start.FileName, new StringBuilder("\"" + start.FileName + "\""),
+                IntPtr.Zero, IntPtr.Zero, false, 0x404, env, start.WorkingDirectory, ref si, out pi))
+                throw new Exception("Cannot launch the verified installed app on the guest display.");
         } finally { Marshal.FreeHGlobal(env); }
         try {
             if (!AssignProcessToJobObject(job, pi.process)) {
@@ -444,7 +405,7 @@ public sealed class StillcutSurface {
             // handle, so ExitCode remains available after the app has quit.
             if (app.Handle == IntPtr.Zero) throw new Exception("Cannot retain the app process handle.");
             AllowSetForegroundWindow(pi.pid);
-            if (ResumeThread(pi.thread) != 1) throw new Exception("Could not start the private desktop process.");
+            if (ResumeThread(pi.thread) != 1) throw new Exception("Could not start the guest display process.");
         } finally { CloseHandle(pi.thread); CloseHandle(pi.process); }
     }
 
@@ -473,19 +434,16 @@ public sealed class StillcutSurface {
         public string reserved, desktop, title;
         public int x, y, width, height, cols, rows, fill, flags;
         public short show, reservedBytes;
-        public IntPtr reservedPtr, input, output, error, attributes;
+        public IntPtr reservedPtr, input, output, error;
     }
     [StructLayout(LayoutKind.Sequential)] public struct ProcessInfo {
         public IntPtr process, thread;
         public int pid, tid;
     }
-    [DllImport("user32", CharSet=CharSet.Unicode)] static extern IntPtr CreateDesktop(string n, string dev, IntPtr mode, int flags, int access, IntPtr attrs);
     [DllImport("user32")] static extern IntPtr OpenInputDesktop(int flags, bool inherit, int access);
     [DllImport("user32")] static extern bool CloseDesktop(IntPtr d);
-    [DllImport("user32")] static extern bool SetThreadDesktop(IntPtr d);
     delegate bool WindowVisitor(IntPtr hwnd, IntPtr param);
     [DllImport("user32")] static extern bool EnumDesktopWindows(IntPtr d, WindowVisitor visitor, IntPtr param);
-    [DllImport("user32")] static extern bool SwitchDesktop(IntPtr d);
     [DllImport("user32")] static extern IntPtr GetThreadDesktop(uint id);
     [DllImport("user32", CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr obj, int index, StringBuilder buf, int size, out int used);
     [DllImport("user32")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
@@ -512,11 +470,6 @@ public sealed class StillcutSurface {
     [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr process, int code);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32")] static extern uint ResumeThread(IntPtr thread);
-    [DllImport("kernel32")] static extern bool InitializeProcThreadAttributeList(IntPtr list, int count,
-        int flags, ref IntPtr bytes);
-    [DllImport("kernel32")] static extern void DeleteProcThreadAttributeList(IntPtr list);
-    [DllImport("kernel32")] static extern bool UpdateProcThreadAttribute(IntPtr list, int flags,
-        IntPtr key, IntPtr value, IntPtr bytes, IntPtr previous, IntPtr returned);
     [DllImport("kernel32", CharSet=CharSet.Unicode)] static extern bool CreateProcess(string file, StringBuilder cmd,
         IntPtr pAttrs, IntPtr tAttrs, bool inherit, int flags, IntPtr env, string cwd, ref Startup si, out ProcessInfo pi);
 }

@@ -102,6 +102,8 @@ jobs:
             }
             Write-Host "$name SHA256 $hash"
           }
-      - name: Verify the installer, rendering and isolated synthetic captures
+      - name: Verify the installer, rendering and captures on the disposable VM
+        env:
+          STILLCUT_GUEST_SURFACE: disposable-chart
         run: |
           & "$env:GITHUB_WORKSPACE\.github\scripts\windows-smoke.ps1"

@@ -1,6 +1,6 @@
 # Run only through the manually dispatched workflow on a disposable GitHub VM.
-# Only the extra, isolated Win32 desktop can receive synthetic input or capture.
-# No host desktop capture, permission prompts or desktop-wide cleanup.
+# Reserve the ephemeral guest display for a verified full-screen color chart.
+# No local runs, permission prompts or desktop-wide cleanup.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or
@@ -291,7 +291,7 @@ if (@($child).Count -ne 1 -or -not $child) { throw 'The installer did not relaun
 Assert-StillcutWindow ([Diagnostics.Process]::GetProcessById($child.ProcessId))
 
 # Exercise the exact installed copy after reinstall. An unavailable interactive
-# session can skip the isolated desktop, never a failed capture after it starts.
+# session can skip the chart test, never a failed capture after it starts.
 . "$PSScriptRoot\windows-capture.ps1"
 $coverageFailure = $null
 try { Invoke-StillcutCapture }

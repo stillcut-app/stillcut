@@ -79,7 +79,8 @@ function Assert-StillcutMotion([string]$Folder, [string]$Clip) {
 }
 
 function Invoke-StillcutCapture {
-    if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+    if ($env:STILLCUT_GUEST_SURFACE -cne 'disposable-chart' -or
+        $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
         $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:RUNNER_OS -cne 'Windows' -or
         $env:GITHUB_REF -cne "refs/heads/$env:DEFAULT_BRANCH" -or $env:GH_TOKEN -or
         $env:PACKAGE_ARCH -cnotmatch '\A(x64|arm64)\z' -or
