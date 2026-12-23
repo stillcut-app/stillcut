@@ -2,7 +2,7 @@
 //! recording output rotates. Never forward a live or unfinished movie.
 use super::{
     Options, Target,
-    mac::{Prepared, Terminal},
+    mac::{Prepared, Terminal, stream_error_message},
     replay::Chunk,
     stitch,
 };
@@ -108,6 +108,7 @@ pub(super) struct Driver {
     index: u64,
     origin: Instant,
     stopped: Arc<AtomicBool>,
+    stream_error: Arc<OnceLock<SCError>>,
     flushing: bool,
 }
 
@@ -121,7 +122,8 @@ impl Driver {
                 && !opts.track_cursor,
             "Choose a display for instant replay without camera or pointer tracking."
         );
-        let mut stream = Prepared::new(opts)?.stream;
+        let prepared = Prepared::new(opts)?;
+        let mut stream = prepared.stream;
         // screencapturekit stops capture on removal of its last sink.
         // Keep a status-only screen sink attached across all rotations.
         // It never locks, copies, stores, or draws a pixel buffer.
@@ -144,11 +146,15 @@ impl Driver {
             index: 0,
             origin: Instant::now(),
             stopped,
+            stream_error: prepared.stream_error,
             flushing: false,
         };
-        driver.stream.start_capture().context(
-            "Could not start instant replay. Check macOS recording permissions or lower the resolution.",
-        )?;
+        if let Err(error) = driver.stream.start_capture() {
+            bail!(
+                "{}",
+                stream_error_message(driver.stream_error.get().unwrap_or(&error))
+            );
+        }
         driver.origin = Instant::now();
         Ok(driver)
     }
@@ -158,6 +164,17 @@ impl Driver {
     }
 
     pub(super) fn poll(&mut self, flush: bool) -> Result<Vec<Chunk>> {
+        if let Some(error) = self.stream_error.get() {
+            bail!("{}", stream_error_message(error));
+        }
+        self.rotate(flush).map_err(|error| {
+            self.stream_error
+                .get()
+                .map_or(error, |cause| anyhow::anyhow!(stream_error_message(cause)))
+        })
+    }
+
+    fn rotate(&mut self, flush: bool) -> Result<Vec<Chunk>> {
         ensure!(
             !self.stopped.load(Ordering::Acquire),
             "The display stream stopped."

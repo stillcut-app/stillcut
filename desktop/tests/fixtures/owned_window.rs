@@ -161,8 +161,10 @@ pub(crate) async fn smoke_start_recording(app: AppHandle) -> crate::Cmd<()> {
         thread::Builder::new()
             .name("stillcut-test-panel".into())
             .spawn(move || {
-                for step in 0..360 {
-                    if !host.state::<Recorder>().active() || panel.paint(step % 42).is_err() {
+                // The recorder can be paused for longer than a take. The
+                // isolated harness owns the overall timeout for this process.
+                for step in (0..42).cycle() {
+                    if !host.state::<Recorder>().active() || panel.paint(step).is_err() {
                         break;
                     }
                     thread::sleep(Duration::from_millis(50));

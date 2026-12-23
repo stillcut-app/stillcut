@@ -123,10 +123,11 @@ struct Timeline {
     cursor: pointer::Path,
     seconds: f64,
     bytes: u64,
-    source_ended: bool,
+    source_notice: Option<&'static str>,
 }
 
-const SOURCE_STOPPED: &str = "The capture source stopped. Review the recording before sharing.";
+pub(super) const SOURCE_STOPPED: &str =
+    "The capture source stopped. Review the recording before sharing.";
 
 // Keep space for the final MP4 tables and in-flight frames. A fixed MiB
 // alone is easily exhausted by 4K footage before the next watchdog tick.
@@ -192,7 +193,7 @@ impl Timeline {
             cursor: pointer::Path::default(),
             seconds: 0.,
             bytes: 0,
-            source_ended: false,
+            source_notice: None,
         }
     }
 
@@ -231,17 +232,23 @@ impl Timeline {
         };
         // A camera or display can disappear immediately before a manual
         // stop/pause, between watchdog ticks. Never publish that take.
-        self.source_ended |= section.writer.ended();
+        if section.writer.ended() {
+            self.source_notice.get_or_insert(SOURCE_STOPPED);
+        }
         let elapsed = section.writer.started.elapsed().as_secs_f64();
         self.sections.push(section.path.clone());
         #[cfg(not(target_os = "macos"))]
         let (duration, output_ended) = section.writer.finish()?;
         #[cfg(not(target_os = "macos"))]
-        {
-            self.source_ended |= output_ended;
+        if output_ended {
+            self.source_notice.get_or_insert(SOURCE_STOPPED);
         }
         #[cfg(target_os = "macos")]
-        let (duration, camera) = section.writer.finish()?;
+        let (duration, camera) = {
+            let finished = section.writer.finish()?;
+            self.source_notice = finished.notice.or(self.source_notice);
+            (finished.duration, finished.camera)
+        };
         let size = fs::metadata(&section.path)?.len();
         ensure!(size > 128, "No video was recorded. Try a longer capture.");
         let duration = if duration.is_finite() && duration > 0. {
@@ -262,7 +269,7 @@ impl Timeline {
             self.camera.push(clip);
         } else if self.opts.overlay.is_some() {
             // A sidecar failure still leaves the complete screen recording.
-            self.source_ended = true;
+            self.source_notice.get_or_insert(SOURCE_STOPPED);
         }
         // Reconcile the timer with the OS writer. Never interpolate movement
         // across a pause, even if the pointer was visible on both sides.
@@ -340,8 +347,9 @@ impl Timeline {
                     self.opts.max_bytes,
                 )
             })
-            .or(interrupted)
-            .or_else(|| self.source_ended.then_some(SOURCE_STOPPED));
+            // The final writer callback may explain a generic watchdog stop.
+            .or(self.source_notice)
+            .or(interrupted);
         Ok(ResultFile {
             path,
             duration: self.seconds,
@@ -498,7 +506,7 @@ fn run(
                         timeline.opts.max_seconds,
                         timeline.opts.max_bytes,
                         0,
-                        timeline.source_ended,
+                        timeline.source_notice.is_some(),
                     ) {
                         break Ok(reason);
                     }

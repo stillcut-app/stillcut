@@ -731,7 +731,23 @@ struct WriterStart {
     sealed: bool,
 }
 
-fn stream_error_message(error: &SCError) -> String {
+const NEED_SPACE: &str =
+    "There isn’t enough free space to record. Free up disk space and try again.";
+const STORAGE_STOP: &str =
+    "macOS stopped recording because disk space is low. Review the saved clip before sharing.";
+
+fn stream_notice(error: Option<&SCError>, sealed: bool) -> Result<Option<&'static str>> {
+    if error.and_then(SCError::stream_error_code) != Some(SCStreamErrorCode::InsufficientStorage) {
+        // A failure can arrive after the final watchdog poll, during Stop.
+        // Even a playable file needs review if the stream ended unexpectedly.
+        return Ok((sealed && error.is_some()).then_some(super::session::SOURCE_STOPPED));
+    }
+    // Only the writer's successful terminal callback can promise a saved clip.
+    ensure!(sealed, NEED_SPACE);
+    Ok(Some(STORAGE_STOP))
+}
+
+pub(super) fn stream_error_message(error: &SCError) -> String {
     use SCStreamErrorCode::*;
     match error.stream_error_code() {
         Some(UserStopped) => CANCELLED.into(),
@@ -739,8 +755,8 @@ fn stream_error_message(error: &SCError) -> String {
         Some(FailedToStartMicrophoneCapture) => "macOS couldn’t start the microphone. Check Microphone access or record without it.".into(),
         Some(FailedToStartAudioCapture) => "macOS couldn’t start system audio. Check Screen & System Audio Recording access or turn off system audio.".into(),
         Some(NoCaptureSource | NoDisplayList | NoWindowList) => "The selected source is no longer available. Choose another window or display.".into(),
-        Some(InsufficientStorage) => "There isn’t enough free space to record. Free up disk space and try again.".into(),
-        _ => format!("macOS couldn’t start the screen recording. {error}"),
+        Some(InsufficientStorage) => NEED_SPACE.into(),
+        _ => "macOS couldn’t record this source. Choose another source or try a lower frame rate.".into(),
     }
 }
 
@@ -750,7 +766,7 @@ fn stream_error_message(error: &SCError) -> String {
 fn wait_for_writer(
     begun: &mpsc::Receiver<Instant>,
     terminal: &Terminal,
-    stream_error: &OnceLock<String>,
+    stream_error: &OnceLock<SCError>,
     limit: Duration,
 ) -> Result<WriterStart> {
     let wait = Instant::now();
@@ -758,14 +774,18 @@ fn wait_for_writer(
     loop {
         started = started.or_else(|| begun.try_recv().ok());
         match terminal.try_recv() {
-            Ok(Err(message)) => bail!("macOS couldn’t start writing this recording. {message}"),
+            Ok(Err(message)) => {
+                stream_notice(stream_error.get(), false)?;
+                bail!("macOS couldn’t start writing this recording. {message}")
+            }
             Ok(Ok(())) => {
                 // A very quick stop from Control Center can seal the file
                 // before the stream's start completion reaches this worker.
                 // Preserve it for review through the normal interrupted path.
-                let time = started
-                    .or_else(|| begun.try_recv().ok())
-                    .context("The recording ended before it started. Choose the source again.")?;
+                let Some(time) = started.or_else(|| begun.try_recv().ok()) else {
+                    stream_notice(stream_error.get(), false)?;
+                    bail!("The recording ended before it started. Choose the source again.");
+                };
                 return Ok(WriterStart { time, sealed: true });
             }
             Err(mpsc::TryRecvError::Disconnected) => bail!("The macOS recorder disconnected."),
@@ -778,7 +798,7 @@ fn wait_for_writer(
             });
         }
         if let Some(reason) = stream_error.get() {
-            bail!("{reason}");
+            bail!("{}", stream_error_message(reason));
         }
         let remaining = limit.saturating_sub(wait.elapsed());
         ensure!(
@@ -826,7 +846,7 @@ fn seal_writer(
 /// and instant replay. A replay keeps this stream for its entire lifetime.
 pub(super) struct Prepared {
     pub(super) stream: SCStream,
-    stream_error: Arc<OnceLock<String>>,
+    pub(super) stream_error: Arc<OnceLock<SCError>>,
     anchor: Anchor,
     frame: Bounds,
     display: Bounds,
@@ -838,13 +858,19 @@ pub(super) struct Driver {
     pub(super) anchor: Anchor,
     pub(super) started: std::time::Instant,
     stream: SCStream,
-    stream_error: Arc<OnceLock<String>>,
+    stream_error: Arc<OnceLock<SCError>>,
     output: SCRecordingOutput,
     camera: Option<mac_camera::Recording>,
     terminal: Terminal,
     status: Option<Result<(), String>>,
     frame: Bounds,
     display: Bounds,
+}
+
+pub(super) struct FinishedSegment {
+    pub(super) duration: f64,
+    pub(super) camera: Option<mac_camera::Clip>,
+    pub(super) notice: Option<&'static str>,
 }
 
 impl Prepared {
@@ -910,7 +936,7 @@ impl Prepared {
         let stream_error = Arc::new(OnceLock::new());
         let failure = Arc::clone(&stream_error);
         let delegate = StreamCallbacks::new().on_error(move |error| {
-            let _ = failure.set(stream_error_message(&error));
+            let _ = failure.set(error);
         });
         let stream = SCStream::new_with_delegate(&src.filter, &cfg, delegate)?;
         Ok(Self {
@@ -989,7 +1015,7 @@ impl Driver {
             let reason = recording
                 .stream_error
                 .get()
-                .cloned()
+                .map(stream_error_message)
                 .unwrap_or_else(|| stream_error_message(&error));
             recording.discard();
             bail!("{reason}");
@@ -1068,7 +1094,7 @@ impl Driver {
         let _ = self.stream.remove_recording_output(&self.output);
     }
 
-    pub fn finish(self) -> Result<(f64, Option<mac_camera::Clip>)> {
+    pub fn finish(self) -> Result<FinishedSegment> {
         // ScreenCaptureKit flushes the MP4 after stopCapture completes.
         // Do not hand the URL to the webview until the delegate confirms it.
         let camera_ok = !self
@@ -1097,8 +1123,19 @@ impl Driver {
             .recorded_duration()
             .as_seconds()
             .unwrap_or_default();
+        // A system-initiated stop can seal a playable MP4 first and report
+        // its cause during teardown. Preserve the typed reason, not the
+        // localized output callback text, even when Stop races the watchdog.
+        let notice = stream_notice(
+            self.stream_error.get().or(stopped.as_ref().err()),
+            matches!(status, Some(Ok(()))),
+        )?;
         match status {
-            Some(Ok(())) => Ok((duration, clip)),
+            Some(Ok(())) => Ok(FinishedSegment {
+                duration,
+                camera: clip,
+                notice,
+            }),
             Some(Err(e)) => bail!("macOS couldn’t finish the recording. {e}"),
             None => {
                 stopped?;
@@ -1155,17 +1192,60 @@ mod tests {
         finish.send(Ok(())).unwrap();
         assert!(wait().is_err());
         let declined = SCError::from_stream_error_code(SCStreamErrorCode::UserDeclined);
-        failure.set(stream_error_message(&declined)).unwrap();
+        failure.set(declined).unwrap();
         assert!(wait().unwrap_err().to_string().contains(PERMISSION));
         let stopped = SCError::from_stream_error_code(SCStreamErrorCode::UserStopped);
         assert_eq!(stream_error_message(&stopped), CANCELLED);
     }
 
     #[test]
+    fn storage_stop_only_offers_a_clip_when_the_writer_sealed_it() {
+        let low = SCError::from_stream_error_code(SCStreamErrorCode::InsufficientStorage);
+        assert_eq!(stream_error_message(&low), NEED_SPACE);
+        assert_eq!(stream_notice(Some(&low), true).unwrap(), Some(STORAGE_STOP));
+        assert_eq!(
+            stream_notice(Some(&low), false).unwrap_err().to_string(),
+            NEED_SPACE
+        );
+        let (_ready, begun) = mpsc::channel();
+        let (finish, terminal) = mpsc::channel();
+        finish.send(Err("localized failure".into())).unwrap();
+        let failure = OnceLock::from(low);
+        assert_eq!(
+            wait_for_writer(&begun, &terminal, &failure, Duration::ZERO)
+                .unwrap_err()
+                .to_string(),
+            NEED_SPACE
+        );
+        finish.send(Ok(())).unwrap();
+        assert_eq!(
+            wait_for_writer(&begun, &terminal, &failure, Duration::ZERO)
+                .unwrap_err()
+                .to_string(),
+            NEED_SPACE
+        );
+    }
+
+    #[test]
+    fn late_stream_errors_never_allow_automatic_sharing() {
+        let stopped = SCError::from_stream_error_code(SCStreamErrorCode::UserStopped);
+        for error in [stopped, SCError::CaptureStopFailed("interrupted".into())] {
+            assert_eq!(
+                stream_notice(Some(&error), true).unwrap(),
+                Some(crate::capture::session::SOURCE_STOPPED)
+            );
+            assert!(stream_notice(Some(&error), false).unwrap().is_none());
+        }
+        assert!(stream_notice(None, true).unwrap().is_none());
+    }
+
+    #[test]
     fn an_immediate_os_stop_keeps_an_already_sealed_recording() {
         let (ready, begun) = mpsc::channel();
         let (finish, terminal) = mpsc::channel();
-        let failure = OnceLock::from(CANCELLED.to_owned());
+        let failure = OnceLock::from(SCError::from_stream_error_code(
+            SCStreamErrorCode::UserStopped,
+        ));
         ready.send(Instant::now()).unwrap();
         finish.send(Ok(())).unwrap();
         assert!(
