@@ -84,6 +84,7 @@ public sealed class StillcutSurface {
     bool flip;
     string phase = "chart";
     string chartState = "no frame";
+    readonly bool windowTest = Environment.GetEnvironmentVariable("PACKAGE_ARCH") == "arm64";
 
     void Phase(string step) {
         phase = step;
@@ -101,6 +102,18 @@ public sealed class StillcutSurface {
             throw new Exception("The capture fixture requires a hosted Windows job.");
         if (!Environment.UserInteractive || Process.GetCurrentProcess().SessionId == 0)
             return "no interactive session";
+        // Windows on ARM runners can render a named window without providing
+        // an interactive foreground. Exercise single-window capture through
+        // the installed app's accessible controls without any global input.
+        if (Environment.GetEnvironmentVariable("PACKAGE_ARCH") == "arm64" && video) {
+            string skip = RunProfile(start, projects, false);
+            if (skip != null) return skip;
+            start.EnvironmentVariables["WEBVIEW2_USER_DATA_FOLDER"] += "-motion";
+        }
+        return RunProfile(start, projects, video);
+    }
+
+    static string RunProfile(ProcessStartInfo start, string projects, bool video) {
         var host = new StillcutSurface();
         string skip = null;
         Exception failure = null;
@@ -135,6 +148,10 @@ public sealed class StillcutSurface {
                 form.FormBorderStyle = FormBorderStyle.None;
                 form.AutoScaleMode = AutoScaleMode.None;
                 form.StartPosition = FormStartPosition.Manual;
+                if (windowTest) {
+                    TestOneWindow(start, projects, video);
+                    return null;
+                }
                 form.ShowInTaskbar = false;
                 form.Bounds = new Rectangle(0, 0, w, h);
                 form.Paint += delegate(object sender, PaintEventArgs e) { Draw(e.Graphics, w, h, flip); };
@@ -219,6 +236,91 @@ public sealed class StillcutSurface {
                 if (app != null) app.Dispose();
             }
         }
+    }
+
+    // Only the installed app can receive an accessibility action. Require
+    // one exact, enabled control. The one window row is matched by its
+    // random title since the app appends pixel size and refresh rate.
+    bool ControlAvailable(string name, bool invoke, bool source) {
+        app.Refresh();
+        IntPtr hwnd = app.MainWindowHandle;
+        uint pid;
+        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) ||
+            GetWindowThreadProcessId(hwnd, out pid) == 0 || pid != app.Id) return false;
+        window = hwnd;
+        try {
+            var root = AutomationElement.FromHandle(window);
+            var buttons = root.FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+            AutomationElement match = null;
+            foreach (AutomationElement b in buttons) {
+                string text = b.Current.Name;
+                if (source ? !text.StartsWith(name + " ", StringComparison.Ordinal) : text != name) continue;
+                if (!b.Current.IsEnabled) return false;
+                if (match != null) throw new Exception("Ambiguous Stillcut control: " + name);
+                match = b;
+            }
+            if (match == null) return false;
+            if (invoke) {
+                object action;
+                if (match.TryGetCurrentPattern(InvokePattern.Pattern, out action))
+                    ((InvokePattern)action).Invoke();
+                else if (match.TryGetCurrentPattern(TogglePattern.Pattern, out action))
+                    ((TogglePattern)action).Toggle();
+                else throw new Exception("No accessible action for " + name);
+            }
+            return true;
+        } catch (ElementNotAvailableException) { return false; }
+    }
+
+    void Control(string label, bool invoke = true, bool source = false) {
+        Phase(source ? "select the named test chart" : label);
+        if (!Wait(25000, delegate { return ControlAvailable(label, invoke, source); }))
+            throw new Exception("Missing Stillcut control: " + phase);
+        Pause(300);
+    }
+
+    void TestOneWindow(ProcessStartInfo start, string projects, bool video) {
+        form.Text = "StillcutChart-" + Guid.NewGuid().ToString("N");
+        form.Bounds = new Rectangle(5, 5, 480, 320);
+        form.Paint += delegate(object sender, PaintEventArgs e) { Draw(e.Graphics, 480, 320, flip); };
+        form.Show();
+        form.ClientSize = new Size(480, 320);
+        form.Refresh();
+        if (form.ClientSize != new Size(480, 320)) throw new Exception("Wrong test chart dimensions.");
+        StartInstalled(start);
+        Control("Skip");
+        if (video) Control("Record");
+        Control("Window");
+        Control(form.Text, true, true);
+        Control(form.Text + ", choose a window", false);
+        Control(video ? "Record window" : "Capture window");
+        if (video) {
+            if (!Wait(12000, delegate { return !IsWindowVisible(window) || IsIconic(window); }))
+                throw new Exception("Recorder did not minimize.");
+            Pause(1500);
+            for (int i = 0; i < 10; i++) {
+                flip = !flip;
+                form.Refresh();
+                Pause(500);
+            }
+            // Stillcut's second launch brings its own recording controls back.
+            using (var reopen = Process.Start(start)) {
+                if (!reopen.WaitForExit(12000) || reopen.ExitCode != 0)
+                    throw new Exception("The running instance was not restored.");
+            }
+            Control("Stop");
+            Project(projects, "*.mp4");
+        } else {
+            CheckPng(Project(projects, "*.png"));
+        }
+        Control("Done", false);
+        uint pid;
+        uint thread = GetWindowThreadProcessId(window, out pid);
+        if (thread == 0 || pid != app.Id || !PostThreadMessageW(thread, 0x12, UIntPtr.Zero, IntPtr.Zero) ||
+            !app.WaitForExit(15000) || app.ExitCode != 0)
+            throw new Exception("Stillcut did not close after the window test.");
+        Phase(video ? "recorded window opened in editor" : "window PNG and four colors verified");
     }
 
     static string ObjectName(IntPtr obj) {

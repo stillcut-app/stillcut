@@ -12,6 +12,11 @@ on:
         type: boolean
         description: Require a published prerelease for QA before promotion
         default: false
+      architecture:
+        type: choice
+        description: Run both for a release, or retest an individual installer
+        options: [both, x64, arm64]
+        default: both
 
 permissions:
   contents: read
@@ -22,10 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x64, runner: windows-2025 }
-          - { arch: arm64, runner: windows-11-arm }
-    runs-on: ${{ matrix.runner }}
+        arch: ${{ fromJSON(inputs.architecture == 'arm64' && '["arm64"]' || inputs.architecture == 'x64' && '["x64"]' || '["x64","arm64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025' }}
     timeout-minutes: 10
     defaults:
       run:

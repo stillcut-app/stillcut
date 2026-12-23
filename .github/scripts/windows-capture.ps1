@@ -122,7 +122,8 @@ function Invoke-StillcutCapture {
         Write-Warning "Native capture skipped: $reason. Only the software reference and lifecycle checks apply."
         $native = "Skipped ($reason)"
     } else {
-        $native = 'Passed (visible setup button, 480x320 PNG and four colors)'
+        $native = if ($arch -ceq 'arm64') { 'Passed (selected window, 480x320 PNG and four colors)' }
+                  else { 'Passed (visible setup button, 480x320 area PNG and four colors)' }
         if ($video) {
             $movies = @(Get-ChildItem -LiteralPath $projects -File -Filter '*.mp4')
             if ($movies.Count -ne 1) { throw 'Expected one native recording.' }
@@ -130,12 +131,12 @@ function Invoke-StillcutCapture {
             $motion = 'Passed (silent H.264 and changing colors)'
         }
     }
-    Write-Host "Native rendering and area capture: $native. Native recording: $motion."
+    Write-Host "Native rendering and screenshot: $native. Native recording: $motion."
     # Emit only test statuses. Do not retain, print or publish any captured data.
     @(
         "### Stillcut Windows $arch", '',
         "- Software reference: $software passed",
-        "- Native rendering and area capture: $native",
+        "- Native rendering and screenshot: $native",
         "- Native recording: $motion"
     ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 }
