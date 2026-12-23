@@ -83,6 +83,7 @@ public sealed class StillcutSurface {
     int w, h;
     bool flip;
     string phase = "chart";
+    string chartState = "no frame";
 
     void Phase(string step) {
         phase = step;
@@ -137,9 +138,16 @@ public sealed class StillcutSurface {
                 form.ShowInTaskbar = false;
                 form.Bounds = new Rectangle(0, 0, w, h);
                 form.Paint += delegate(object sender, PaintEventArgs e) { Draw(e.Graphics, w, h, flip); };
+                // The first WinForms activation can move a borderless window
+                // into the work area on a scaled Windows 11 guest.
+                form.TopMost = true;
                 form.Show();
+                form.Bounds = new Rectangle(0, 0, w, h);
                 form.Activate();
-                if (!Wait(4000, ChartVisible)) return "the guest display cannot render the reference chart";
+                form.Refresh();
+                if (!Wait(10000, ChartVisible)) return "reference chart unavailable (" + chartState + ")";
+                form.TopMost = false;
+                if (!Wait(4000, ChartVisible)) return "reference chart lost (" + chartState + ")";
                 Phase("launch installed application");
                 StartInstalled(start);
                 if (!Wait(45000, WelcomeVisible))
@@ -273,11 +281,22 @@ public sealed class StillcutSurface {
     bool ChartVisible() {
         if (window != IntPtr.Zero && IsWindowVisible(window) && !IsIconic(window)) return false;
         if (GetForegroundWindow() != form.Handle) form.Activate();
-        if (GetForegroundWindow() != form.Handle || form.Bounds != new Rectangle(0, 0, w, h)) return false;
+        if (GetForegroundWindow() != form.Handle) {
+            chartState = "no foreground";
+            return false;
+        }
+        if (form.Bounds != new Rectangle(0, 0, w, h)) {
+            chartState = "display size " + w + " x " + h + " does not match the chart " + form.Bounds;
+            return false;
+        }
         for (int i = 0; i < 4; i++) {
             Color c = Pixel(form.Handle, w/4 + i%2*(w/2), h/4 + i/2*(h/2));
-            if (!Near(c, i == 3 && flip ? 4 : i, 8)) return false;
+            if (!Near(c, i == 3 && flip ? 4 : i, 8)) {
+                chartState = (c.IsEmpty ? "occlusion" : "color mismatch") + " in quadrant " + i;
+                return false;
+            }
         }
+        chartState = "visible";
         return true;
     }
 
