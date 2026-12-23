@@ -14,6 +14,22 @@ const ID: Option<&str> = option_env!("STILLCUT_SMOKE_ID");
 
 pub(crate) struct Hidden;
 
+// WebKitGTK allocates a zero-sized page until a window is mapped. Only
+// the dedicated, disposable CI desktop may display this temporary fixture.
+// The same isolated identity and command allowlist apply in both modes.
+fn virtual_display() -> bool {
+    let variable = |key| std::env::var(key).unwrap_or_default();
+    let host = variable("STILLCUT_SMOKE_DISPLAY");
+    variable("RUNNER_ENVIRONMENT") == "github-hosted"
+        && variable("GITHUB_ACTIONS") == "true"
+        && ((cfg!(target_os = "linux")
+            && host
+                .strip_prefix(':')
+                .is_some_and(|v| v.parse::<u16>().is_ok())
+            && host == variable("DISPLAY"))
+            || (cfg!(windows) && host == "webview2"))
+}
+
 // These two handlers replace the permission APIs only in the isolated
 // fixture. The settings launcher and all device commands stay unregistered.
 struct SimulatedPermissions(Mutex<Report>);
@@ -72,7 +88,10 @@ fn smoke_status(app: AppHandle) -> Cmd<[u32; 2]> {
     let win = app
         .get_webview_window("main")
         .ok_or("Missing smoke window.")?;
-    if win.is_visible().unwrap_or(true) || win.is_focused().unwrap_or(true) || ui::has_tray(&app) {
+    if ui::has_tray(&app)
+        || (!virtual_display()
+            && (win.is_visible().unwrap_or(true) || win.is_focused().unwrap_or(true)))
+    {
         return Err("The test window must remain hidden without a tray.".into());
     }
     let scale = win.scale_factor().map_err(|e| e.to_string())?;
@@ -155,6 +174,14 @@ pub(crate) fn run(context: Context<Wry>) {
                 })
                 .build(),
         )
+        .on_page_load(|view, payload| {
+            eprintln!(
+                "Loaded test window {} {:?} ({})",
+                view.label(),
+                payload.event(),
+                payload.url().scheme()
+            );
+        })
         .manage(Hidden)
         .manage(SimulatedPermissions::default())
         .manage(ui::Shell::default())
@@ -168,6 +195,12 @@ pub(crate) fn run(context: Context<Wry>) {
             // editor. The actual tray, shortcuts and capture stay disabled.
             #[cfg(target_os = "macos")]
             ui::titlebar::install(app.handle())?;
+            if virtual_display() {
+                eprintln!("Using the disposable GitHub runner's test desktop");
+                app.get_webview_window("main")
+                    .expect("main test webview")
+                    .show()?;
+            }
             Ok(())
         })
         .invoke_handler(pin::main_only(tauri::generate_handler![

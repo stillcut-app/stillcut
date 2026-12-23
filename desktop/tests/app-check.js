@@ -112,6 +112,7 @@ async function recorder() {
     await step('first launch, isolated screen permission and optional inputs skipped')
   }
   await wait(() => $('.sc-recorder.cr-desktop .cr-launch'), 'desktop recorder')
+  await wait(() => innerWidth >= 300 && innerHeight >= 280, 'mapped recorder content')
   assert(localStorage.getItem('stillcut-setup-v1') === 'done', 'Saved setup completion')
   await wait(() => $('.cr-brand img')?.naturalWidth, 'Stillcut logo')
   assert($('.cr-brand').textContent.trim() === 'Stillcut', 'Recorder brand')
@@ -122,7 +123,7 @@ async function recorder() {
   assert(width <= 420 && height <= 536, 'Compact launcher geometry')
   await verifyControls('launcher')
   const bounds = $('.cr-primary').getBoundingClientRect()
-  assert(bounds.width > 140 && bounds.bottom <= innerHeight + 1, 'Primary action does not fit')
+  assert(bounds.width > 140 && bounds.bottom <= innerHeight + 1, 'Primary action does not fit ' + JSON.stringify(bounds))
   await click('.cr-segment button', 'Record')
   await wait(() => $('.cr-primary')?.textContent.includes('Record '), 'record tab')
   if (!saved) {
@@ -326,6 +327,7 @@ async function revisit() {
 }
 try {
   await invoke('smoke_status')
+  await request('/api/progress', 'Webview ready at ' + innerWidth + '×' + innerHeight)
   await recorder()
   if (saved) await revisit()
   else await firstVisit()

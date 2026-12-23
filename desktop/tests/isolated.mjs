@@ -186,7 +186,10 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
       rmSync(binary, { force: true })
       if (existsSync(backup)) renameSync(backup, binary)
     }
-    for (const dir of appDirs) rmSync(dir, { recursive: true, force: true })
-    rmSync(folder, { recursive: true, force: true })
+    // WebView2 may retain its exclusive profile lock briefly after the
+    // parent process exits. Only touch this run’s random fixture directories.
+    const cleanup = { recursive: true, force: true, maxRetries: 16, retryDelay: 75 }
+    for (const dir of appDirs) rmSync(dir, cleanup)
+    rmSync(folder, cleanup)
   }
 }

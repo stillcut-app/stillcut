@@ -1569,16 +1569,8 @@
   animation: menu-in 0.14s var(--ease);
   transform-origin: top right;
 }
-.ins-swatches button {
-  transition:
-    transform 0.21s var(--spring),
-    box-shadow 0.16s;
-}
-.ins-swatches button:hover {
-  transform: translateY(-2px);
-}
-.ins-swatches button[aria-pressed='true']:hover {
-  transform: translateY(-2px) rotate(3deg);
+.ins-swatches button:hover:not([aria-pressed='true']) {
+  box-shadow: 0 0 0 1px var(--card), 0 0 0 3px color-mix(in srgb, var(--primary) 36%, transparent);
 }
 .ins-group:has(.ins-stack) .ins-stack {
   animation: inspector-in 0.18s var(--ease);

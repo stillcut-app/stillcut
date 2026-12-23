@@ -133,8 +133,12 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == 'Linux' ]]; then
             export WEBKIT_DISABLE_DMABUF_RENDERER=1
-            xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- node desktop/tests/app.mjs
+            xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' dbus-run-session -- sh -ec '
+              export STILLCUT_SMOKE_DISPLAY="$DISPLAY"
+              node desktop/tests/app.mjs
+            '
           else
+            if [[ "$RUNNER_OS" == 'Windows' ]]; then export STILLCUT_SMOKE_DISPLAY=webview2; fi
             if [[ "$RUNNER_OS" == 'macOS' ]]; then export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer; fi
             node desktop/tests/app.mjs
           fi

@@ -101,16 +101,17 @@
   box-shadow: 0 2px 3px #16234206;
   transition:
     border-color 0.2s,
-    box-shadow 0.2s,
-    transform 0.2s;
+    background-color 0.14s,
+    box-shadow 0.2s;
 }
+/* Keep the hit box stationary, including when a dialog closes over an edge. */
 .quick-launch button:hover {
   border-color: color-mix(in srgb, var(--primary) 36%, var(--line));
   box-shadow: 0 5px 16px #1320460a;
-  transform: translateY(-2px);
 }
 .quick-launch button:active {
-  transform: scale(0.986);
+  background-color: var(--soft);
+  box-shadow: 0 1px 2px #1320460a;
 }
 .quick-launch button > svg {
   margin-left: auto;
@@ -120,6 +121,11 @@
 .quick-launch button:hover > svg {
   transform: translateX(2px);
   color: var(--blue);
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-launch button:hover > svg {
+    transform: none;
+  }
 }
 .quick-icon {
   display: grid;

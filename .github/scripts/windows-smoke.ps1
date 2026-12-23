@@ -4,15 +4,20 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or
     $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
-    $env:RUNNER_ARCH -cne 'X64' -or -not [Environment]::Is64BitProcess -or
-    $env:RELEASE_TAG -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') {
-    throw 'This fixture requires the hosted Windows x64 smoke workflow.'
+    $env:PACKAGE_ARCH -cnotmatch '\A(x64|arm64)\z' -or
+    $env:RUNNER_ARCH -cne ($env:PACKAGE_ARCH).ToUpperInvariant() -or
+    -not [Environment]::Is64BitProcess -or -not $env:DEFAULT_BRANCH -or
+    $env:GITHUB_REF -cne "refs/heads/$env:DEFAULT_BRANCH" -or
+    $env:RELEASE_TAG -cnotmatch '\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+    throw 'This fixture requires a matching hosted Windows smoke runner on the default branch.'
 }
 
+$arch = $env:PACKAGE_ARCH
+$machine = if ($arch -ceq 'x64') { 0x8664 } else { 0xaa64 }
 $version = $env:RELEASE_TAG.Substring(1)
 $assets = Join-Path $env:RUNNER_TEMP 'stillcut-release'
-$setup = Join-Path $assets 'Stillcut-windows-x64.exe'
-$portable = Join-Path $assets 'Stillcut-windows-x64.zip'
+$setup = Join-Path $assets "Stillcut-windows-$arch.exe"
+$portable = Join-Path $assets "Stillcut-windows-$arch.zip"
 $install = Join-Path $env:LOCALAPPDATA 'Programs\Stillcut'
 $exe = Join-Path $install 'Stillcut.exe'
 $uninstall = Join-Path $install 'Uninstall.exe'
@@ -29,6 +34,53 @@ foreach ($path in @($install, $registration, $shortcut, $localData, $roamingData
 }
 if (Get-Process -Name Stillcut -ErrorAction SilentlyContinue) { throw 'Stillcut is already running.' }
 
+# Check Windows itself before executing a package. A shell can run under
+# emulation on Windows on ARM, so its environment alone is insufficient.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class StillcutWindow {
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern bool IsWow64Process2(IntPtr process, out ushort emulated, out ushort native);
+    public static bool MatchesMachine(IntPtr process, ushort expected, bool requireNative) {
+        ushort emulated, native;
+        return IsWow64Process2(process, out emulated, out native) && native == expected &&
+               (!requireNative || emulated == 0);
+    }
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] public static extern bool PostThreadMessageW(uint thread, uint msg, UIntPtr w, IntPtr l);
+}
+'@
+$shellProcess = [Diagnostics.Process]::GetCurrentProcess()
+try {
+    if (-not [StillcutWindow]::MatchesMachine($shellProcess.Handle, $machine, $false)) {
+        throw "The hosted Windows machine is not $arch."
+    }
+} finally { $shellProcess.Dispose() }
+
+# The ZIP streams are not seekable. Read only a bounded prefix, skip the
+# DOS stub and verify the PE signature, machine and optional-header magic.
+function Assert-StillcutPE([IO.Stream]$Stream, [int]$MachineType, [string]$Label) {
+    $reader = [IO.BinaryReader]::new($Stream)
+    try {
+        $dos = $reader.ReadBytes(64)
+        if ($dos.Length -ne 64 -or [BitConverter]::ToUInt16($dos, 0) -ne 0x5a4d) {
+            throw "Invalid DOS header in $Label."
+        }
+        $offset = [BitConverter]::ToUInt32($dos, 60)
+        if ($offset -lt 64 -or $offset -gt 1048576) { throw "Invalid PE offset in $Label." }
+        $null = $reader.ReadBytes($offset - 64)
+        $pe = $reader.ReadBytes(26)
+        $magic = if ($MachineType -eq 0x014c) { 0x010b } else { 0x020b }
+        if ($pe.Length -ne 26 -or [BitConverter]::ToUInt32($pe, 0) -ne 0x4550 -or
+            [BitConverter]::ToUInt16($pe, 4) -ne $MachineType -or
+            [BitConverter]::ToUInt16($pe, 24) -ne $magic) {
+            throw "Unexpected PE architecture or format in $Label."
+        }
+    } finally { $reader.Dispose() }
+}
+
 $manifest = Get-Content -LiteralPath (Join-Path $assets 'SHA256SUMS')
 foreach ($file in @($setup, $portable)) {
     $pattern = '\A[0-9a-f]{64}  ' + [regex]::Escape([IO.Path]::GetFileName($file)) + '\z'
@@ -37,8 +89,11 @@ foreach ($file in @($setup, $portable)) {
         throw 'Missing, duplicate or incorrect release checksum.'
     }
 }
+# Both installers use the same x86 NSIS bootstrap. The payload must be native.
+Assert-StillcutPE ([IO.File]::OpenRead($setup)) 0x014c 'NSIS bootstrap'
 $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
-if ($setupInfo.ProductVersion -cne $version -or $setupInfo.FileDescription -cne 'Stillcut Setup (x64)') {
+if ($setupInfo.ProductName -cne 'Stillcut' -or $setupInfo.ProductVersion -cne $version -or
+    $setupInfo.FileDescription -cne "Stillcut Setup ($arch)") {
     throw 'Incorrect NSIS product identity or version.'
 }
 
@@ -51,13 +106,16 @@ try {
     foreach ($entry in $zip.Entries) {
         if ([Array]::IndexOf($payload, $entry.FullName) -lt 0 -or $hashes.ContainsKey($entry.FullName) -or
             $entry.Length -le 0 -or $entry.Length -gt (180 * 1024 * 1024)) { throw 'Unexpected portable ZIP contents.' }
+        if ($entry.FullName -cin @('Stillcut.exe', 'WebView2Loader.dll')) {
+            Assert-StillcutPE ($entry.Open()) $machine $entry.FullName
+        }
         $stream = $entry.Open()
         try { $hashes[$entry.FullName] = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
         finally { $stream.Dispose() }
     }
 } finally { $zip.Dispose() }
 if ($hashes.Count -ne $payload.Count) { throw 'Incomplete portable ZIP.' }
-Write-Host "Verified the Stillcut $version x64 setup and portable ZIP."
+Write-Host "Verified the Stillcut $version $arch setup and portable ZIP."
 
 function Start-StillcutFixture([string]$File, [string]$Arguments = '') {
     $info = [Diagnostics.ProcessStartInfo]::new()
@@ -125,33 +183,19 @@ function Assert-StillcutInstall {
     if ($info.ProductName -cne 'Stillcut' -or $info.ProductVersion -cne $version) {
         throw 'Installed application version differs from the selected release.'
     }
-    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
-    try {
-        $reader.BaseStream.Position = 60
-        $reader.BaseStream.Position = $reader.ReadUInt32()
-        if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) {
-            throw 'The installed app must be an x64 PE.'
-        }
-    } finally { $reader.Dispose() }
+    Assert-StillcutPE ([IO.File]::OpenRead($exe)) $machine 'installed app'
+    Assert-StillcutPE ([IO.File]::OpenRead((Join-Path $install 'WebView2Loader.dll'))) $machine 'installed loader'
 }
 
 # Restrict accessibility queries to the launched window. Closing the Tauri
 # window hides it in the tray, so ask only its verified UI thread to quit.
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName UIAutomationClient
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class StillcutWindow {
-    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
-    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-    [DllImport("user32.dll")] public static extern bool PostThreadMessageW(uint thread, uint msg, UIntPtr w, IntPtr l);
-}
-'@
-
 function Assert-StillcutWindow([Diagnostics.Process]$App) {
     # Keep a process handle for the exit status, including NSIS-launched apps.
-    $null = $App.Handle
+    if (-not [StillcutWindow]::MatchesMachine($App.Handle, $machine, $true)) {
+        throw "Stillcut did not start as a native $arch process."
+    }
     $scope = [Windows.Automation.TreeScope]::Descendants
     $name = [Windows.Automation.AutomationElement]::NameProperty
     $heading = [Windows.Automation.PropertyCondition]::new($name, 'Welcome to Stillcut')
@@ -199,7 +243,7 @@ function Assert-StillcutWindow([Diagnostics.Process]$App) {
             $null = $webview.WaitForExit(10000)
         }
     }
-    Write-Host "Stillcut $version rendered onboarding in WebView2 and exited normally."
+    Write-Host "Native Stillcut $version $arch rendered onboarding in WebView2 and exited normally."
 }
 
 $null = Invoke-StillcutSetup $setup '/S'

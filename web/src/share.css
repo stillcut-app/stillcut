@@ -192,8 +192,16 @@
     color 0.2s;
 }
 .reactions button:hover {
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
   color: var(--ink);
+}
+.reactions button svg {
+  transition: transform 0.16s var(--ease);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .reactions button:hover svg {
+    transform: translateY(-2px);
+  }
 }
 .reactions button:active {
   transform: scale(0.94);

@@ -130,7 +130,22 @@ await session(async ({ load, waitCanvas, page, s, context, click, button, shot, 
   await click('Finish pairing', dialog)
   await page.getByLabel('Code from another device').waitFor()
   await click('Close', dialog)
-  await page.getByRole('button', { name: /^Record\b/ }).click()
+  // Closing a dialog can uncover the last pixel of a tile. A moving hit
+  // box used to flicker between hovered and unhovered on every frame.
+  const recordButton = page.getByRole('button', { name: /^Record\b/ })
+  const tile = await recordButton.boundingBox()
+  assert(tile)
+  await page.mouse.move(tile.x + tile.width / 2, tile.y + tile.height - 1)
+  const stable = await recordButton.evaluate(async element => {
+    const tops = new Set()
+    for (let i = 0; i < 6; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      tops.add(element.getBoundingClientRect().top)
+    }
+    return tops.size === 1 && element.matches(':hover')
+  })
+  assert(stable, 'Record stays under the pointer near the edge')
+  await recordButton.click()
   await page.locator('.cr-launch').waitFor()
   await click('Screenshot', page.locator('.cr-segment'))
   await page.keyboard.press('Escape')

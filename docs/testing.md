@@ -161,6 +161,29 @@ npm run test:release
 
 The release test verifies checksums, archive contents, the source exclusions and the extension manifest. On Mac it also launches a temporary copy of the packaged server, tests its download list and reads a byte range of a new upload. Compare `SHA256SUMS` with a trusted copy before moving binaries between hosts.
 
+## Verify the installers on hosted machines
+
+The default-branch workflows use disposable GitHub runners. No signing key, provider credentials or personal recordings are needed. The Compose check creates a throwaway installation with a private test certificate bound to a loopback port. It uploads example media, recreates the containers, checks the saved links and revokes them.
+
+```sh
+gh workflow run self-host-smoke.yml
+```
+
+To check a published prerelease before promoting it, substitute the matching release tag. Leave out `--field prerelease=true` for a stable release.
+
+```sh
+gh workflow run windows-smoke.yml --field tag=v1.0.0 --field prerelease=true
+gh workflow run package-smoke.yml --field tag=v1.0.0 --field prerelease=true
+```
+
+| Target | Automated evidence | Test separately on a real device |
+| --- | --- | --- |
+| macOS Intel and Apple silicon | Mount DMG read-only, verify code signatures, compare the app to the updater archive, start and quit the first-launch screen | Gatekeeper on a quarantined download, privacy prompts, real microphone, FaceTime camera, multiple displays |
+| Windows x64 and ARM64 | Verify installer and PE architecture, open WebView2, reinstall and remove while preserving test data. See [Windows smoke tests](windows-smoke.md). | SmartScreen, WASAPI output routing, DirectShow devices, HDR and mixed display scaling |
+| Linux x64 and ARM64 | Install .deb and dependencies, launch in a new Xvfb session, capture a region and record the synthetic desktop. Decode the H.264 file and check that frames change. | Wayland portal, PipeWire audio and physical high-refresh displays |
+
+The isolated app test maps its Linux window inside a dedicated virtual X11 session. WebKitGTK needs a mapped window to calculate a viewport. Hosted Windows runners use their disposable desktop. Local hidden Mac tests use a unique app identity, simulated permission handlers, and no global shortcuts or real clipboard.
+
 ## Before public use
 
 - Check permission denial, display selection, high DPI and multiple monitors on real hardware. Confirm shortcut conflicts, tray behavior, microphone and system sound, camera, pause, stop and recovery after sleep.

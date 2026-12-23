@@ -1,0 +1,111 @@
+name: macOS and Linux package smoke tests
+run-name: Check packaged apps on macOS and Linux for ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        description: Release tag in this repository, e.g. v1.0.0
+        required: true
+      prerelease:
+        type: boolean
+        description: Check a published prerelease before promotion
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Open ${{ matrix.cpu }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            cpu: x64
+          - os: macos-15
+            cpu: arm64
+          - os: ubuntu-24.04
+            cpu: x64
+          - os: ubuntu-24.04-arm
+            cpu: arm64
+    defaults:
+      run:
+        shell: bash
+    env:
+      CPU: ${{ matrix.cpu }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      ASSETS: ${{ github.workspace }}/assets
+    steps:
+      - name: Require this repository's default branch on a disposable runner
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH"
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Verify the exact published packages and their SHA-256 digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -eu
+          mkdir "$ASSETS"
+          cd "$ASSETS"
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets > release.json
+          jq -e --arg tag "$RELEASE_TAG" --argjson pre "$PRERELEASE" '.tagName == $tag and (.isDraft | not) and .isPrerelease == $pre' release.json
+          files=("Stillcut-linux-$CPU.deb")
+          if [[ "$RUNNER_OS" == 'macOS' ]]; then
+            files=("Stillcut-mac-$CPU.dmg" "Stillcut-mac-$CPU.app.tar.gz")
+          fi
+          for file in SHA256SUMS "${files[@]}"; do
+            gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --pattern "$file"
+            digest=$(shasum -a 256 "$file" | awk '{print $1}')
+            jq -e --arg filename "$file" --arg digest "sha256:$digest" 'any(.assets[]; .name == $filename and .digest == $digest)' release.json
+            if [[ "$file" != SHA256SUMS ]]; then
+              awk -v file="$file" -v hash="$digest" '$2 == file && $1 == hash {count++} END{exit count!=1}' SHA256SUMS
+            fi
+          done
+      - name: Compare disk image to updater, verify signatures and launch
+        if: runner.os == 'macOS'
+        run: |
+          cd "$ASSETS"
+          bash "$GITHUB_WORKSPACE/.github/scripts/macos-package.sh"
+      - name: Install Debian package and verify architecture
+        if: runner.os == 'Linux'
+        run: |
+          cd "$ASSETS"
+          pkg="./Stillcut-linux-$CPU.deb"
+          test "$(dpkg-deb -f "$pkg" Package)" = stillcut
+          test "$(dpkg-deb -f "$pkg" Architecture)" = "$(dpkg --print-architecture)"
+          test "$(dpkg-deb -f "$pkg" Version)" = "${RELEASE_TAG#v}"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "$pkg" xvfb xauth xdotool x11-utils x11-xserver-utils dbus-x11 openbox
+          dpkg --verify stillcut
+          ldd /usr/bin/stillcut-desktop
+      - name: Capture a real screenshot and H.264 recording of a synthetic X11 display
+        if: runner.os == 'Linux'
+        run: |
+          export HOME=$(mktemp -d)
+          export XDG_RUNTIME_DIR="$HOME/run" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache" XDG_CONFIG_HOME="$HOME/config"
+          mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1 XDG_SESSION_TYPE=x11 GDK_BACKEND=x11
+          xvfb-run -a -s '-screen 0 1280x800x24 -dpi 96 -nolisten tcp' dbus-run-session -- sh -ec '
+            export STILLCUT_VIRTUAL_DISPLAY=$DISPLAY
+            sh .github/scripts/linux-capture.sh
+          '
+      - name: Uninstall Stillcut
+        if: runner.os == 'Linux' && always()
+        run: |
+          if dpkg-query -W stillcut >/dev/null 2>&1; then
+            sudo apt-get remove -y stillcut
+            test ! -x /usr/bin/stillcut-desktop
+          fi

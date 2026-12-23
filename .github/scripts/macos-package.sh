@@ -1,0 +1,46 @@
+#!/bin/bash
+# Exercise the exact packaged app on a fresh machine of the right architecture.
+set -euo pipefail
+test "$RUNNER_ENVIRONMENT" = github-hosted
+test "$RUNNER_OS" = macOS
+test "$GITHUB_EVENT_NAME" = workflow_dispatch
+case "$CPU" in
+  x64) arch=x86_64 ;;
+  arm64) arch=arm64 ;;
+  *) exit 2 ;;
+esac
+test "$(uname -m)" = "$arch"
+image="Stillcut-mac-$CPU.dmg"
+archive="Stillcut-mac-$CPU.app.tar.gz"
+work=$(mktemp -d "$RUNNER_TEMP/stillcut-verify.XXXXXX")
+mkdir -p "$work/disk" "$work/update"
+hdiutil verify -quiet "$image"
+hdiutil attach -nobrowse -readonly -quiet -mountpoint "$work/disk" "$image"
+trap 'hdiutil detach -quiet "$work/disk"' EXIT
+ditto "$work/disk/Stillcut.app" "$work/Stillcut.app"
+test -L "$work/disk/Applications"
+tar -xzf "$archive" -C "$work/update"
+for bundle in "$work"/{,update/}Stillcut.app; do
+  codesign --verify --deep --strict --verbose=2 "$bundle"
+  lipo -verify_arch "$arch" "$bundle/Contents/MacOS/stillcut-desktop"
+  test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "${RELEASE_TAG#v}"
+done
+exe=Contents/MacOS/stillcut-desktop
+cmp "$work/Stillcut.app/$exe" "$work/update/Stillcut.app/$exe"
+# The welcome screen only. No UI automation, privacy prompts or device access.
+"$work/Stillcut.app/$exe" >"$work/launch.log" 2>&1 &
+app=$!
+sleep 8
+kill -0 "$app" || { tail -30 "$work/launch.log"; exit 1; }
+pid="$app" swift -e '
+import AppKit
+guard let raw = ProcessInfo.processInfo.environment["pid"], let pid = Int32(raw),
+      let app = NSRunningApplication(processIdentifier: pid), app.isFinishedLaunching,
+      app.bundleIdentifier == "app.stillcut.desktop", app.terminate() else { exit(1) }
+'
+for i in {1..15}; do
+  kill -0 "$app" 2>/dev/null || { echo "Verified launch and exit on $arch"; exit 0; }
+  sleep 1
+done
+echo "App did not quit after launch"
+exit 1
