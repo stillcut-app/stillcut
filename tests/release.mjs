@@ -308,8 +308,14 @@ try {
         const res = await get(path)
         assert.equal(res.status, 200, path)
         const html = await res.text()
-        assert(html.includes('property="og:image"') && html.includes('social.png'))
-        assert(!html.includes('<!--stillcut-head-->'))
+        if (path === '/app' || path.startsWith('/app?')) {
+          assert(html.includes('<title>Stillcut — Dashboard</title>'), path)
+          assert(html.includes('name="robots" content="noindex,nofollow"'), path)
+          assert(!html.includes('property="og:image"'), path)
+        } else {
+          assert(html.includes('property="og:image" content="' + s.origin + '/social.png"'), path)
+        }
+        assert(!html.includes('<!--stillcut-head-->'), path)
       }
       const card = Buffer.from(await (await get('/social.png')).arrayBuffer())
       assert.equal(card.readUInt32BE(16), 1200)

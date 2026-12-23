@@ -30,6 +30,8 @@ Pins stay in memory and disappear when closed or when Stillcut quits. Pinning do
 | Linux on X11 | XCap stills and FFmpeg X11 recording of a display, window or area. | PulseAudio or a compatible PipeWire service for the microphone and system monitor. |
 | Linux on Wayland | XCap captures a display or area through the compositor, up to 30 fps. Window stills vary by compositor. For single-window recording use a browser with a window picker. | The compositor controls available sources, cursor capture, shortcuts, placement and prompts. Some desktops need an app indicator extension for tray menus. |
 
+On Wayland, a working screenshot doesn't guarantee that the ScreenCast portal can start a video stream. Recording depends on PipeWire, a [portal backend for your desktop](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html) and enough output information to match the display you selected. A headless Sway session with the software renderer could take screenshots in our tests, but its portal couldn't deliver video. If the picker closes without starting a recording, check the desktop's screen sharing service. A browser with a working screen picker or a local X11 session can also record a display.
+
 Camera-only capture uses the system webview and its permission prompts. Camera availability, media decoding and accelerated export depend on that webview and device. Mobile devices can use the web app and import media from the system recorder.
 
 ### Camera overlay
