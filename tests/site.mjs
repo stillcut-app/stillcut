@@ -125,6 +125,13 @@ await session(async({load,page,click,button,s,size,shot,waitCanvas,runtime})=>{
      await page.waitForFunction(()=>document.querySelector('video').currentTime>3)
    }
    if(path==='/download'){
+     for(const [os,cpu,extension] of [['macOS','Intel','mac-x64.dmg'],['Windows','ARM64 portable','windows-arm64.zip'],['Windows','x64','windows-x64.exe'],['Linux','ARM64','linux-arm64.deb']]){
+       await page.getByLabel(os+' build',{exact:true}).selectOption({label:cpu})
+       const link=page.getByRole('link',{name:'Download '+os+' '+cpu+' '})
+       assert((await link.getAttribute('href')).endsWith('/Stillcut-'+extension))
+     }
+     await page.getByText('Which build do I need?').click()
+     await checkLayout()
      await click('Developers')
      await page.getByText('Checksums',{exact:true}).waitFor()
      await click('Self-hosting')

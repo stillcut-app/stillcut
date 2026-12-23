@@ -3,6 +3,7 @@ import { ArrowRight,ArrowUpRight,Download,Play,SquareDashed,Video,LockKeyhole,Cl
 import { Selection } from './Selection'
 import { release, repository } from './catalog'
 import { Dialog, Spinner, useConfig } from '../ui'
+import {mac,mobile} from '../platform'
 const Demo=lazy(()=>import('./Demo'))
 
 function ArrowLink({href,label}:{href:string;label:string}){
@@ -44,6 +45,8 @@ function Intro(){
 
 function RecorderStory({full=false}:{full?:boolean}){
   const [record,switchTo]=useState(true)
+  const [control,showControl]=useState(false)
+  useEffect(()=>{showControl(!mac&&!mobile)},[])
   return <section className="capture-story site-wrap" id="recorder">
     <div className="recorder-art">
       <div className="recorder-window">
@@ -58,8 +61,8 @@ function RecorderStory({full=false}:{full?:boolean}){
       <span className="site-kicker">Capture</span>
       <h2>{record?'Record the right window.':'A shortcut for the small stuff.'}</h2>
       <p>{record?'Pick a window, drag an area, or use the whole screen. Add your mic when a quick explanation helps. Leave it off when the motion speaks for itself.':'Draw around the part that matters. Point with an arrow, mark a step, or cover a private detail. Copy straight to your clipboard or open the editor.'}</p>
-      <div className="keystroke"><span>{record?'Start or stop recording':'Select a region'}</span><div><kbd>⌘</kbd><kbd>⇧</kbd><kbd>{record?'6':'2'}</kbd></div></div>
-      <small>On Windows and Linux, use Ctrl instead of ⌘.</small>
+      <div className="keystroke"><span>{record?'Start or stop recording':'Select a region'}</span><div><kbd>{control?'Ctrl':'⌘'}</kbd><kbd aria-label="Shift">⇧</kbd><kbd>{record?'6':'2'}</kbd></div></div>
+      <small>{control?'Use ⌘ for this shortcut in the Mac app.':'Use Ctrl for this shortcut on Windows and Linux.'}</small>
       <ArrowLink href={full?record?'/app?new=video':'/app?new=image':'/capture'} label={full?'Open the recorder':'Explore capture'}/>
     </div>
   </section>
@@ -136,7 +139,7 @@ const faq=[
   ['Can I use Stillcut without a server?','Yes. The desktop app can capture, edit and export locally. Sharing a link or syncing projects requires a running server.'],
   ['Can people play a video inside Discord?','Public HTTPS links include video and image preview metadata. Previews depend on the Discord client and channel permissions. Copy the MP4 link for direct playback. Localhost links work only on your own machine.'],
   ['Can I bring over videos from Loom or Cap?','Choose Import library, then select downloaded videos and their matching subtitles or metadata. Cap project folders need a rendered export. Private share URLs and account permissions stay with the original service.'],
-  ['What frame rate can I record?','Auto follows the display and source capabilities. The Mac app can request up to 120 fps through 1440p and 60 fps at 4K. The actual frame rate depends on your device, capture method, display and available encoder.'],
+  ['What frame rate can I record?','On supported Mac, Windows and Linux X11 displays, you can request up to 120 fps through 1440p or 60 fps at 4K. Auto adjusts to your display and recording setup. The actual rate depends on available hardware, capture method and encoder.'],
   ['What runs on my phone?','Use the web dashboard to open captures, trim a clip, make captions, upload a recording from Photos and manage links. The screen picker and export formats depend on your browser.'],
   ['Does Stillcut use AI?','Only if you turn on a provider. You can run Whisper on your server or enable hosted transcription, then review suggested cuts before applying them. The desktop app can connect an eligible ChatGPT plan for suggested edits.'],
 ]

@@ -19,7 +19,7 @@ export const macPicker = (kind:Source['kind']):Source=>({
 })
 export const screenSettings = () => invoke<void>('open_permission_settings',{kind:'screen'})
 export const imageSrc = (path: string) => convertFileSrc(path)
-export const resetWindow = () => invoke<void>('layout', { mode: 'launcher' })
+export const resetWindow = (mode: 'launcher' | 'editor' = 'launcher') => invoke<void>('layout', { mode })
 export const discardFrame = (path: string) => invoke<void>('work_remove', { path }).catch(() => undefined)
 
 export async function recordDesktop(

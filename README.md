@@ -73,6 +73,8 @@ Before public use, review the [terms](web/src/site/Policy.tsx), acceptable use a
 5. To share, open the share controls, check the rendered result, choose the title and expiry, then upload. For completed captures you want to send immediately, enable **Auto-upload**. Incoming files and interrupted recordings open for review.
 6. In **Shared**, switch between a preview page and a direct PNG or MP4. Anyone with a link can download the media. Set an expiry or delete the link to stop new access. Recipients and chat services may keep independent copies.
 
+On desktop, **Export → Pin on top** keeps a rendered screenshot visible while you work. **Read QR code** scans the current frame locally. To send your own link to a phone, choose **Show QR code** after uploading it.
+
 Use a solid mask for private content. Pixelation can leave information recognizable. Verify a moving recording throughout its duration. Your local original still contains the unedited content, and editing a project never changes existing uploads.
 
 ## Developer tools

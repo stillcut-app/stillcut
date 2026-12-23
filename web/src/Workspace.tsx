@@ -679,6 +679,9 @@ export default function Workspace({
             .catch(() => {})
       } else review(work)
     } catch (e) {
+      // A native selection may already have resized to the editor. Return
+      // to the recorder if the capture cannot be opened.
+      if (desktop && coordinator.current.screen === 'launcher') void layout('launcher')
       toast(message(e), true)
     } finally {
       deliveringRef.current=false

@@ -4,9 +4,9 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
-import { tmpdir, homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, relative, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
 
@@ -14,7 +14,12 @@ process.chdir(fileURLToPath(new URL('../', import.meta.url)))
 
 export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
   if (loopbackService) assert.match(loopbackService, /^http:\/\/127\.0\.0\.1:[0-9]+$/)
-  const folder = mkdtempSync(join(tmpdir(), 'stillcut-bridge-'))
+  // FrontendDist tries URL parsing before treating a string as a directory.
+  // A Windows drive prefix is a valid URL scheme. Build from a relative
+  // directory on the same volume so WebView2 uses the embedded protocol.
+  const fixtures = join(process.cwd(), 'target')
+  mkdirSync(fixtures, {recursive:true})
+  const folder = mkdtempSync(join(fixtures, 'stillcut-bridge-'))
   const identifier = 'app.stillcut.bridge' + randomBytes(12).toString('hex')
   const home = homedir()
   const mac = process.platform === 'darwin',
@@ -123,7 +128,7 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
     } = JSON.parse(readFileSync('tauri.conf.json', 'utf8'))
     const config = {
       identifier,
-      build: { frontendDist: page },
+      build: { frontendDist: relative(process.cwd(), page).split(sep).join('/') },
       app: {
         windows: [{ ...window, visible: false, focus: false, incognito: true, skipTaskbar: true }],
         security: {

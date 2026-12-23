@@ -34,6 +34,9 @@ function Screenshots(){
     <h2>Check details before posting</h2>
     <p>In Static mode, click the dimensions next to the eyedropper. Inspect pixels to sample a color or measure a distance without guessing from a scaled preview. The editor’s Copy action uses the rendered result.</p>
     <p>On desktop, use Read text to extract text locally. Find private text proposes regions to cover. Check the image yourself, especially small type, faces and account details. Use opaque covers for secrets. Linux and Windows need Tesseract for text recognition.</p>
+    <h2>Keep a reference in view</h2>
+    <p>On desktop, open the menu next to Export and choose <strong>Pin on top</strong>. The floating image shows a copy of the current edit. Move it next to the window you’re working in. If you change the edit, pin it again to refresh your reference.</p>
+    <p>To read a code in a screenshot or paused recording, use <strong>Read QR code</strong> in the same menu. Stillcut checks the visible frame locally. Review the decoded text before copying a link.</p>
     <h2>Keep a consistent style</h2>
     <p>In Settings, open Capture defaults to choose a starting look, watermark, name prefix and project tags. A look and watermark also apply to quick copies, saves and automatic uploads. Keep the original look and clear the watermark for unstyled images.</p>
     <p>In the editor, choose Background for an installed wallpaper or your own photo. Save a look to apply the same treatment to another project. In project details, Find similar compares previews in your local library.</p>
@@ -74,6 +77,8 @@ function Sharing(){
     <p>Use one start time and title per line. Put chapters in order and keep each time inside the clip. This example fits a one-minute tour.</p>
     <Snippet>{'0:00 Open the project\n0:12 Select a region\n0:35 Copy the result'}</Snippet>
     <p>Check proposed captions against the rendered timeline, or load a matching SRT or VTT file. Viewers can search the transcript, jump to a line or download SRT. In Shared, open the link settings to update or remove these sections later.</p>
+    <h2>Send a link to a phone</h2>
+    <p>Pick Preview page or Direct MP4 or PNG, then choose <strong>Show QR code</strong>. Scan it with your phone or save the code as an image. The phone must be able to reach your server. A link starting with localhost or 127.0.0.1 only works on the device running the server.</p>
     <h2>Preview in Discord</h2>
     <p>Use a <a href="/docs/self-hosting">public HTTPS address</a> that returns the page, image and video without a login. Paste the share link on its own line. Check that the channel allows embeds. If the preview is missing, try the direct media link or follow the <a href="/help#sharing">preview checklist</a>.</p>
     <h2>Control replies and access</h2>

@@ -73,6 +73,7 @@ jobs:
       - name: Exercise capture, editing and sharing with synthetic media
         env:
           STILLCUT_BROWSER: chrome
+          STILLCUT_CAPTURE_BROWSER: chrome
         run: |
           npm run test:ui
           node tests/handoff.mjs
@@ -80,6 +81,12 @@ jobs:
           node tests/guides.mjs
           node tests/encoder.mjs
           npm run test:cloud
+          npm run test:recorder
+      - name: Check public pages, keyboard access and small displays
+        env:
+          STILLCUT_BROWSER: chrome
+          STILLCUT_AUDIT: strict
+        run: npm run test:site
 
   desktop:
     needs: web

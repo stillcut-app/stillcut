@@ -48,7 +48,7 @@ import {
   type Project,
   type Tool,
 } from '../engine'
-import { asUrl, copyImage, desktop, desktopMac, id, message, save, fmtBytes, fmtTime,href,ServerError } from '../platform'
+import { asUrl, copyImage, desktop, desktopMac, mac, id, message, save, fmtBytes, fmtTime,href,ServerError } from '../platform'
 import {presentProgress} from '../capture/image-action'
 import { invoke } from '@tauri-apps/api/core'
 import { syncProject, localAssistant, transcribe,propose } from '../cloud/client'
@@ -880,7 +880,7 @@ function Editor({
           </button>
           <i className="separator" />
           {!embedded&&!motion&&<button type="button" className="st-crop st-quick" aria-label="Quick copy image" disabled={!canEdit}
-            aria-keyshortcuts="Meta+C Control+C" title={desktopMac?'Copy image (⌘C)':'Copy image (Ctrl+C)'} onClick={()=>void quickImage('copy')}>
+            aria-keyshortcuts="Meta+C Control+C" title={mac?'Copy image (⌘C)':'Copy image (Ctrl+C)'} onClick={()=>void quickImage('copy')}>
             {quick==='copy'?<Spinner size={16}/>:quick==='copied'?<Check size={16}/>:<Copy size={16}/>}
             <span>{quick==='copied'?'Copied':'Copy'}</span>
           </button>}

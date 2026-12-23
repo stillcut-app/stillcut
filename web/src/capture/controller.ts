@@ -574,8 +574,12 @@ export function useRecorder(props: RecorderProps) {
       }
       if (!blob) throw new Error('Try selecting the region again.')
       if (task.overlay) {
+        // Go directly from the selection to the destination window. Bouncing
+        // through the launcher also overwrote the user's saved window position.
+        const edit = action === 'edit' ||
+          (!action && !latest.current.autoUpload && task.options.result === 'edit')
+        await resetWindow(edit ? 'editor' : 'launcher')
         task.overlay = false
-        await resetWindow()
       }
       ensure(task)
       finish(task, { source: blob, kind: 'image', title: titleFor(false), action })

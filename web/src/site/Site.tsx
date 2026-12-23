@@ -1,5 +1,6 @@
 import {lazy,Suspense,useEffect,useState} from 'react'
-import {ArrowUpRight,Download,Menu,X,Globe,Monitor,PanelsTopLeft,Server,Code2,FileArchive} from 'lucide-react'
+import {ArrowUpRight,Download,Menu,X,Globe,Monitor,PanelsTopLeft,Server,Code2,FileArchive,ChevronDown} from 'lucide-react'
+import {mobile} from '../platform'
 import {Logo, Spinner,useConfig} from '../ui'
 import {pages,pageTitle,repository,release,version} from './catalog'
 import {Home,Feature} from './Home'
@@ -49,17 +50,41 @@ function Footer(){
  </footer>
 }
 
+const installers=[
+ {system:'macOS', detail:'macOS 15 or later',label:'Disk image',variants:[
+   ['Apple silicon','Stillcut-mac-arm64.dmg'],['Intel','Stillcut-mac-x64.dmg'],
+ ]},
+ {system:'Windows',detail:'Windows 10 or 11',label:'Installer',variants:[
+   ['x64','Stillcut-windows-x64.exe'],['ARM64','Stillcut-windows-arm64.exe'],
+   ['x64 portable','Stillcut-windows-x64.zip'],['ARM64 portable','Stillcut-windows-arm64.zip'],
+ ]},
+ {system:'Linux',detail:'Debian 12 or later',label:'Package',variants:[
+   ['x64','Stillcut-linux-x64.deb'],['ARM64','Stillcut-linux-arm64.deb'],
+ ]},
+] as const
+function PackageLink({file,label,primary=false}:{file:string;label:string;primary?:boolean}){
+  const cfg=useConfig()
+  const local=cfg.downloads.includes(file)
+  const url=local?'/downloads/'+file:repository+'/releases/download/v'+version+'/'+file
+  return <a className={'btn small'+(primary?' primary':'')} href={url} download={local?file:undefined} aria-label={'Download '+label}><Download size={15}/>Download</a>
+}
+function Installer({item,preferred}:{item:typeof installers[number];preferred:boolean}){
+ const {system,variants}=item
+ const [selected,choose]=useState(0)
+ const [cpu,file]=variants[selected]!
+ return <div className="download-row desktop-package">
+  <div><strong>{system}</strong><small>{item.detail}</small></div>
+  <label className="build-picker">
+    <select value={selected} aria-label={system+' build'} onChange={event=>choose(Number(event.target.value))}>
+      {variants.map(([name,file],index)=><option key={file} value={index}>{name}</option>)}
+    </select>
+    <ChevronDown size={15} aria-hidden="true"/>
+  </label>
+  <PackageLink file={file} primary={preferred} label={system+' '+cpu+' '+(file.endsWith('zip')?'ZIP':item.label)}/>
+ </div>
+}
 const packages=[
- ['Desktop app',Monitor,[
-   ['macOS','Apple silicon · macOS 15+','Stillcut-mac-arm64.dmg'],
-   ['macOS','Intel · macOS 15+','Stillcut-mac-x64.dmg'],
-   ['Windows','x64 · installer','Stillcut-windows-x64.exe'],
-   ['Windows','ARM64 · installer','Stillcut-windows-arm64.exe'],
-   ['Windows','x64 · portable ZIP','Stillcut-windows-x64.zip'],
-   ['Windows','ARM64 · portable ZIP','Stillcut-windows-arm64.zip'],
-   ['Linux','Debian · x64','Stillcut-linux-x64.deb'],
-   ['Linux','Debian · ARM64','Stillcut-linux-arm64.deb'],
- ]],
+ ['Desktop app',Monitor,[]],
  ['Web capture',PanelsTopLeft,[['Chrome and Edge','Full-page browser extension','Stillcut-extension.zip']]],
  ['Self-hosting',Server,[
    ['Self-hosted release','Source, setup files and downloads','Stillcut-selfhost.zip'],
@@ -72,6 +97,13 @@ const packages=[
 function Downloads(){
  const cfg=useConfig()
  const [group,select]=useState('Desktop app')
+ const [platform,highlight]=useState('')
+ useEffect(()=>{
+   if (!mobile) {
+     const os=navigator.platform
+     highlight(/^Mac/i.test(os)?'macOS':/^Win/i.test(os)?'Windows':/^Linux/i.test(os)?'Linux':'')
+   }
+ },[])
  return <section className="downloads-v2 site-wrap">
   <div className="downloads-intro"><span className="site-kicker">Version {version}</span><h1>Get Stillcut</h1>
    <p>Install the recorder or start with a file in your browser. The same editor works in both.</p>
@@ -80,12 +112,19 @@ function Downloads(){
   <div className="package-box">
    <nav aria-label="Download category">{packages.map(([category,Icon])=><button type="button" key={category} aria-pressed={group===category} onClick={()=>select(category)}><Icon size={16}/>{category}</button>)}</nav>
    {packages.map(([category,,files])=><section hidden={category!==group} key={category} aria-label={category}>
+    {category==='Desktop app'&&<>
+      {installers.map(item=><Installer key={item.system} item={item} preferred={platform===item.system}/>)}
+      <details className="picker-help">
+        <summary>Which build do I need?</summary>
+        <p><b>Mac</b> — Open the Apple menu and choose About This Mac. Select Apple silicon for an Apple M-series chip, or Intel for an Intel processor.</p>
+        <p><b>Windows</b> — Look for System type in Settings → System → About. Pick the matching x64 or ARM64 installer. For a portable copy, choose a ZIP and extract the whole folder.</p>
+        <p><b>Linux</b> — Run <code>uname -m</code>. Choose x64 for <code>x86_64</code> or ARM64 for <code>aarch64</code>.</p>
+      </details>
+    </>}
     {files.map(([name,detail,file])=>{
-      const local=cfg.downloads.includes(file)
-      const url=local?'/downloads/'+file:repository+'/releases/download/v'+version+'/'+file
       return <div key={file} className="download-row">
        <div><strong>{name}</strong><small>{detail}</small></div>
-       <a className="btn small" href={url} download={local?file:undefined} aria-label={'Download '+name+' '+detail}><Download size={15}/>Download</a>
+       <PackageLink file={file} label={name+' '+detail}/>
       </div>
     })}
    </section>)}

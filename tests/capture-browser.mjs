@@ -368,6 +368,7 @@ try {
   await page.evaluate(() => window.resumePng())
   await waitCount(5)
   assert.equal(await page.evaluate(() => window.testCapture.result.at(-1).action), 'save')
+  assert.equal(await page.evaluate(() => window.testCapture.calls.findLast(c => c.cmd === 'layout').args.mode), 'launcher')
   await page.evaluate(() => window.testCapture.hotkey('screenshot'))
   await selection()
   await page.evaluate(() => {
@@ -383,6 +384,11 @@ try {
   await page.keyboard.press('e')
   await waitCount(6)
   assert.equal(await page.evaluate(() => window.testCapture.result.at(-1).action), 'edit')
+  const handoff = await page.evaluate(() => {
+    const calls = window.testCapture.calls
+    return calls.slice(calls.findLastIndex(c => c.cmd === 'screenshot')).filter(c => c.cmd === 'layout').map(c => c.args.mode)
+  })
+  assert.deepEqual(handoff, ['editor'], 'Opening the editor must skip the intermediate launcher resize')
 
   await load()
   await capture('web-compact')
