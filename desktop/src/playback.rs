@@ -1,4 +1,5 @@
 //! WebKitGTK cannot play asset: URLs without a separate GStreamer plugin.
+//! On macOS this is a fallback if the normal asset URL stalls on startup.
 //! Keep the application file boundary intact. A random loopback URL owns one
 //! read-only descriptor, has no path lookup and disappears on project close.
 use crate::files::random_name;
@@ -243,7 +244,6 @@ async fn bind(path: &Path) -> Result<Video> {
     Ok(Video { id, url })
 }
 
-#[cfg(target_os = "linux")]
 #[tauri::command]
 pub(crate) async fn open_video(
     work: tauri::State<'_, crate::files::Work>,
@@ -253,14 +253,13 @@ pub(crate) async fn open_video(
     crate::friendly(bind(&file).await)
 }
 
-#[cfg_attr(target_os = "linux", tauri::command)]
+#[tauri::command]
 pub(crate) fn close_video(id: String) {
     if let Some(stop) = PLAYERS.lock().unwrap().remove(&id) {
         stop.cancel()
     }
 }
 
-#[cfg(target_os = "linux")]
 pub(crate) fn close_all() {
     for (_, stop) in PLAYERS.lock().unwrap().drain() {
         stop.cancel()

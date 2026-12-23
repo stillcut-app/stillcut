@@ -7,11 +7,11 @@ use super::{
 use crate::files::random_name;
 use anyhow::{Context, Result, ensure};
 use objc2_av_foundation::{
-    AVAsset, AVAuthorizationStatus, AVCaptureDevice, AVCaptureDeviceDiscoverySession,
+    AVAuthorizationStatus, AVCaptureDevice, AVCaptureDeviceDiscoverySession,
     AVCaptureDevicePosition, AVCaptureDeviceTypeBuiltInWideAngleCamera,
     AVCaptureDeviceTypeExternal, AVMediaTypeAudio, AVMediaTypeMuxed, AVMediaTypeVideo,
 };
-use objc2_foundation::{NSArray, NSURL};
+use objc2_foundation::NSArray;
 use std::{
     ffi::{CString, c_char, c_void},
     fs,
@@ -193,17 +193,8 @@ impl Clip {
         fs::metadata(&self.path).map_or(0, |m| m.len())
     }
 
-    pub(super) fn align(&mut self, screen: &Path, estimated: f64) {
-        // Match stitch::join's exact segment lengths, including short audio
-        // tails. Accumulating wall-clock estimates would drift after pauses.
-        // SAFETY: the local URL and asset stay on the owning worker.
-        let duration = objc2::rc::autoreleasepool(|_| unsafe {
-            NSURL::from_file_path(screen)
-                .map(|url| AVAsset::assetWithURL(&url).duration().seconds())
-        });
-        self.seconds = duration
-            .filter(|s| s.is_finite() && *s > 0.)
-            .unwrap_or(estimated);
+    pub(super) fn align(&mut self, screen_seconds: f64) {
+        self.seconds = screen_seconds;
     }
 }
 
@@ -392,7 +383,8 @@ mod tests {
         // A camera much shorter than its screen track must fail closed.
         let mut short = Clip::allocate(&screen, geometry, 30).unwrap();
         fs::copy(&clips[0].path, &short.path).unwrap();
-        short.align(&screen, 9.);
+        short.align(super::super::stitch::duration(&screen).unwrap());
+        assert!((short.seconds - 2.).abs() < 0.08);
         let (fallback, notice) = finish(screen.clone(), &[short], 1);
         assert_eq!(fallback, screen);
         assert_eq!(notice, Some(REVIEW));

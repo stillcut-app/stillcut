@@ -194,6 +194,8 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
     .first()
     .setInputFiles({ name: 'Unsupported.mp4', mimeType: 'video/mp4', buffer: bad })
   await button('Save original').waitFor()
+  await click('Try again')
+  await button('Save original').waitFor()
   await click('Back to library')
   await button('Open Unsupported').waitFor()
   assert(

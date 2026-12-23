@@ -249,10 +249,15 @@ impl Timeline {
         } else {
             elapsed
         };
+        // ScreenCaptureKit can return a stale duration after the final
+        // delegate callback. Use the same timeline that AVFoundation joins,
+        // so the camera, click zooms and resumed pointer all start together.
+        #[cfg(target_os = "macos")]
+        let duration = stitch::duration(&section.path).unwrap_or(duration);
         self.seconds += duration;
         #[cfg(target_os = "macos")]
         if let Some(mut clip) = camera {
-            clip.align(&section.path, duration);
+            clip.align(duration);
             self.bytes = self.bytes.saturating_add(clip.bytes());
             self.camera.push(clip);
         } else if self.opts.overlay.is_some() {
@@ -315,6 +320,16 @@ impl Timeline {
         };
         #[cfg(not(target_os = "macos"))]
         let camera_notice = None;
+        // Joining and compositing may round track ends to a different
+        // timescale. Report the duration of the file the editor will read.
+        #[cfg(target_os = "macos")]
+        if (expected > 1 || self.opts.overlay.is_some())
+            && let Ok(seconds) = stitch::duration(&path)
+        {
+            self.seconds = seconds;
+            self.cursor.close(seconds);
+            self.points.retain(|p| p.time <= seconds);
+        }
         let size = fs::metadata(&path)?.len();
         let interrupted = camera_notice
             .or_else(|| {

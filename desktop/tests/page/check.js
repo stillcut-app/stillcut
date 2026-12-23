@@ -16,9 +16,12 @@ async function checkRecording(ctx) {
   const inspection = await request('/api/check-local')
   assert(inspection.status === 200, 'Native recording inspection')
   const { width, height, duration, frames, positions, timeBase } = JSON.parse(inspection.body)
-  assert(Math.abs(duration - take.duration) < 0.5, 'Native timer disagrees with MP4 duration')
+  assert(
+    Math.abs(duration - take.duration) < 0.08,
+    `Native duration ${take.duration}s disagrees with the finalized MP4 (${duration}s)`,
+  )
   steps.push(
-    `ScreenCaptureKit H.264 ${width}×${height}, ${duration}s, ${frames} frames, ${positions} positions, ordered DTS at ${timeBase}, no audio`,
+    `ScreenCaptureKit H.264 ${width}×${height}, ${duration}s (native ${take.duration}s), ${frames} frames, ${positions} positions, ordered DTS at ${timeBase}, no audio`,
   )
   await request('/api/progress', JSON.stringify(steps.at(-1)))
 
@@ -66,6 +69,17 @@ async function checkRecording(ctx) {
     await seek(0.1)
     check('orange first section', orange)
     steps.push('Recorded file reopened, decoded and sought forward + backward in WKWebView')
+    const reader = await invoke('open_video', { path })
+    try {
+      assert(new URL(reader.url).hostname === '127.0.0.1', 'Local preview reader')
+      await load(reader.url)
+      check('local preview first frame', orange)
+      await seek(duration - 0.25)
+      check('local preview final frame', blue)
+      steps.push('Recovered playback through the one-file reader and sought to the last section')
+    } finally {
+      await invoke('close_video', { id: reader.id })
+    }
     // Imported files use a Blob URL and a separate WebKit loading path.
     const copy = URL.createObjectURL(await (await fetch(url)).blob())
     try {

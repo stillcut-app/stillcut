@@ -12,8 +12,9 @@ interface Note {
 const windowFix: Note = {
   version,
   date: '2026-12-23',
-  title: 'Switch projects without losing your layout',
+  title: 'A smoother start to editing',
   changes: [
+    'On Mac, the editor uses the saved video’s duration and retries a stalled preview. Save the original while it loads or retry a failed preview without recording again.',
     'Reopen a project while the library is still resizing and the editor keeps its own window size. On Mac, the window controls stay aligned with the toolbar.',
   ],
 }

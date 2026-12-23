@@ -487,6 +487,8 @@ async function revisit() {
     } catch (e) {
       const state = {
         clips: count(),
+        decoder: window.stillcutSmokeMedia,
+        hidden: document.hidden,
         studio: $('.sc-studio')?.className,
         recorder: $('.sc-recorder')?.innerText?.slice(0, 130),
         notice: $('.toast,.studio-load,.sc-dialog[open]')?.innerText?.slice(0, 130),
@@ -510,6 +512,7 @@ async function revisit() {
       throw new Error(e.message + ' ' + JSON.stringify({ hidden: document.hidden, sample }))
     }
     await step('menu Stop to editable H.264 preview in ' + Math.round(performance.now() - stoppedAt) + ' ms')
+    await step('native decoder ' + window.stillcutSmokeMedia.map(e => e[0] + '-' + e[1]).join(' '))
     await click('.tl-video-lane [data-track="clips"]')
     await click('.tl-tools [aria-label="Split clip (S)"]')
     await wait(() => count() === 2, 'split newly recorded clip')

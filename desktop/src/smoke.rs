@@ -283,9 +283,9 @@ pub(crate) fn run(context: Context<Wry>) {
             Ok(())
         })
         .invoke_handler(pin::main_only(tauri::generate_handler![
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             crate::playback::open_video,
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             crate::playback::close_video,
             smoke_status,
             #[cfg(target_os = "macos")]

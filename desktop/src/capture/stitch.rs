@@ -10,9 +10,12 @@ pub(super) fn duration(path: &Path) -> Result<f64> {
 
     // SAFETY: local, finalized asset. No Objective-C object leaves this worker.
     objc2::rc::autoreleasepool(|_| unsafe {
-        let url = NSURL::from_file_path(path).context("Invalid replay path.")?;
+        let url = NSURL::from_file_path(path).context("Invalid recording path.")?;
         let seconds = AVAsset::assetWithURL(&url).duration().seconds();
-        ensure!(seconds.is_finite() && seconds > 0., "Empty replay segment.");
+        ensure!(
+            seconds.is_finite() && seconds > 0.,
+            "Empty recording segment."
+        );
         Ok(seconds)
     })
 }
@@ -283,6 +286,8 @@ mod tests {
                 (0.95..1.15).contains(&duration),
                 "Unexpected duration {duration}"
             );
+            #[cfg(target_os = "macos")]
+            assert!((super::duration(file).unwrap() - duration).abs() < 0.08);
             let tracks = data["streams"].as_array().unwrap();
             assert_eq!(
                 tracks.iter().filter(|v| v["codec_name"] == "h264").count(),

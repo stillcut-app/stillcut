@@ -8,7 +8,7 @@ mod encoder;
 mod files;
 mod permissions;
 mod pin;
-#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod playback;
 mod read_text;
 #[cfg(debug_assertions)]
@@ -75,7 +75,7 @@ fn main() {
 
     let builder = pin::install(tauri::Builder::default())
         .on_page_load(|_window, _page| {
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             if _window.label() == "main" && _page.event() == tauri::webview::PageLoadEvent::Started
             {
                 playback::close_all();
@@ -138,9 +138,9 @@ fn main() {
             Ok(())
         })
         .invoke_handler(pin::main_only(tauri::generate_handler![
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             playback::open_video,
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             playback::close_video,
             pin::pin_image,
             ui::shortcuts::active_shortcuts,

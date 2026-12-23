@@ -113,9 +113,31 @@ async function recordAndShare() {
     () => Number($('.cr-native-timer [aria-label="Recording time"]')?.textContent.split(':').pop()) >= 2,
     'recording the test panel',
   )
-  await invoke('smoke_recording_action', { pause: false })
   const clips = () => document.querySelectorAll('.tl-video-lane [data-track="clips"]').length
-  await wait(() => $('.sc-studio.motion .sc-timeline') && clips() === 1, 'editor after Stop')
+  // Hold just this take's first asset URL. The replacement must decode the
+  // real recording through the one-file reader, with the upload still live.
+  const proto = HTMLMediaElement.prototype
+  const src = Object.getOwnPropertyDescriptor(proto, 'src')
+  let stalled = false
+  let reader
+  Object.defineProperty(proto, 'src', {
+    ...src,
+    set(value) {
+      if (this instanceof HTMLVideoElement && !stalled && value.startsWith('asset:')) {
+        stalled = true
+        return
+      }
+      if (stalled && value.startsWith('http://127.0.0.1:')) reader = value
+      src.set.call(this, value)
+    },
+  })
+  try {
+    await invoke('smoke_recording_action', { pause: false })
+    await wait(() => $('.sc-studio.motion .sc-timeline') && clips() === 1, 'editor after Stop')
+    if (!stalled || !reader) fail('Did not recover from the stalled local asset')
+  } finally {
+    Object.defineProperty(proto, 'src', src)
+  }
   await click('.tl-video-lane [data-track="clips"]')
   await click('.tl-tools [aria-label="Split clip (S)"]')
   await wait(() => clips() === 2, 'split auto-uploaded recording')
@@ -128,6 +150,12 @@ async function recordAndShare() {
   await click('.st-actions button[title="Save and close"]')
   await click('.lib-top [aria-label="Library section"] button', 'Shared')
   await wait(() => document.querySelectorAll('.files .file').length === 3, 'exactly one new upload')
+  const open = await fetch(reader, { method: 'HEAD' }).then(
+    response => response.ok,
+    () => false,
+  )
+  if (open) fail('Playback reader remained available after Done')
+  await step('Recovered a stalled local video and closed its temporary reader on Done')
   await step('Recorded the test window, split the clip and undid the edit after automatic upload')
 }
 try {

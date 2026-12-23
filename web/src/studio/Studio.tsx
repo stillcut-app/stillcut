@@ -127,6 +127,8 @@ interface EditorProps {
 export function Studio(props: EditorProps) {
   const [media, set] = useState<Media>(),
     [error, fail] = useState('')
+  const [attempt, retry] = useState(0)
+  const [slow, markSlow] = useState(false)
   const [backup, setBackup] = useState<'pending' | 'ready' | 'missing'>(
     props.work.stored ? 'ready' : 'pending',
   )
@@ -145,6 +147,7 @@ export function Studio(props: EditorProps) {
   }, [props.work, props.temporary])
   useEffect(() => {
     const abort = new AbortController()
+    const timer = setTimeout(() => markSlow(true), 2500)
     let loaded: Media | undefined
     loadProjectMedia(source, video, abort.signal)
       .then(result => {
@@ -157,34 +160,57 @@ export function Studio(props: EditorProps) {
       .catch(err => {
         if (!abort.signal.aborted) fail(message(err))
       })
+      .finally(() => clearTimeout(timer))
     return () => {
+      clearTimeout(timer)
       abort.abort()
       loaded?.dispose()
     }
-  }, [source, video])
+  }, [source, video, attempt])
   if (!media)
     return (
       <div className="studio-load">
-        {error ? (
+        {error || slow ? (
           <>
-            <ErrorText error={error} />
-            {backup === 'missing' && !props.embedded && (
+            {error ? (
+              <ErrorText error={error} />
+            ) : (
+              <div className="inline" role="status">
+                <Spinner size={16} />
+                {video ? 'Opening video…' : 'Opening image…'}
+              </div>
+            )}
+            {error && backup === 'missing' && !props.embedded && (
               <p>Save your original before closing. There’s no local copy yet.</p>
             )}
             <div className="inline">
+              {(error || backup === 'ready') && (
+                <button
+                  className="btn"
+                  disabled={props.uploading || backup === 'pending'}
+                  onClick={() => (backup === 'missing' && !props.embedded ? askDiscard(true) : props.done())}
+                >
+                  {backup === 'missing' && !props.embedded ? 'Discard' : 'Back to library'}
+                </button>
+              )}
               <button
                 className="btn"
-                disabled={props.uploading || backup === 'pending'}
-                onClick={() => (backup === 'missing' && !props.embedded ? askDiscard(true) : props.done())}
-              >
-                {backup === 'missing' && !props.embedded ? 'Discard' : 'Back to library'}
-              </button>
-              <button
-                className="btn primary"
                 onClick={() => save(source, props.work.title).catch(e => toast(message(e), true))}
               >
                 Save original
               </button>
+              {error && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    markSlow(false)
+                    fail('')
+                    retry(n => n + 1)
+                  }}
+                >
+                  Try again
+                </button>
+              )}
             </div>
             {discard && (
               <Confirm

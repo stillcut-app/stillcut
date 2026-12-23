@@ -94,7 +94,7 @@ For an existing custom setup, `STILLCUT_SYSTEM_AUDIO_DEVICE` explicitly selects 
 
 ## Files, network and performance
 
-- On Linux the editor opens a short-lived reader on `127.0.0.1` for each local video. The [Tauri asset plugin](https://v2.tauri.app/reference/config/#assetprotocolconfig) can read media outside the usual path scope. Stillcut instead opens one file in its own work or projects directory. A random URL lets the preview and export decoder seek independently. No folder listing or upload is available on this port. Closing the project cancels the reader.
+- On Linux the editor opens a short-lived reader on `127.0.0.1` for each local video. On Mac it uses this reader only if the usual file preview stalls. The reader opens one file in Stillcut’s work or projects directory. A random URL lets the preview and export decoder seek independently. No folder listing or upload is available on this port. Closing the project cancels the reader.
 - A new capture or import is saved as a local original before the editor tries to decode it. Use **Done** to keep your edits and return to the library. Using a tray command or shortcut from the editor saves your work before switching. Finish a crop or export first.
 - The native close button and Quit wait for the local edit to finish saving. A failed save keeps the editor open for recovery. Close returns to the tray where supported. For a cloud project, choose **Done** to sync pending edits with the server before switching devices.
 - If another window saved the project first, use **Save a copy** to keep both versions. This protects changes such as a new redaction from being replaced by an older tab.

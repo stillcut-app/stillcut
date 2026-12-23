@@ -7,6 +7,37 @@
   // Keep pending storage steps for isolated WebKit timeouts. Avoid
   // recording filenames, document contents and media payloads.
   const pending = (window.stillcutSmokeTransactions = [])
+  // Keep the last media events for a failed editor startup. Only capture
+  // decoder state in this private test window, never a path or URL.
+  const events = (window.stillcutSmokeMedia = [])
+  const create = document.createElement.bind(document)
+  let videos = 0
+  document.createElement = function (tag, options) {
+    const element = create(tag, options)
+    if (tag === 'video') {
+      const id = ++videos
+      for (const name of [
+        'loadstart',
+        'suspend',
+        'stalled',
+        'loadedmetadata',
+        'loadeddata',
+        'canplay',
+        'waiting',
+        'seeking',
+        'seeked',
+        'abort',
+        'emptied',
+        'error',
+      ]) {
+        element.addEventListener(name, () => {
+          events.push([id, name, element.readyState, element.networkState, element.error?.code || 0])
+          if (events.length > 16) events.shift()
+        })
+      }
+    }
+    return element
+  }
   let serial = 0
   const buffer = Blob.prototype.arrayBuffer
   Blob.prototype.arrayBuffer = async function () {
