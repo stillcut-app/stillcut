@@ -280,6 +280,19 @@ public sealed class StillcutSurface {
         Pause(300);
     }
 
+    void AwaitMinimized() {
+        if (!Wait(12000, delegate { return !IsWindowVisible(window) || IsIconic(window); }))
+            throw new Exception("Recorder did not minimize during " + phase + ".");
+    }
+
+    void ShowControls(ProcessStartInfo start) {
+        // A second launch restores the existing instance on the guest display.
+        using (var reopen = Process.Start(start)) {
+            if (!reopen.WaitForExit(12000) || reopen.ExitCode != 0)
+                throw new Exception("The running instance was not restored.");
+        }
+    }
+
     void TestOneWindow(ProcessStartInfo start, string projects, bool video) {
         form.Text = "StillcutChart-" + Guid.NewGuid().ToString("N");
         form.Bounds = new Rectangle(5, 5, 480, 320);
@@ -296,19 +309,26 @@ public sealed class StillcutSurface {
         Control(form.Text + ", choose a window", false);
         Control(video ? "Record window" : "Capture window");
         if (video) {
-            if (!Wait(12000, delegate { return !IsWindowVisible(window) || IsIconic(window); }))
-                throw new Exception("Recorder did not minimize.");
-            Pause(1500);
-            for (int i = 0; i < 10; i++) {
-                flip = !flip;
-                form.Refresh();
-                Pause(500);
+            AwaitMinimized();
+            Pause(3250);
+            bool testResume = Environment.GetEnvironmentVariable("RELEASE_TAG") != "v1.0.0";
+            if (testResume) {
+                // Change only while paused. The decoder must find both colors
+                // in the final MP4, so dropping either segment fails the test.
+                ShowControls(start);
+                Control("Pause");
+                Control("Resume", false);
             }
-            // Stillcut's second launch brings its own recording controls back.
-            using (var reopen = Process.Start(start)) {
-                if (!reopen.WaitForExit(12000) || reopen.ExitCode != 0)
-                    throw new Exception("The running instance was not restored.");
+            flip = true;
+            form.Refresh();
+            if (testResume) {
+                Pause(400);
+                Control("Resume");
+                AwaitMinimized();
+                Phase("resumed window recording with controls out of the way");
             }
+            Pause(3250);
+            ShowControls(start);
             Control("Stop");
             Project(projects, "*.mp4");
         } else {
