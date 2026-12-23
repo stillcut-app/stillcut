@@ -84,14 +84,15 @@ public sealed class StillcutSurface {
     bool flip;
     string phase = "chart";
     string chartState = "no frame";
-    readonly bool windowTest = Environment.GetEnvironmentVariable("PACKAGE_ARCH") == "arm64";
+    const string NoForeground = "no foreground";
 
     void Phase(string step) {
         phase = step;
         Console.WriteLine("Stillcut fixture: " + phase);
     }
 
-    public static string Run(ProcessStartInfo start, string projects, bool video) {
+    public static string Run(ProcessStartInfo start, string projects, bool video, out bool usedWindow) {
+        usedWindow = false;
         if (Environment.GetEnvironmentVariable("STILLCUT_GUEST_SURFACE") != "disposable-chart" ||
             Environment.GetEnvironmentVariable("GH_TOKEN") != null ||
             Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
@@ -102,24 +103,33 @@ public sealed class StillcutSurface {
             throw new Exception("The capture fixture requires a hosted Windows job.");
         if (!Environment.UserInteractive || Process.GetCurrentProcess().SessionId == 0)
             return "no interactive session";
-        // Windows on ARM runners can render a named window without providing
-        // an interactive foreground. Exercise single-window capture through
-        // the installed app's accessible controls without any global input.
-        if (Environment.GetEnvironmentVariable("PACKAGE_ARCH") == "arm64" && video) {
-            string skip = RunProfile(start, projects, false);
+        // A hosted x64 session can lose foreground activation after switching
+        // from the updater to the test process. Fall back only before launch
+        // and only if the initial chart cannot take focus. Never retry a
+        // capture failure, lost desktop, occluded chart or incorrect render.
+        if (Environment.GetEnvironmentVariable("PACKAGE_ARCH") == "x64") {
+            string result = RunProfile(start, projects, video, false);
+            if (result != NoForeground) return result;
+            Console.WriteLine("Stillcut fixture: chart cannot take focus, using the named test window");
+        }
+        // Start over with a fresh chart and verify the input desktop again.
+        // The window path uses only app controls and no global input.
+        usedWindow = true;
+        if (video) {
+            string skip = RunProfile(start, projects, false, true);
             if (skip != null) return skip;
             start.EnvironmentVariables["WEBVIEW2_USER_DATA_FOLDER"] += "-motion";
         }
-        return RunProfile(start, projects, video);
+        return RunProfile(start, projects, video, true);
     }
 
-    static string RunProfile(ProcessStartInfo start, string projects, bool video) {
+    static string RunProfile(ProcessStartInfo start, string projects, bool video, bool windowTest) {
         var host = new StillcutSurface();
         string skip = null;
         Exception failure = null;
         // Isolate the chart on its own DPI-aware UI thread.
         var thread = new Thread(delegate() {
-            try { skip = host.Exercise(start, projects, video); }
+            try { skip = host.Exercise(start, projects, video, windowTest); }
             catch (Exception e) { failure = e; }
         });
         // Query UI Automation only on the verified Stillcut process.
@@ -131,7 +141,7 @@ public sealed class StillcutSurface {
         return skip;
     }
 
-    string Exercise(ProcessStartInfo start, string projects, bool video) {
+    string Exercise(ProcessStartInfo start, string projects, bool video, bool windowTest) {
         // WebView2 can reject an alternate Win32 desktop on Server 2025
         // (0x80070578). Use the disposable VM as the isolation boundary.
         desktop = OpenInputDesktop(0, false, 0x41); // read and enumerate only
@@ -162,7 +172,10 @@ public sealed class StillcutSurface {
                 form.Bounds = new Rectangle(0, 0, w, h);
                 form.Activate();
                 form.Refresh();
-                if (!Wait(10000, ChartVisible)) return "reference chart unavailable (" + chartState + ")";
+                if (!Wait(10000, ChartVisible)) {
+                    if (chartState == NoForeground) return NoForeground;
+                    return "reference chart unavailable (" + chartState + ")";
+                }
                 form.TopMost = false;
                 if (!Wait(4000, ChartVisible)) return "reference chart lost (" + chartState + ")";
                 Phase("launch installed application");
@@ -404,7 +417,7 @@ public sealed class StillcutSurface {
         if (window != IntPtr.Zero && IsWindowVisible(window) && !IsIconic(window)) return false;
         if (GetForegroundWindow() != form.Handle) form.Activate();
         if (GetForegroundWindow() != form.Handle) {
-            chartState = "no foreground";
+            chartState = NoForeground;
             return false;
         }
         if (form.Bounds != new Rectangle(0, 0, w, h)) {

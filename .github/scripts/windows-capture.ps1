@@ -117,12 +117,13 @@ function Invoke-StillcutCapture {
         $software = 'PNG and H.264'
     }
     Write-Host "Software reference passed: $software."
-    $reason = [StillcutSurface]::Run($start, $projects, $video)
+    $usedWindow = $false
+    $reason = [StillcutSurface]::Run($start, $projects, $video, [ref]$usedWindow)
     if ($reason) {
         Write-Warning "Native capture skipped: $reason. Only the software reference and lifecycle checks apply."
         $native = "Skipped ($reason)"
     } else {
-        $native = if ($arch -ceq 'arm64') { 'Passed (selected window, 480x320 PNG and four colors)' }
+        $native = if ($usedWindow) { 'Passed (selected window, 480x320 PNG and four colors)' }
                   else { 'Passed (visible setup button, 480x320 area PNG and four colors)' }
         if ($video) {
             $movies = @(Get-ChildItem -LiteralPath $projects -File -Filter '*.mp4')
