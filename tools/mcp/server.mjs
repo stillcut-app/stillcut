@@ -5,7 +5,7 @@ import { createTools, profile } from './tools.mjs'
 
 const current = '2026-07-28'
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
-const info = { name: 'stillcut', version: '1.0.3' }
+const info = { name: 'stillcut', version: '1.0.4' }
 const prefix = 'io.modelcontextprotocol/'
 const capabilities = { tools: {} }
 const instructions =

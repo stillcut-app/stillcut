@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Stillcut API",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "description": "Use webOrigin from GET /api/config for dashboard and private cloud operations. Paired devices control both cloud projects and published captures. Use origin to build public links. Every POST, PATCH and DELETE requires x-stillcut with value 1. Browser requests must be same-origin. A bearer token carries exactly one permission, documented on each supported operation. Device management and optional processing require a session cookie. Timestamps are Unix seconds and sizes are bytes."
   },
   "servers": [
@@ -115,7 +115,7 @@
                   "libraryLimit": 2147483648,
                   "maxItems": 500,
                   "downloads": [],
-                  "version": "1.0.3"
+                  "version": "1.0.4"
                 }
               }
             }

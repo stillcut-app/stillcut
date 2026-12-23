@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os'
 import { packageDeb } from './debian.mjs'
 import { packageWindowsInstaller } from './windows.mjs'
 import { signUpdates } from './updates.mjs'
+import { signMac } from './mac-signing.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 process.chdir(root)
@@ -190,8 +191,7 @@ function diskImage(arch, bundle, local) {
   if (arch === 'x64') copyFileSync('desktop/target/x86_64-apple-darwin/release/stillcut-desktop', executable)
   cmd('lipo', [executable, '-verify_arch', arch === 'x64' ? 'x86_64' : 'arm64'])
   // Sign only the release copy. Leave the Tauri output available for notarization.
-  cmd('codesign', ['--force', '--sign', '-', '--entitlements', 'desktop/Entitlements.plist', local])
-  cmd('codesign', ['--verify', '--deep', '--strict', local])
+  signMac(local, process.argv.includes('--sign-updates'))
   cmd('ditto', [local, join(imageDir, 'Stillcut.app')])
   symlinkSync('/Applications', join(imageDir, 'Applications'))
   for (const name of ['LICENSE', 'NOTICE']) copyFileSync(name, join(imageDir, name))

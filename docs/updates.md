@@ -35,11 +35,36 @@ mkdir -p "$HOME/.config/stillcut-release"
 
 Copy only the public key into `desktop/updater.pub` and `plugins.updater.pubkey` in `desktop/tauri.conf.json`. Set the public repository in [updates.rs](../desktop/src/updates.rs), the corresponding endpoint in [tauri.conf.json](../desktop/tauri.conf.json) and the project links in [catalog.ts](../web/src/site/catalog.ts) before building clients. Keep `requireSignedVersion` enabled. Replacing the public key in source cannot change what existing clients trust.
 
+### Mac app identity
+
+The Mac app signature helps macOS [recognize the installed app](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). The updater signature verifies each download independently. For Mac updater packages from 1.0.4 onward, the [packager](../scripts/mac-signing.mjs) requires a persistent, code-signing-only certificate and a matching private key. The current distribution uses a self-signed leaf certificate. It provides no Apple Developer ID or notarization. Windows builds lack Authenticode signatures.
+
+Keep the Mac certificate and key together in an owner-only directory outside the checkout and all build outputs. Back them up securely and separately from the updater key. Do not install a self-signed certificate as a trusted root. Use [rcodesign](https://gregoryszorc.com/docs/apple-codesign/stable/apple_codesign_getting_started.html) on the trusted packaging Mac. Set `RCODESIGN_BIN` to its absolute path if needed.
+
+For a **new distribution only**, choose a new app identifier, then create the identity once with OpenSSL 3. The commands below create a new directory and record its public fingerprint in the fork. Never regenerate it during a build.
+
+```sh
+set -eu
+umask 077
+export STILLCUT_MAC_IDENTITY_DIR="$HOME/.config/stillcut-release/macos"
+mkdir -m 700 "$STILLCUT_MAC_IDENTITY_DIR"
+openssl req -new -x509 -newkey rsa:3072 -nodes -days 3652 -sha256 \
+  -keyout "$STILLCUT_MAC_IDENTITY_DIR/signing.key" \
+  -out "$STILLCUT_MAC_IDENTITY_DIR/signing.crt" \
+  -subj '/CN=Local macOS release signing' \
+  -addext 'basicConstraints=critical,CA:FALSE' \
+  -addext 'keyUsage=critical,digitalSignature' \
+  -addext 'extendedKeyUsage=critical,codeSigning'
+openssl x509 -in "$STILLCUT_MAC_IDENTITY_DIR/signing.crt" -outform DER | shasum -a 256 | awk '{print $1}' > desktop/mac-release.sha256
+```
+
+Only commit `desktop/mac-release.sha256`. The private key above is unencrypted on disk. Protect the packaging account and use an encrypted volume. The packager pins both the app identifier and leaf certificate in the designated requirement and checks the result with Apple’s `codesign`. The release test checks both extracted updater bundles. Changing the certificate or moving from ad hoc builds can require [fresh approval](desktop.md#macos-permissions). For public Developer ID distribution, follow [Apple’s signing process](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/) and finish notarization before assembling and signing the downloads.
+
 ### Build and verify
 
 Follow the [platform build instructions](testing.md) for both architectures on Mac, Windows and Linux. Align the application, website, extension, lockfiles and package versions with an existing stable `vX.Y.Z` tag. The updater uses `X.Y.Z` inside the manifest. Prepare a clean `release/` directory and review the [packager](../scripts/release.mjs).
 
-The packager replaces the Mac app signature with an ad hoc signature and skips notarization. The Windows builds lack Authenticode signatures. If you need platform signing, adapt the packager to finish it before archiving and signing the update files. Updater signatures authenticate a Stillcut package independently of those OS checks.
+Set `STILLCUT_MAC_IDENTITY_DIR` to the existing protected Mac signing directory. A standalone build can still use ad hoc signing for local development. If you package the same reviewed build in stages, keep `SOURCE_DATE_EPOCH` at the original signing time in Unix seconds for each pass. The packager rejects future dates and dates before the certificate was issued.
 
 On the trusted Apple silicon packaging Mac, provide `TAURI_SIGNING_PRIVATE_KEY_PATH` as an absolute local path. Supply `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` through your private signing environment. Do not put its value in shell history or a project file. The packaging script signs noninteractively.
 

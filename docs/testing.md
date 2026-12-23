@@ -71,7 +71,7 @@ npm run test:studio
 | Consent | Verify that changing a session, pairing, revoking a device or switching off sharing elsewhere stops stale automatic uploads. |
 | Offline | Install an update in another tab, keep an existing editor running, disconnect it and export from the previous cached app. |
 | Projects | Test two concurrent editors, loss of a decoder, reload during Crop, protection of newer edits and independent saved versions. Verify file data and metadata together, including the fallback when private WebKit storage rejects a File. |
-| Recorder | Synthetic screen, camera, microphone and system mix. Cancelled pickers, selection, annotation, delayed recording and stop controls. |
+| Recorder | Synthetic screen, camera, microphone and system mix. Direct capture, stale access recovery, one-time picker isolation, selection, annotation, delayed recording and stop controls. |
 | Renderer | Compare frames before and after redaction, check zoom, perspective and audio, cancel a render and decode the exported media. |
 | Frame timing | Sample the playhead at the browser’s animation cadence on the site and in the editor. Verify single-frame stepping and count frames in a re-encoded 120 fps fixture. |
 | Capture handoff | Copy, save or upload a marked-up crop with a simulated clipboard. Stop a recording and reopen it while a library resize is pending. Check that the editor keeps the correct window size. |

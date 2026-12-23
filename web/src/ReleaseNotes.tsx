@@ -9,8 +9,18 @@ interface Note {
   version: string
   changes: string[]
 }
-const windowFix: Note = {
+const directCapture: Note = {
   version,
+  date: '2026-12-23',
+  title: 'Direct capture on Mac',
+  changes: [
+    'Select area goes straight to the crosshair when screen access is available. The window list opens inside Stillcut.',
+    'If macOS remembers an older copy, open Screen access and choose Show this copy in Finder to locate the app you need to approve.',
+    'Use macOS picker once applies to a single capture. Shortcuts and Instant replay keep your previous display.',
+  ],
+}
+const windowFix: Note = {
+  version: '1.0.3',
   date: '2026-12-23',
   title: 'A smoother start to editing',
   changes: [
@@ -102,6 +112,7 @@ export function ReleaseNotes() {
       {extra.map((note, index) => (
         <Entry key={index} note={note} operator />
       ))}
+      <Entry note={directCapture} />
       <Entry note={windowFix} />
       <Entry note={patch} />
       <Entry note={linuxFix} />

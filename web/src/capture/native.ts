@@ -34,6 +34,10 @@ export const macPicker = (kind: Source['kind']): Source => ({
 })
 export const privacySettings = (kind: 'screen' | 'microphone' | 'camera') =>
   invoke<void>('open_permission_settings', { kind })
+export const revealRunningApp = () => invoke<void>('reveal_running_app')
+export const reopenForAccess = () => invoke<void>('reopen_for_access')
+export const checkScreenAccess = async () =>
+  (await invoke<{ screen: string }>('permission_status')).screen === 'granted'
 export const cancelRecordingStart = () => invoke<void>('cancel_recording_start')
 export function watchRecordingCountdown(step: (seconds: number) => void) {
   let active = true

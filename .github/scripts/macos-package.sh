@@ -28,6 +28,16 @@ if [ -f "$archive" ]; then
 fi
 for bundle in "${bundles[@]}"; do
   codesign --verify --deep --strict --verbose=2 "$bundle"
+  # Older updater releases predate the persistent certificate. Standalone
+  # builds have no updater archive and can still use ad hoc signatures.
+  if [[ -f "$archive" && ! "$RELEASE_TAG" =~ ^v1\.0\.[0-3]$ ]]; then
+    (cd "$GITHUB_WORKSPACE" && node --input-type=module - "$bundle" <<'JS'
+import { verifyMacIdentity } from './scripts/mac-signing.mjs'
+verifyMacIdentity(process.argv[2])
+console.log('Verified the pinned Mac app identity.')
+JS
+    )
+  fi
   # Older Apple lipo treats every argument after -verify_arch as a CPU.
   lipo "$bundle/$exe" -verify_arch "$arch"
   test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "${RELEASE_TAG#v}"

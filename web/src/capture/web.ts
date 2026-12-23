@@ -7,11 +7,17 @@ export const supportsDisplay = () => Boolean(navigator.mediaDevices?.getDisplayM
 export const supportsCamera = () => Boolean(navigator.mediaDevices?.getUserMedia)
 export const canRecord = () => typeof MediaRecorder !== 'undefined'
 
+// Also recognize the localized bridge's old fallback on upgrades. A generic
+// audio error or a disappearing window should never send users to Settings.
+export const screenAccessError = 'Screen access is unavailable for this copy of Stillcut.'
 export function describeError(error: unknown): string {
   const reason = error instanceof Error ? error.message : String(error ?? '')
   if (reason === 'Capture cancelled') return ''
-  if (/TCCs? (?:for|denied)|No shareable content available|user declined TCC/i.test(reason)) {
-    return 'Use the macOS picker for this capture, or allow this copy of Stillcut in System Settings and reopen it.'
+  if (
+    reason.includes(screenAccessError) ||
+    /TCCs? (?:for|denied)|No shareable content available|user declined TCC/i.test(reason)
+  ) {
+    return screenAccessError
   }
   if (error instanceof DOMException) {
     switch (error.name) {

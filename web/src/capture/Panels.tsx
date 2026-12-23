@@ -3,23 +3,35 @@ import {
   AppWindow,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronRight,
   CircleAlert,
+  FolderOpen,
   LoaderCircle,
   Monitor,
   RotateCw,
   Search,
+  Settings2,
+  ShieldCheck,
   X,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Switch as BaseSwitch } from '@base-ui/react/switch'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { getMics, getOverlayCameras, getSources, macPicker, privacySettings } from './native'
+import {
+  checkScreenAccess,
+  getMics,
+  getOverlayCameras,
+  getSources,
+  privacySettings,
+  reopenForAccess,
+  revealRunningApp,
+} from './native'
 import { qualities, rateChoices } from './recording'
-import { describeError, supportsCamera } from './web'
+import { describeError, screenAccessError, supportsCamera } from './web'
 import type { RecorderState } from './controller'
 import type { CaptureOptions, Source } from './types'
 
@@ -66,11 +78,202 @@ export function PanelHeader({
   )
 }
 
+// Only an explicit click here may start a one-off share. In particular,
+// returning from Settings or Finder must never record, upload or open a picker.
+function PickOnce({ state, kind }: { state: RecorderState; kind: Source['kind'] }) {
+  if (!state.canPickOnce) return null
+  const area = state.sourceFor(kind) === 'area'
+  const video = state.options.mode === 'video'
+  const action = area
+    ? video
+      ? 'Select an area to record'
+      : 'Select an area'
+    : (video ? 'Record' : 'Capture') + ' one ' + kind
+  return (
+    <button type="button" className="cr-picker cr-once" onClick={() => state.pickOnce(kind)}>
+      {kind === 'window' ? <AppWindow /> : <Monitor />}
+      <span>
+        <strong>Use macOS picker once</strong>
+        <small>
+          {action}
+          {video && state.options.bubble ? ' with camera' : ''}
+          {state.autoUpload ? ' · Auto-upload on' : ''}
+        </small>
+      </span>
+      <ChevronRight />
+    </button>
+  )
+}
+
+export function ScreenAccess({
+  state,
+  kind,
+  close,
+  resume,
+}: {
+  state: RecorderState
+  kind: Source['kind']
+  close: () => void
+  resume?: () => Promise<void>
+}) {
+  const [allowed, setAllowed] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const [listing, setListing] = useState(false)
+  const [visitedSettings, setVisitedSettings] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ticket = useRef(0)
+  async function showSources() {
+    if (!resume) return close()
+    setListing(true)
+    setNotice('')
+    try {
+      await resume()
+    } catch (error) {
+      if (describeError(error) === screenAccessError) setUnavailable(true)
+      else setNotice(describeError(error))
+    } finally {
+      setListing(false)
+    }
+  }
+  async function check(manual = false) {
+    const current = ++ticket.current
+    setBusy(true)
+    try {
+      const granted = await checkScreenAccess()
+      if (current !== ticket.current) return
+      setAllowed(granted)
+      setNotice(!granted && manual ? 'Access is still unavailable. Reopen Stillcut after changing it.' : '')
+    } catch {
+      if (current === ticket.current) {
+        setAllowed(false)
+        setNotice('Couldn’t check access. Open System Settings to check it there.')
+      }
+    } finally {
+      if (current === ticket.current) setBusy(false)
+    }
+  }
+  useEffect(() => {
+    const refresh = () => void check()
+    window.addEventListener('focus', refresh)
+    return () => {
+      ticket.current++
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
+  // A positive preflight is only a permission report. The sharing service
+  // can still fail when asked for real sources. Keep recovery available,
+  // and never enumerate windows, take a frame or retry on focus.
+  const settings = (
+    <button
+      type="button"
+      className={allowed ? undefined : 'cr-primary'}
+      onClick={() => {
+        void privacySettings('screen').then(
+          () => setVisitedSettings(true),
+          () => setNotice('Open System Settings → Privacy & Security.'),
+        )
+      }}
+    >
+      <Settings2 /> Open System Settings <ArrowUpRight />
+    </button>
+  )
+
+  return (
+    <section className="cr-panel cr-access" data-reported={allowed || undefined} aria-label="Screen access">
+      <PanelHeader title="Screen access" back={close}>
+        <button
+          type="button"
+          className="cr-icon"
+          aria-label="Check access again"
+          title="Check access again"
+          disabled={busy || listing}
+          onClick={() => void check(true)}
+        >
+          <RotateCw className={busy ? 'cr-spin' : undefined} />
+        </button>
+      </PanelHeader>
+      <div className="cr-access-body">
+        <div className="cr-access-intro">
+          <div className="cr-access-symbol" aria-hidden="true">
+            {allowed && !unavailable ? <ShieldCheck /> : <Monitor />}
+          </div>
+          <h2 tabIndex={-1} ref={focusAccessHeading} aria-live="polite">
+            {allowed
+              ? unavailable
+                ? 'Sources still unavailable'
+                : 'Screen access detected'
+              : 'Allow direct capture'}
+          </h2>
+          <p role="status">
+            {notice ||
+              (allowed ? (
+                unavailable ? (
+                  'macOS reports access but can’t list screens or windows. Quit and reopen Stillcut.'
+                ) : (
+                  'Try your capture again. If it still fails, quit and reopen Stillcut.'
+                )
+              ) : (
+                <>
+                  Turn on <strong>Stillcut</strong> in <strong>Screen &amp; System Audio Recording</strong> to
+                  capture directly without the sharing dialog.
+                </>
+              ))}
+          </p>
+        </div>
+        {allowed ? (
+          <button
+            type="button"
+            className="cr-primary"
+            disabled={listing || busy}
+            onClick={() => void showSources()}
+          >
+            {listing ? 'Looking for sources…' : resume ? 'Show sources' : 'Back to Stillcut'}{' '}
+            {listing ? <LoaderCircle className="cr-spin" /> : <ArrowRight />}
+          </button>
+        ) : (
+          settings
+        )}
+        <div className="cr-access-fix">
+          <strong>{allowed ? 'Still having trouble?' : 'Already switched on?'}</strong>
+          <p>
+            macOS may remember an older copy. Select Stillcut in the list, click <b>−</b>, then use <b>+</b>{' '}
+            to add this copy. Quit and reopen Stillcut.
+          </p>
+          {allowed && settings}
+          <div className="cr-access-actions">
+            <button
+              type="button"
+              onClick={() =>
+                void revealRunningApp().catch(() => setNotice('Look for Stillcut in Applications.'))
+              }
+            >
+              <FolderOpen /> Show this copy in Finder
+            </button>
+            {(visitedSettings || allowed) && state.canReopen && (
+              <button
+                type="button"
+                disabled={busy || listing}
+                onClick={() => void reopenForAccess().catch(error => setNotice(describeError(error)))}
+              >
+                <RotateCw /> Quit &amp; reopen
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <PickOnce state={state} kind={kind} />
+    </section>
+  )
+}
+
+function focusAccessHeading(element: HTMLHeadingElement | null) {
+  element?.focus({ preventScroll: true })
+}
+
 export function Message({ error, close, state }: { error: string; close: () => void; state: RecorderState }) {
   const mac = state.caps?.platform === 'macos' && state.native
-  const picker =
-    mac &&
-    /macOS picker|Screen & System Audio|screen recording permission|macOS recording permissions/i.test(error)
   const device = /microphone/i.test(error) ? 'microphone' : /camera/i.test(error) ? 'camera' : 'screen'
   const settings =
     mac &&
@@ -78,15 +281,18 @@ export function Message({ error, close, state }: { error: string; close: () => v
       ? /Screen & System Audio|screen recording permission|macOS recording permissions/i.test(error)
       : /allow|System Settings|permission|Privacy & Security/i.test(error))
   const failedVideo = mac && state.failedCapture === 'video'
+  const missingSource =
+    mac &&
+    device === 'screen' &&
+    (state.failedScoped ||
+      /disconnected|no longer (?:visible|available)|display changed|choose another (?:window|source|display)/i.test(
+        error,
+      ))
   const retry =
     state.retryCapture &&
-    (state.failedCapture === 'image' ||
-      (failedVideo &&
-        device === 'screen' &&
-        (picker ||
-          /choose (?:a|one)|screen (?:capture|recorder)|display (?:changed|is disconnected)|no longer visible|recording (?:could not|did not|didn.t|couldn.t) start/i.test(
-            error,
-          ))))
+    !missingSource &&
+    !settings &&
+    (state.failedCapture === 'image' || (failedVideo && device === 'screen'))
   return (
     <div className="cr-message" role="alert">
       <CircleAlert size={18} />
@@ -107,28 +313,24 @@ export function Message({ error, close, state }: { error: string; close: () => v
               </button>
             </span>
           )}
-        {(retry || failedVideo || picker || settings) && (
+        {(retry || failedVideo || missingSource || settings) && (
           <span className="cr-recover">
-            {retry ? (
-              <button type="button" onClick={state.retryCapture}>
-                {failedVideo ? 'Record with macOS picker' : mac ? 'Retry with macOS picker' : 'Try again'}
-              </button>
-            ) : picker ? (
+            {missingSource ? (
               <button
                 type="button"
                 onClick={() => {
-                  state.select(
-                    macPicker(
-                      !state.displaysOnly && state.options.source === 'window' ? 'window' : 'display',
-                    ),
-                  )
                   close()
+                  state.setPane('sources')
                 }}
               >
-                Use macOS picker
+                Choose another source
+              </button>
+            ) : retry ? (
+              <button type="button" onClick={state.retryCapture}>
+                Try again
               </button>
             ) : null}
-            {failedVideo && !retry && (
+            {failedVideo && !retry && !missingSource && (
               <button
                 type="button"
                 onClick={() => {
@@ -182,9 +384,8 @@ export function SourcePanel({ state }: { state: RecorderState }) {
     state.pane === 'windows' || state.options.source === 'window' ? 'window' : 'display',
   )
   const kind = state.displaysOnly ? 'display' : preferred
-  const mac = state.caps?.platform === 'macos'
-  const [requested, setRequested] = useState<Source['kind']>()
-  const listEnabled = !!state.caps && (!mac || requested === kind)
+  const mac = state.macDesktop
+  const listEnabled = !!state.caps
   const includeWindows = mac ? kind === 'window' : !state.displaysOnly
   const search = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -211,16 +412,20 @@ export function SourcePanel({ state }: { state: RecorderState }) {
     setReload(i => i + 1)
   }
   const selected = state.screenSource
-  const direct = state.recordWithPicker
-  const pickerText = !direct
-    ? 'Pick one ' + kind + ' when you start. No permanent access needed.'
-    : state.sourceFor(kind) === 'area'
-      ? 'Choose a display, then select an area to record.'
-      : 'Record the ' +
-        kind +
-        ' you choose' +
-        (state.options.bubble ? ' with camera' : '') +
-        (state.autoUpload ? ' · Auto-upload on' : '')
+  if (mac && error === screenAccessError) {
+    return (
+      <ScreenAccess
+        state={state}
+        kind={kind}
+        close={() => state.setPane('main')}
+        resume={async () => {
+          const available = await getSources(includeWindows)
+          setSources(available)
+          setError('')
+        }}
+      />
+    )
+  }
   return (
     <section className="cr-panel" aria-label="Choose a source">
       <PanelHeader title="Choose a source" back={() => state.setPane('main')}>
@@ -246,7 +451,6 @@ export function SourcePanel({ state }: { state: RecorderState }) {
           value={[kind]}
           onValueChange={([next]) => {
             if (next && next !== kind) {
-              setRequested(undefined)
               setKind(next)
               setQuery('')
             }
@@ -264,16 +468,6 @@ export function SourcePanel({ state }: { state: RecorderState }) {
             <AppWindow /> Windows
           </Toggle>
         </ToggleGroup>
-      )}
-      {mac && (
-        <button type="button" className="cr-picker" onClick={() => state.select(macPicker(kind), direct)}>
-          {kind === 'window' ? <AppWindow size={17} /> : <Monitor size={17} />}
-          <span>
-            <strong>Choose with macOS</strong>
-            <small>{pickerText}</small>
-          </span>
-          <ChevronRight size={16} />
-        </button>
       )}
       {listEnabled && kind === 'window' && !error && (
         <label className="cr-search">
@@ -300,16 +494,7 @@ export function SourcePanel({ state }: { state: RecorderState }) {
           />
         </label>
       )}
-      {mac && !listEnabled ? (
-        <button type="button" className="cr-picker" onClick={() => setRequested(kind)}>
-          <Search size={17} />
-          <span>
-            <strong>List {kind}s</strong>
-            <small>Browse in Stillcut with screen recording access.</small>
-          </span>
-          <ChevronRight size={16} />
-        </button>
-      ) : error ? (
+      {error ? (
         <div className="cr-empty" role="alert">
           <CircleAlert size={23} />
           <p>{error}</p>
@@ -351,6 +536,7 @@ export function SourcePanel({ state }: { state: RecorderState }) {
           })}
         </div>
       )}
+      {mac && <PickOnce state={state} kind={kind} />}
     </section>
   )
 }
@@ -596,7 +782,7 @@ export function OptionsPanel({ state }: { state: RecorderState }) {
           name="Start delay"
           details={
             native && video && caps?.platform === 'macos' && options.source !== 'window'
-              ? 'The macOS display picker gives you at least 2 seconds.'
+              ? 'One-time display sharing includes a 2-second minimum delay.'
               : undefined
           }
         >

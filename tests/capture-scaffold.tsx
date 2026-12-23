@@ -195,6 +195,11 @@ if (desktop) {
     start_recording: null,
     cancel_recording_start: null,
     open_permission_settings: null,
+    reveal_running_app: null,
+    reopen_for_access: null,
+    permission_status: { screen: 'unknown', microphone: 'unknown', camera: 'unknown' },
+    replay_start: null,
+    replay_status: { active: false },
     discard_recording: null,
     pause_recording: null,
     layout: null,
@@ -249,6 +254,7 @@ function render() {
   view.render(
     <Recorder
       desktop={desktop}
+      canReopen={!params.has('publishing')}
       autoUpload={uploads}
       initial={params.has('video') ? 'video' : 'image'}
       trigger={trigger}

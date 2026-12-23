@@ -35,11 +35,11 @@ export default function Help() {
         browser picker. If the browser doesn’t support screen capture, import a file from your device.
       </p>
       <p>
-        On macOS, use <strong>Choose with macOS</strong> to grant access to one source. For ongoing access,
-        open System Settings, go to Privacy &amp; Security and select Screen &amp; System Audio Recording.
-        Enable the exact Stillcut app you’re running, then quit it from the tray and reopen it. A different
-        local build can need fresh approval. Read the <a href="/docs/recording">recording guide</a> for
-        platform details.
+        On macOS, turn on Stillcut in System Settings → Privacy &amp; Security → Screen &amp; System Audio
+        Recording. If the switch is on but capture fails after an update, choose{' '}
+        <strong>Show this copy in Finder</strong>. Remove the old entry, add the running copy, then quit and
+        reopen Stillcut. See the <a href="/docs/recording">recording guide</a> for one-time sharing and other
+        platforms.
       </p>
       <p>
         Use a solid redaction to hide sensitive information. Review every frame of a moving recording before

@@ -13,7 +13,7 @@ The permission guide opens before the recorder. You can try the sample or import
 
 By default, **⌘/Ctrl + Shift + 2** starts an area screenshot and **⌘/Ctrl + Shift + 6** starts or stops recording. Open **Settings → General → Keyboard shortcuts → Edit** to [change, clear or reset shortcuts](shortcuts.md). Closing the recorder during capture asks it to stop. See [capture controls](capture.md) for annotation shortcuts and area selection.
 
-On Mac, choose **Record screen** and approve the display in the system picker. If you grant access to one display, the app shows a short countdown after your choice. Press Escape to cancel. A running timer in the menu bar confirms recording. Click it for **Stop recording**, **Pause recording** or **Show recording controls**. To keep controls out of a display recording, use the timer or your shortcut. You can also click Stillcut in the Dock to show the controls.
+On Mac, choose **Record screen** to use the selected display directly. If you explicitly choose **Use macOS picker once**, the app shows a short countdown after you select a display. Press Escape to cancel. A running timer in the menu bar confirms recording. Click it for **Stop recording**, **Pause recording** or **Show recording controls**. To keep controls out of a display recording, use the timer or your shortcut. You can also click Stillcut in the Dock to show the controls.
 
 On Windows, use the tray icon to stop the recording or reopen the controls. On Linux X11, restore the minimized window from the taskbar or window switcher. On Wayland, Stillcut hides the launcher before recording so it stays out of the video. Open Stillcut again from Applications to pause or stop your current recording. You can also run `stillcut-desktop` or use the tray where supported. Closing the idle Linux window exits the app.
 
@@ -64,13 +64,27 @@ Windows and Linux encode once using [FFmpeg’s libx264](https://ffmpeg.org/ffmp
 
 ### macOS permissions
 
-The recorder waits for an explicit source-list or preview action before asking macOS for window names or a live still. If macOS rejects a previously authorized source during a screenshot, Stillcut offers its system picker for that capture. Canceling the picker ends the request. The app keeps using the picker until you recheck permissions or restart. The capture window waits for the frozen image before revealing the area tool.
+For direct screenshots, recording and replay, turn on **Stillcut** in **System Settings → Privacy & Security → Screen & System Audio Recording**. Enable **Microphone** or **Camera** only for features you use. Open **Screenshot → Area → Select area** to draw on the frozen display. Clicking **Window** lists windows inside Stillcut. Previews require an explicit click.
 
-First-launch setup checks permission status without capturing anything. Choose **Choose with macOS** in the source list for a system picker limited to one selected window or display. When persistent access is missing, Stillcut can open that picker when you start a capture. Cancelling leaves the screen unshared. An area recording uses the selection you approved instead of asking for a second display.
+**If the switch is already on** after replacing the app, macOS may still recognize the previous build. Follow these steps once for the installed copy.
 
-For ongoing access to the source list, enable **Stillcut** in **System Settings → Privacy & Security → Screen & System Audio Recording**. Enable **Microphone** or **Camera** only for features you use. Quit and reopen the same installed copy if macOS asks. On macOS versions before 15.2, area selection with multiple displays may need persistent access because the picker cannot always identify the chosen display.
+1. Choose **Show this copy in Finder** in Stillcut’s Screen access view. Check that you opened the app you intend to use in Applications.
+2. Choose **Open System Settings**. Select the old Stillcut entry, click **−**, then click **+** and choose the installed app you just located. Allow access.
+3. If the change hasn’t taken effect, click **Quit & reopen** in the idle launcher after visiting Settings. Returning to the access view only checks the grant. It never takes a screenshot or starts recording.
+4. Choose **Select area** again. Escape cancels the selection. If auto-upload is on, turn it off before testing with private content.
 
-If the switch looks enabled but the app still asks, check that you opened the same copy you authorized. A different ad hoc build may have a different [code identity](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Keep one build in Applications and grant it access or use the system picker. A development build can appear under its launching tool.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screen-access-dark.png">
+  <img src="images/screen-access.png" width="315" alt="The Stillcut Screen access view with buttons for System Settings, Finder and Quit &amp; reopen.">
+</picture>
+
+**Screen access detected** means the system permission check passed. It doesn’t test a capture or read your window list. If **Show sources** still fails, the same view keeps the repair controls available. Quit and reopen the app before trying again.
+
+macOS uses a [code identity](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) to recognize an app across updates. Older ad hoc builds could have a different identity after every rebuild. Mac updater packages from 1.0.4 use a [persistent release identity](updates.md#mac-app-identity). Development builds and copies signed by other publishers can still need separate approval.
+
+For a one-time screenshot or recording, choose **Use macOS picker once**. This explicitly opens the system sharing panel. Stillcut uses only the approved filter. A display selection stays active through area selection and the same recording. Cancelling leaves the screen unshared. Your previous display or window remains selected for future shortcuts and replay. On macOS versions before 15.2, area selection with multiple displays may need persistent access because the picker cannot always identify the chosen display.
+
+If you select **Main display**, Stillcut remembers which screen was primary when you started the capture. Unplugging it during a countdown stops that take. Reconnect it or choose another display and start again.
 
 ### Cursor movement and clicks
 

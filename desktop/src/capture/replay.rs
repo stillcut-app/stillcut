@@ -235,6 +235,8 @@ pub(crate) async fn replay_start(
     if matches!(target, Target::Window(_)) {
         return Err("Choose a display for Instant replay.".into());
     }
+    #[cfg(target_os = "macos")]
+    let target = super::mac::pin_source(target)?;
     let caps = os::caps();
     if (mic && !caps.supports_mic) || (system_audio && !caps.supports_system_audio) {
         return Err("This audio source is unavailable.".into());

@@ -82,7 +82,18 @@ pub(crate) fn own_window(path: PathBuf) -> Result<PathBuf> {
     let (_panel, source) = own_panel()?;
     let size = source.pixels;
     let capture = Instant::now();
-    let frame = still(source, false)?;
+    let frame = still(source.clone(), false, false)?;
+    let scoped = still(source, false, true)?;
+    ensure!(
+        scoped.pixels.dimensions() == size,
+        "Wrong scoped stream dimensions: {:?} vs {size:?}",
+        scoped.pixels.dimensions()
+    );
+    let [red, green, blue, alpha] = scoped.pixels.get_pixel(size.0 / 2, size.1 / 2).0;
+    ensure!(
+        red > 199 && green < 155 && blue < 90 && alpha == 255,
+        "Expected an orange panel from the one-frame stream at {size:?}."
+    );
     let pixels = frame.pixels;
     let read = capture.elapsed();
     ensure!(

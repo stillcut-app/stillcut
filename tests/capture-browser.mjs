@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { chromium, firefox, webkit } from 'playwright'
+import AxeBuilder from '@axe-core/playwright'
 const runtime =
   process.env.STILLCUT_CAPTURE_BROWSER ||
   process.env.STILLCUT_BROWSER ||
@@ -72,7 +73,8 @@ try {
           channel: runtime === 'chrome' ? 'chrome' : undefined,
           args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'],
         })
-  const page = await browser.newPage()
+  const context = await browser.newContext()
+  const page = await context.newPage()
   const errors = []
   await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }))
   // Give each case its own stable document. Replacing a text/plain response
@@ -212,6 +214,8 @@ try {
   await click('Record screen')
   await page.evaluate(() => window.releaseCaps())
   await pendingStart()
+  await page.waitForTimeout(600)
+  assert.equal(await page.getByText(/macOS picker/).count(), 0, 'A slow direct start is not a picker')
   assert.deepEqual(
     (await callsFor('start_recording')).map(c => c.args.id),
     ['primary'],
@@ -269,11 +273,12 @@ try {
   assert.equal(await page.getByRole('alert').count(), 0)
   await waitCount(1)
   await click('Window')
-  await click(/^Choose with macOS/)
+  await click(/^Use macOS picker once/)
   await pendingStart()
   assert.equal((await callsFor('start_recording')).at(-1).args.id, 'picker:window')
   await respond('The macOS picker couldn’t open. Close any other screen picker and try again.')
-  await click('Record with macOS picker')
+  await click('Choose another source')
+  await click(/^Use macOS picker once/)
   await pendingStart()
   assert.equal((await callsFor('start_recording')).at(-1).args.id, 'picker:window')
   await respond()
@@ -286,7 +291,7 @@ try {
   // area is handed to the native writer, even on a late cancellation.
   await click('Area')
   await click('Main display, choose display')
-  await click(/^Choose with macOS/)
+  await click(/^Use macOS picker once/)
   await click('Select all')
   await click('Record area')
   await pendingStart()
@@ -310,6 +315,7 @@ try {
   await click('Enable microphone')
   await click('Record screen')
   await pendingStart()
+  assert.equal((await callsFor('start_recording')).at(-1).args.id, 'primary', 'Picker outlived its recording')
   await respond('Allow Stillcut in Privacy & Security → Microphone or turn off the microphone.')
   await click('Microphone settings')
   assert.deepEqual(
@@ -374,13 +380,7 @@ try {
   await capture('native-options')
   await click('Done')
   await click('Window')
-  await btn(/^Choose with macOS/).waitFor()
-  assert.equal(
-    (await callsFor('capture_sources')).length,
-    0,
-    'Opening a source panel must not enumerate windows on macOS',
-  )
-  await click(/^List windows/)
+  await btn(/^Use macOS picker once/).waitFor()
   await page.getByText('Photos').waitFor()
   assert.equal((await callsFor('capture_sources'))[0].args.includeWindows, true)
   await page.getByLabel('Find a window').fill('No such window')
@@ -394,7 +394,6 @@ try {
     'Back must keep the previous source',
   )
   await click('Window')
-  await click(/^List windows/)
   await page.getByText('Photos').waitFor()
   await capture('native-choose')
   await page.getByText('Photos').click()
@@ -632,12 +631,151 @@ try {
   await btn('Select area').waitFor()
   assert.deepEqual(await status(), { busy: false, live: 0, results: 0 })
 
+  // A stale grant should recover without a surprise system picker. Revisiting
+  // Settings may re-check consent but must not take a frame or start a writer.
+  for (const dark of [false, true]) {
+    await load('desktop&auto' + (dark ? '&dark' : ''), 420, 536)
+    await page.emulateMedia({ reducedMotion: dark ? 'reduce' : 'no-preference' })
+    await page.evaluate(() => {
+      const api = window.__TAURI_INTERNALS__
+      const invoke = api.invoke
+      window.granted = false
+      api.invoke = async (command, args) => {
+        const response = await invoke(command, args)
+        if (command === 'permission_status')
+          return { ...response, screen: window.granted ? 'granted' : 'unknown' }
+        if (
+          (!window.granted && command === 'screenshot') ||
+          ((!window.granted || window.sourcesUnavailable) && command === 'capture_sources')
+        )
+          throw new Error('No shareable content available: The user declined TCCs for capture')
+        return response
+      }
+    })
+    await tray('screenshot')
+    const recovery = page.getByRole('region', { name: 'Screen access' })
+    await recovery.waitFor()
+    assert.equal(await page.locator('.cr-access h2:focus').count(), 1)
+    assert.equal(await page.getByRole('alert').count(), 0)
+    assert.equal(
+      await recovery.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= innerHeight),
+      true,
+    )
+    assert.equal((await callsFor('screenshot')).at(-1).args.id, 'primary')
+    await capture(dark ? 'native-access-dark' : 'native-access')
+    assert.equal(await btn('Quit & reopen').count(), 0)
+    await click('Open System Settings')
+    await click('Show this copy in Finder')
+    await btn('Quit & reopen').waitFor()
+    await capture(dark ? 'native-access-reopen-dark' : 'native-access-reopen')
+    const audit = await new AxeBuilder({ page })
+      .include('.cr-access')
+      .withRules([
+        'color-contrast',
+        'aria-valid-attr-value',
+        'button-name',
+        'aria-allowed-attr',
+        'aria-hidden-focus',
+      ])
+      .analyze()
+    assert.deepEqual(
+      audit.violations.map(v => [v.id, v.nodes.map(n => n.target)]),
+      [],
+    )
+    assert.equal((await callsFor('reopen_for_access')).length, 0)
+    await click('Quit & reopen')
+    assert.equal((await callsFor('reopen_for_access')).length, 1)
+    assert.deepEqual(
+      (await callsFor('open_permission_settings')).map(c => c.args.kind),
+      ['screen'],
+    )
+    assert.equal((await callsFor('reveal_running_app')).length, 1)
+    await click('Check access again')
+    await page.getByText(/Access is still unavailable/).waitFor()
+    await page.setViewportSize({ width: 375, height: 536 })
+    assert(await recovery.evaluate(el => el.scrollWidth <= el.clientWidth))
+    await page.setViewportSize({ width: 650, height: 330 })
+    assert(await recovery.evaluate(el => el.scrollWidth <= el.clientWidth))
+    await page.setViewportSize({ width: 420, height: 536 })
+    await page.evaluate(() => {
+      window.granted = true
+      window.dispatchEvent(new Event('focus'))
+    })
+    await btn('Back to Stillcut').waitFor()
+    await btn('Open System Settings').waitFor()
+    await btn('Quit & reopen').waitFor()
+    // Let the compositor finish resizing before taking the optional snapshot.
+    await page.evaluate(
+      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    assert.equal(await recovery.count(), 1)
+    assert.equal(await recovery.locator('.cr-panel-head').count(), 1)
+    await capture(dark ? 'native-access-retry-dark' : 'native-access-retry')
+    assert(await recovery.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= innerHeight))
+    assert.equal((await callsFor('screenshot')).length, 1)
+    for (const command of ['capture_preview', 'start_recording', 'capture_sources', 'request_permission'])
+      assert.equal((await callsFor(command)).length, 0)
+    await click('Back to Stillcut')
+    await click('Select area')
+    await btn('Select all').waitFor()
+    assert.equal((await callsFor('screenshot')).at(-1).args.id, 'primary')
+    await page.keyboard.press('Escape')
+    await btn('Select area').waitFor()
+    await page.evaluate(() => {
+      window.granted = false
+    })
+    await click('Window')
+    await recovery.waitFor()
+    await page.evaluate(() => {
+      window.granted = true
+      window.sourcesUnavailable = true
+    })
+    await click('Check access again')
+    await click('Show sources')
+    await page.getByText('Sources still unavailable').waitFor()
+    await capture(dark ? 'native-access-source-dark' : 'native-access-source')
+    assert(await recovery.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= innerHeight))
+    assert.equal((await callsFor('capture_sources')).length, 2)
+    await btn('Open System Settings').waitFor()
+    await btn('Show this copy in Finder').waitFor()
+    await btn('Quit & reopen').waitFor()
+    await page.evaluate(() => {
+      window.sourcesUnavailable = false
+    })
+    await click('Show sources')
+    await page.getByText('Photos').click()
+    await btn('Show preview').waitFor()
+    assert.equal((await callsFor('screenshot')).length, 2)
+  }
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await load('desktop&video&publishing', 420, 536)
+  await page.evaluate(() => {
+    const api = window.__TAURI_INTERNALS__
+    const invoke = api.invoke
+    api.invoke = async (command, args) => {
+      const response = await invoke(command, args)
+      if (command === 'start_recording' || command === 'replay_start')
+        throw new Error('Screen access is unavailable for this copy of Stillcut.')
+      return response
+    }
+  })
+  await click('Record screen')
+  await click('Open System Settings')
+  assert.equal(await btn('Quit & reopen').count(), 0, 'Never offer restart during upload')
+  await page.keyboard.press('Escape')
+  await click('Replay')
+  await click('Turn on replay')
+  await btn('Open System Settings').waitFor()
+  assert.equal(await btn(/^Use macOS picker once/).count(), 0, 'No one-shot share in replay mode')
+  assert.equal((await callsFor('start_recording')).at(-1).args.id, 'primary')
+  assert.equal((await callsFor('replay_start')).at(-1).args.id, 'primary')
+  await click('Back to capture')
+  await btn('Turn on replay').waitFor()
+  console.log('Mac stale permission recovery, explicit settings, Finder and passive focus checks passed.')
+
   // Reject a stale broad grant, then exercise the one-click scoped retry.
   await load('desktop')
   await click('Main display, choose display')
-  await btn(/^List displays/).waitFor()
-  assert.equal((await callsFor('capture_sources')).length, 0)
-  await click(/^List displays/)
   await page.getByText('Built-in Retina Display').click()
   assert.equal((await callsFor('capture_sources'))[0].args.includeWindows, false)
   await btn('Show preview').waitFor()
@@ -655,7 +793,7 @@ try {
       const response = await invoke(cmd, args)
       if (cmd === 'screenshot') {
         shots++
-        if (shots === 1) throw new Error('Use the macOS picker or enable Screen & System Audio Recording.')
+        if (shots === 1) throw new Error('Screen access is unavailable for this copy of Stillcut.')
         if (shots === 3) throw new Error('Capture cancelled')
         if (shots === 4) await new Promise(resolve => (window.resumeStill = resolve))
       }
@@ -664,8 +802,9 @@ try {
     }
   })
   await click('Select area')
-  await btn('Open Settings').waitFor()
-  await click('Retry with macOS picker')
+  await btn('Open System Settings').waitFor()
+  assert.equal((await callsFor('screenshot')).length, 1)
+  await click(/^Use macOS picker once/)
   await btn('Select all').waitFor()
   await page.waitForFunction(() => document.querySelector('.sc-region-stage img')?.naturalWidth > 0)
   assert.deepEqual(
@@ -708,7 +847,10 @@ try {
   await page.evaluate(() => window.resumeLayout())
   await btn('Select area').waitFor()
   await waitCount(1)
-  assert.equal((await callsFor('screenshot')).length, 4)
+  assert.deepEqual(
+    (await callsFor('screenshot')).map(c => c.args.id),
+    ['display:1', 'picker:display', 'display:1', 'display:1'],
+  )
   assert.equal((await callsFor('frame_ready')).length, 1, 'No flash after a cancelled capture')
   assert.equal((await callsFor('work_remove')).length, 1)
   for (const command of ['request_permission', 'capture_preview', 'open_permission_settings'])
@@ -737,6 +879,14 @@ try {
     'Scoped retry, picker cancellation, delayed layout, native PNG transfer and mandatory redaction passed.',
   )
 
+  await click('Replay')
+  await click('Turn on replay')
+  await page.waitForFunction(() => window.testCapture.calls.some(c => c.cmd === 'replay_start'))
+  assert.equal(
+    (await callsFor('replay_start')).at(-1).args.id,
+    'display:1',
+    'A scoped grant leaked into replay',
+  )
   // Restore coordinates, never the contents of the old display. Quick
   // copying is opt-in and Shift must always leave time to add redactions.
   await load('desktop')

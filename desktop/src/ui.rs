@@ -141,6 +141,29 @@ pub fn selecting(app: &AppHandle) -> bool {
     *app.state::<Shell>().mode.lock().unwrap() == Mode::Selection
 }
 
+// Only the installed, idle launcher offers a restart after a Settings change.
+// Never interrupt a pending screen selection, take, replay buffer or editor.
+#[tauri::command]
+pub(crate) fn reopen_for_access(app: AppHandle) -> Cmd<()> {
+    if !cfg!(target_os = "macos")
+        || !std::env::current_exe().is_ok_and(|exe| {
+            exe.ends_with("Contents/MacOS/stillcut-desktop")
+                && !exe.starts_with("/Volumes")
+                && !exe.iter().any(|part| part == "AppTranslocation")
+        })
+    {
+        return Err("Open Stillcut from Applications.".into());
+    }
+    if *app.state::<Shell>().mode.lock().unwrap() != Mode::Launcher
+        || app.state::<Recorder>().active()
+        || replay::active(&app)
+    {
+        return Err("Finish your capture and turn off replay before reopening.".into());
+    }
+    app.request_restart();
+    Ok(())
+}
+
 pub fn controls_excluded(app: &AppHandle) -> bool {
     #[cfg(target_os = "macos")]
     if let Some(items) = app.try_state::<TrayControls>() {

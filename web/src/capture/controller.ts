@@ -121,11 +121,15 @@ export function useRecorder(props: RecorderProps) {
   const [pane, setPane] = useState<Pane>('main')
   const [phase, setPhase] = useState<Phase>('idle')
   const [warning, setWarning] = useState('')
-  const [{ error, failedCapture }, setProblem] = useState<{ error: string; failedCapture?: Mode }>({
+  const [{ error, failedCapture, failedScoped }, setProblem] = useState<{
+    error: string
+    failedCapture?: Mode
+    failedScoped?: boolean
+  }>({
     error: '',
   })
-  function setError(error: string, failedCapture?: Mode) {
-    setProblem({ error, failedCapture: error ? failedCapture : undefined })
+  function setError(error: string, failedCapture?: Mode, scoped = false) {
+    setProblem({ error, failedCapture: error ? failedCapture : undefined, failedScoped: !!error && scoped })
   }
   const [still, setStill] = useState('')
   const [preview, setPreview] = useState<{ stream: WebSource; scope: Session }>()
@@ -328,16 +332,19 @@ export function useRecorder(props: RecorderProps) {
     return kind === 'display' && pane !== 'windows' && options.source === 'area' ? 'area' : kind
   }
 
-  // The system picker is itself the final choice for a new screen recording.
-  // Choosing a concrete item from the list only sets up the next capture.
-  const recordWithPicker =
-    macDesktop &&
-    !replayView &&
-    options.mode === 'video' &&
-    options.source !== 'camera' &&
-    (!options.bubble || !!options.overlayCameraId)
-  function select(src: Source, recordNow = false) {
-    if (run.current) return
+  // Never write a picker token into the persistent choice. A recording keeps
+  // its scoped filter from area selection to Stop, then all shortcuts and
+  // Instant replay return to the last concrete source.
+  const canPickOnce =
+    macDesktop && !replayView && options.source !== 'camera' && (!options.bubble || !!options.overlayCameraId)
+  function pickOnce(kind: Source['kind']) {
+    if (run.current || !canPickOnce || (kind === 'window' && displaysOnly)) return
+    const source = sourceFor(kind)
+    update({ source })
+    begin({ ...options, source }, macPicker(kind))
+  }
+  function select(src: Source) {
+    if (run.current || src.id.startsWith('picker:')) return
     if (src.kind === 'window' && displaysOnly) {
       setError(windowHint)
       return
@@ -350,9 +357,6 @@ export function useRecorder(props: RecorderProps) {
     const source = sourceFor(src.kind)
     update({ source })
     setPane('main')
-    if (recordNow && recordWithPicker && src.id === 'picker:' + src.kind) {
-      begin({ ...options, source }, src)
-    }
   }
 
   function alive(task: Running) {
@@ -381,6 +385,7 @@ export function useRecorder(props: RecorderProps) {
     setError(
       reason || '',
       task.native && !task.control && !task.options.bubble ? task.options.mode : undefined,
+      task.sourceId.startsWith('picker:'),
     )
     const done = () => {
       releasedAt.current = performance.now()
@@ -760,12 +765,7 @@ export function useRecorder(props: RecorderProps) {
 
   function retryCapture() {
     if (!failedCapture || failedCapture !== options.mode || run.current || !native || replayView) return
-    if (caps?.platform !== 'macos') return begin()
-    // Select and start in one gesture. React won't commit chosen until
-    // after this click, so pass the exact target through to begin as well.
-    const picker = macPicker(options.source === 'window' ? 'window' : 'display')
-    setChosen(prev => ({ ...prev, [picker.kind]: picker }))
-    begin(options, picker)
+    begin()
   }
 
   async function acceptRegion(
@@ -928,7 +928,10 @@ export function useRecorder(props: RecorderProps) {
     pause,
     select,
     sourceFor,
-    recordWithPicker,
+    canPickOnce,
+    pickOnce,
+    macDesktop,
+    canReopen: props.canReopen && !busy && !isReplaying(),
     phase,
     pane,
     setPane,
@@ -958,7 +961,8 @@ export function useRecorder(props: RecorderProps) {
     busy,
     warning,
     error,
-    retryCapture: failedCapture ? retryCapture : undefined,
+    retryCapture: failedCapture && !failedScoped ? retryCapture : undefined,
+    failedScoped,
     failedCapture,
     setError,
     countdown,

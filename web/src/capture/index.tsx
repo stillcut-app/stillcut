@@ -43,9 +43,9 @@ import { ReplayPanel, ReplayOptions } from './ReplayPanel'
 import { useRecorder } from './controller'
 import type { RecorderState } from './controller'
 import { sourcePreview } from './native'
-import { Choose, Message, OptionsPanel, SourcePanel, Switch } from './Panels'
+import { Choose, Message, OptionsPanel, ScreenAccess, SourcePanel, Switch } from './Panels'
 import { RegionPicker } from './RegionPicker'
-import { canRecord, describeError, supportsCamera } from './web'
+import { canRecord, describeError, screenAccessError, supportsCamera } from './web'
 import type { RecorderProps, SourceKind } from './types'
 const EffectsPanel = lazy(() => import('./RecordingPanel'))
 const EncoderSetup = lazy(() => import('./EncoderSetup'))
@@ -775,7 +775,8 @@ function Transition({ state }: { state: RecorderState }) {
   const waiting = phase === 'countdown'
   const macPicker =
     state.native &&
-    state.caps?.platform === 'macos' &&
+    state.macDesktop &&
+    state.areaSource?.startsWith('picker:') &&
     (phase === 'requesting' || phase === 'starting' || phase === 'cancelling')
   const [delayed, setDelayed] = useState(false)
   useEffect(() => {
@@ -837,7 +838,7 @@ function Transition({ state }: { state: RecorderState }) {
         <small>
           {phase === 'cancelling'
             ? 'If the macOS picker is still open, press Esc there to close it.'
-            : 'If the macOS picker opens, choose one ' +
+            : 'Choose one ' +
               (state.options.source === 'window' ? 'window' : 'display') +
               ' or press Esc to cancel.'}
         </small>
@@ -855,6 +856,7 @@ export function Recorder(props: RecorderProps) {
   const state = useRecorder(props)
   const { phase, pane, still, options, error, nativeBar } = state
   const recording = phase === 'live' || phase === 'finishing'
+  const needsAccess = state.native && state.macDesktop && phase === 'idle' && error === screenAccessError
   return (
     <div
       data-mac-titlebar={
@@ -889,6 +891,12 @@ export function Recorder(props: RecorderProps) {
         <LiveView state={state} props={props} />
       ) : phase !== 'idle' ? (
         <Transition state={state} />
+      ) : needsAccess ? (
+        <ScreenAccess
+          state={state}
+          kind={!state.displaysOnly && options.source === 'window' ? 'window' : 'display'}
+          close={() => state.setError('')}
+        />
       ) : pane === 'sources' || pane === 'windows' ? (
         <SourcePanel state={state} />
       ) : pane === 'options' ? (
@@ -920,7 +928,7 @@ export function Recorder(props: RecorderProps) {
       ) : (
         <Launcher props={props} state={state} />
       )}
-      {error && <Message error={error} state={state} close={() => state.setError('')} />}
+      {error && !needsAccess && <Message error={error} state={state} close={() => state.setError('')} />}
     </div>
   )
 }

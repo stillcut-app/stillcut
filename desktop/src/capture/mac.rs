@@ -3,6 +3,7 @@
 #[cfg(stillcut_mac_fixture)]
 #[path = "../../tests/fixtures/owned_window.rs"]
 pub(crate) mod fixture;
+mod one_frame;
 use super::{
     Anchor, Bounds, Capabilities, Options, Source, Still, Target, mac_camera, recording_fps,
     refresh_hz, video_size,
@@ -164,43 +165,27 @@ pub(super) async fn primary_refresh(app: &AppHandle) -> Option<u32> {
     screen_rates(app).await.display(id)
 }
 
-const PERMISSION: &str = "Use the macOS picker for this capture, or enable Screen & System Audio Recording for this copy of Stillcut and reopen it.";
+const PERMISSION: &str = "Screen access is unavailable for this copy of Stillcut.";
 const PICKER_FAILED: &str =
     "The macOS picker couldn’t open. Close any other screen picker and try again.";
 const CANCELLED: &str = "Capture cancelled";
 
-// The Swift bridge for these two operations returns a localized description,
-// not the SCStreamError code. Track the failing operation instead of matching
-// English error strings or assuming an OS permission was definitely denied.
-#[derive(Debug)]
-enum ScreenRead {
-    Sources,
-    Image,
+// A failed preflight identifies the running copy, not the switch for any
+// previous installation. It is never a request to show the system picker.
+fn require_screen_access() -> Result<()> {
+    ensure!(crate::permissions::screen_granted(), PERMISSION);
+    Ok(())
 }
-
-impl std::fmt::Display for ScreenRead {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Sources => PERMISSION,
-            Self::Image => "macOS couldn’t capture the selected source. Check that it’s still visible and try again.",
-        })
-    }
-}
-
-impl std::error::Error for ScreenRead {}
 
 fn content(visible_only: bool) -> Result<SCShareableContent> {
     // Enumerating every window requires persistent access. Avoid re-prompting
     // from a thumbnail, onboarding or focus change.
-    ensure!(crate::permissions::screen_granted(), ScreenRead::Sources);
+    require_screen_access()?;
     SCShareableContent::create()
         .with_on_screen_windows_only(visible_only)
         .with_exclude_desktop_windows(true)
         .get()
-        .map_err(|_| {
-            crate::permissions::use_screen_picker();
-            ScreenRead::Sources.into()
-        })
+        .map_err(|_| anyhow::anyhow!(PERMISSION))
 }
 
 pub(super) fn sources(rates: &ScreenRates, include_windows: bool) -> Result<Vec<Source>> {
@@ -410,9 +395,30 @@ fn present_picker(window: bool, send: PickerReply) -> crate::Cmd<Option<SCPicker
     Ok(Some(subscription))
 }
 
-fn needs_picker(target: Target, broad_access: impl FnOnce() -> bool) -> bool {
-    // An explicitly scoped request need not even query the persistent grant.
-    matches!(target, Target::Window(0) | Target::Display(0)) || !broad_access()
+fn needs_picker(target: Target, broad_access: impl FnOnce() -> bool) -> crate::Cmd<bool> {
+    match target {
+        Target::Window(0) | Target::Display(0) => Ok(true),
+        _ if broad_access() => Ok(false),
+        _ => Err(PERMISSION.into()),
+    }
+}
+
+// Resolve “main display” before we hide the launcher, wait for a camera,
+// count down, or rotate replay segments. Losing the selected display must
+// never redirect an in-flight request to a different one. Zero is reserved
+// for an explicitly requested picker and cannot be a fallback here.
+fn resolve_primary(target: Target, primary: impl FnOnce() -> u32) -> crate::Cmd<Target> {
+    if target != Target::Primary {
+        return Ok(target);
+    }
+    match primary() {
+        0 => Err("The main display is disconnected. Select another one.".into()),
+        id => Ok(Target::Display(id)),
+    }
+}
+
+pub(super) fn pin_source(target: Target) -> crate::Cmd<Target> {
+    resolve_primary(target, || CGMainDisplayID())
 }
 
 pub(super) async fn choose(
@@ -420,7 +426,7 @@ pub(super) async fn choose(
     target: Target,
     overlay: bool,
 ) -> crate::Cmd<Option<Capture>> {
-    if !needs_picker(target, crate::permissions::screen_granted) {
+    if !needs_picker(target, crate::permissions::screen_granted)? {
         return Ok(None);
     }
     pick(app, target, overlay).await.map(Some)
@@ -611,58 +617,48 @@ impl Capture {
 }
 
 pub(super) fn screenshot(target: Target, preview: bool) -> Result<Still> {
-    still(Capture::new(target)?, preview)
+    still(Capture::new(target)?, preview, false)
 }
 
-fn recover_with_picker(scoped: bool, error: &anyhow::Error) -> bool {
-    !scoped && error.is::<ScreenRead>()
-}
-
-/// Only this explicit capture action can recover by presenting a picker.
-/// A failed preview, a closed window, and a local PNG error must never do so.
+/// Direct capture never changes the user's target or opens another UI on
+/// failure. Only an explicit picker request may acquire a scoped filter.
 pub(super) async fn take(
     app: &AppHandle,
     target: Target,
     overlay: bool,
 ) -> crate::Cmd<(Still, Option<Capture>)> {
-    let mut picked = choose(app, target, overlay).await?;
-    loop {
-        let scoped = picked.is_some();
-        let result = tauri::async_runtime::spawn_blocking({
-            let app = app.clone();
-            move || -> Result<_> {
-                crate::ui::hide(&app)?;
-                let hidden = Instant::now();
-                // Resolve in parallel with the compositor retiring our window.
-                // Scoped captures must also wait for the macOS picker to fade.
-                let source = Capture::resolve(target, picked.as_ref())?;
-                let delay = Duration::from_millis(if scoped { 125 } else { 35 });
-                if let Some(wait) = delay.checked_sub(hidden.elapsed()) {
-                    std::thread::sleep(wait);
-                }
-                Ok((still(source, false)?, picked))
+    let target = pin_source(target).inspect_err(|_| {
+        let _ = crate::ui::restore(app);
+    })?;
+    let picked = choose(app, target, overlay).await.inspect_err(|_| {
+        // A global screenshot shortcut leaves the launcher in the background.
+        // Surface the recovery panel even when preflight failed before hide().
+        let _ = crate::ui::restore(app);
+    })?;
+    let scoped = picked.is_some();
+    let result = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || -> Result<_> {
+            crate::ui::hide(&app)?;
+            let hidden = Instant::now();
+            let source = Capture::resolve(target, picked.as_ref())?;
+            let delay = Duration::from_millis(if scoped { 125 } else { 35 });
+            if let Some(wait) = delay.checked_sub(hidden.elapsed()) {
+                std::thread::sleep(wait);
             }
-        })
-        .await
-        .map_err(anyhow::Error::from)
-        .and_then(|r| r);
-        match result {
-            Ok(frame) => return Ok(frame),
-            Err(error) => {
-                let _ = crate::ui::restore(app);
-                if !recover_with_picker(scoped, &error) {
-                    return Err(format!("{error:#}"));
-                }
-                // Stale broad grant. Never re-request it or retry a scoped
-                // choice (including a cancellation) on the user's behalf.
-                crate::permissions::use_screen_picker();
-                picked = Some(pick(app, target, overlay).await?);
-            }
+            Ok((still(source, false, scoped)?, picked))
         }
+    })
+    .await
+    .map_err(anyhow::Error::from)
+    .and_then(|r| r);
+    if result.is_err() {
+        let _ = crate::ui::restore(app);
     }
+    crate::friendly(result)
 }
 
-fn still(source: Capture, preview: bool) -> Result<Still> {
+fn still(source: Capture, preview: bool, scoped: bool) -> Result<Still> {
     let (w, h) = source.pixels;
     let scale = if preview {
         (480.0 / f64::from(w)).min(320.0 / f64::from(h)).min(1.0)
@@ -682,14 +678,44 @@ fn still(source: Capture, preview: bool) -> Result<Still> {
         .with_height(h)
         .with_shows_cursor(false)
         .with_ignores_shadows_single_window(true)?;
-    let image = SCScreenshotManager::capture_image(&source.filter, &config)
-        .map_err(|_| ScreenRead::Image)?;
-    let pixels = RgbaImage::from_raw(
-        image.width() as u32,
-        image.height() as u32,
-        image.rgba_data()?,
-    )
-    .context("The screenshot format was not readable.")?;
+    // A one-time picker grant authorizes a stream. On some macOS versions
+    // SCScreenshotManager checks the app-wide grant again and rejects that
+    // same filter. Use a single silent frame, keeping the grant for area video.
+    let stream_frame = || {
+        one_frame::read(&source.filter, &config).map_err(|error| {
+            match error
+                .downcast_ref::<SCError>()
+                .and_then(SCError::stream_error_code)
+            {
+                Some(SCStreamErrorCode::UserStopped) => anyhow::anyhow!(CANCELLED),
+                Some(SCStreamErrorCode::UserDeclined) => anyhow::anyhow!(PERMISSION),
+                _ if !scoped && !crate::permissions::screen_granted() => {
+                    anyhow::anyhow!(PERMISSION)
+                }
+                _ => error.context("Couldn’t read a frame from this source"),
+            }
+        })
+    };
+    let pixels = if scoped {
+        stream_frame()?
+    } else {
+        match SCScreenshotManager::capture_image(&source.filter, &config) {
+            Ok(image) => RgbaImage::from_raw(
+                image.width() as u32,
+                image.height() as u32,
+                image.rgba_data()?,
+            )
+            .context("The screenshot format was not readable.")?,
+            Err(_) if preview => bail!("Preview unavailable."),
+            Err(_) => {
+                // This bridge returns a localized ScreenshotError, without
+                // a typed SCStreamErrorCode. Check the actual grant again
+                // before trying one silent frame of the exact same filter.
+                require_screen_access()?;
+                stream_frame()?
+            }
+        }
+    };
     Ok(Still {
         pixels,
         display: source.bounds,
@@ -709,7 +735,7 @@ fn stream_error_message(error: &SCError) -> String {
     use SCStreamErrorCode::*;
     match error.stream_error_code() {
         Some(UserStopped) => CANCELLED.into(),
-        Some(UserDeclined) => "macOS did not allow this recording. Choose a source again using the macOS picker.".into(),
+        Some(UserDeclined) => PERMISSION.into(),
         Some(FailedToStartMicrophoneCapture) => "macOS couldn’t start the microphone. Check Microphone access or record without it.".into(),
         Some(FailedToStartAudioCapture) => "macOS couldn’t start system audio. Check Screen & System Audio Recording access or turn off system audio.".into(),
         Some(NoCaptureSource | NoDisplayList | NoWindowList) => "The selected source is no longer available. Choose another window or display.".into(),
@@ -883,11 +909,7 @@ impl Prepared {
         }
         let stream_error = Arc::new(OnceLock::new());
         let failure = Arc::clone(&stream_error);
-        let broad_grant = opts.picked.is_none();
         let delegate = StreamCallbacks::new().on_error(move |error| {
-            if broad_grant && error.stream_error_code() == Some(SCStreamErrorCode::UserDeclined) {
-                crate::permissions::use_screen_picker();
-            }
             let _ = failure.set(stream_error_message(&error));
         });
         let stream = SCStream::new_with_delegate(&src.filter, &cfg, delegate)?;
@@ -1134,7 +1156,7 @@ mod tests {
         assert!(wait().is_err());
         let declined = SCError::from_stream_error_code(SCStreamErrorCode::UserDeclined);
         failure.set(stream_error_message(&declined)).unwrap();
-        assert!(wait().unwrap_err().to_string().contains("macOS picker"));
+        assert!(wait().unwrap_err().to_string().contains(PERMISSION));
         let stopped = SCError::from_stream_error_code(SCStreamErrorCode::UserStopped);
         assert_eq!(stream_error_message(&stopped), CANCELLED);
     }
@@ -1175,38 +1197,36 @@ mod tests {
     }
 
     #[test]
-    fn picker_is_explicit_or_a_fallback_for_missing_broad_access() {
-        for target in [Target::Primary, Target::Display(13), Target::Window(42)] {
-            assert!(!needs_picker(target, || true));
-            assert!(needs_picker(target, || false));
+    fn a_primary_switch_cannot_redirect_a_delayed_capture_or_open_a_picker() {
+        let pinned = resolve_primary(Target::Primary, || 23).unwrap();
+        assert_eq!(pinned, Target::Display(23));
+        assert_eq!(resolve_primary(pinned, || 61).unwrap(), pinned);
+        assert!(resolve_primary(Target::Primary, || 0).is_err());
+        for id in ["picker:window", "picker:display", "window:20", "display:12"] {
+            let target = Target::parse(id).unwrap();
+            assert_eq!(
+                resolve_primary(target, || panic!("unexpected lookup")).unwrap(),
+                target
+            );
         }
-        for target in [Target::Window(0), Target::Display(0)] {
-            assert!(needs_picker(target, || panic!("unexpected preflight")));
-        }
-        assert_eq!(picker_style(true), Style::Window);
-        assert_eq!(picker_style(false), Style::Display);
     }
 
     #[test]
-    fn a_stale_grant_recovers_once_but_other_failures_never_present_ui() {
-        for operation in [ScreenRead::Sources, ScreenRead::Image] {
-            let failure = anyhow::Error::from(operation).context("capture");
-            assert!(recover_with_picker(false, &failure));
-            assert!(!recover_with_picker(true, &failure));
+    fn picker_is_only_used_for_an_explicit_single_action() {
+        for target in [Target::Primary, Target::Display(13), Target::Window(42)] {
+            assert!(!needs_picker(target, || true).unwrap());
+            assert_eq!(needs_picker(target, || false).unwrap_err(), PERMISSION);
+            assert!(!needs_picker(target, || true).unwrap());
         }
-        for message in [
-            CANCELLED,
-            PICKER_FAILED,
-            "Window closed",
-            "Disk full",
-            PERMISSION,
-        ] {
-            // Text matching is unsafe: localized messages can describe several
-            // unrelated operations, including the user's explicit cancellation.
-            let failure = anyhow::anyhow!(message);
-            assert!(!recover_with_picker(false, &failure));
-            assert!(!recover_with_picker(true, &failure));
+        for id in ["picker:window", "picker:display"] {
+            let target = Target::parse(id).unwrap();
+            assert!(needs_picker(target, || panic!("unexpected preflight")).unwrap());
         }
+        for id in ["window:0", "display:0", "picker:primary"] {
+            assert!(Target::parse(id).is_err());
+        }
+        assert_eq!(picker_style(true), Style::Window);
+        assert_eq!(picker_style(false), Style::Display);
     }
 
     #[test]

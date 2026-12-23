@@ -14,6 +14,7 @@ export interface CaptureResult {
 
 export interface RecorderProps {
   desktop: boolean
+  canReopen?: boolean
   autoUpload: boolean
   initial: 'image' | 'video' | 'camera'
   trigger?: {

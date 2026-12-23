@@ -45,7 +45,7 @@ fn screen_access(granted: bool, requested: bool) -> Access {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use mac::{authorize_microphone, screen_granted, use_screen_picker};
+pub(crate) use mac::{authorize_microphone, screen_granted};
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -77,46 +77,26 @@ mod mac {
     // A negative preflight alone cannot distinguish the first visit from a
     // denial. Keep the explicit request attempt only in process memory.
     static SCREEN_REQUESTED: AtomicBool = AtomicBool::new(false);
-    // A positive preflight can outlive a working broad grant (e.g. after
-    // replacing a build). Keep subsequent actions on the scoped picker until
-    // the user explicitly rechecks access or relaunches. Never modify TCC.
-    static USE_SCREEN_PICKER: AtomicBool = AtomicBool::new(false);
     static REQUEST: Mutex<()> = Mutex::new(());
 
-    pub(crate) fn use_screen_picker() {
-        USE_SCREEN_PICKER.store(true, Ordering::Release);
-    }
-
     pub(crate) fn screen_granted() -> bool {
-        // Check the running bundle's identity without prompting or recording.
-        !USE_SCREEN_PICKER.load(Ordering::Acquire) && unsafe { preflight() }
+        // Settings can change while we are open. Never infer permission
+        // from the previous capture, a cached source or picker cancellation.
+        unsafe { preflight() }
     }
 
     fn screen(ask: bool) -> Access {
-        screen_report(
-            ask,
-            &USE_SCREEN_PICKER,
-            &SCREEN_REQUESTED,
-            // SAFETY: both calls use the identity of this running bundle.
-            || unsafe { preflight() },
-            || unsafe { request_screen() },
-        )
+        screen_report(ask, &SCREEN_REQUESTED, screen_granted, || unsafe {
+            request_screen()
+        })
     }
 
     fn screen_report(
         ask: bool,
-        prefer_picker: &AtomicBool,
         requested: &AtomicBool,
         check: impl Fn() -> bool,
         request: impl FnOnce() -> bool,
     ) -> Access {
-        if ask {
-            prefer_picker.store(false, Ordering::Release);
-        } else if prefer_picker.load(Ordering::Acquire) {
-            // ScreenCaptureKit doesn't distinguish a stale grant from a
-            // temporary service failure here. Don't report a definite denial.
-            return Access::Unknown;
-        }
         let mut granted = check();
         if ask && !granted && !requested.swap(true, Ordering::AcqRel) {
             granted = request() || check();
@@ -201,10 +181,8 @@ mod mac {
 
         #[test]
         fn screen_status_never_prompts_and_explicit_requests_do_not_repeat() {
-            let picker = AtomicBool::new(false);
             let requested = AtomicBool::new(false);
-            let status =
-                |ask, check, prompt| screen_report(ask, &picker, &requested, check, prompt);
+            let status = |ask, check, prompt| screen_report(ask, &requested, check, prompt);
             let off: fn() -> bool = || false;
             let on: fn() -> bool = || true;
             let never: fn() -> bool = || panic!("unexpected screen access");
@@ -212,11 +190,8 @@ mod mac {
             assert_eq!(status(true, off, off), Access::Denied);
             assert_eq!(status(true, off, never), Access::Denied);
             assert_eq!(status(false, on, never), Access::Granted);
-            picker.store(true, Ordering::Release);
-            assert_eq!(status(false, never, never), Access::Unknown);
-            assert!(picker.load(Ordering::Acquire));
+            assert_eq!(status(false, off, never), Access::Denied);
             assert_eq!(status(true, on, never), Access::Granted);
-            assert!(!picker.load(Ordering::Acquire));
         }
 
         #[test]
@@ -285,9 +260,46 @@ pub(crate) async fn open_permission_settings(app: AppHandle, kind: Kind) -> Cmd<
     })
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn app_bundle(executable: &std::path::Path) -> Option<&std::path::Path> {
+    let macos = executable.parent()?;
+    let contents = macos.parent()?;
+    let bundle = contents.parent()?;
+    (macos.ends_with("MacOS") && contents.ends_with("Contents") && bundle.extension()? == "app")
+        .then_some(bundle)
+}
+
+/// Reveal only our running bundle. A webview cannot nominate a path.
+#[tauri::command]
+pub(crate) async fn reveal_running_app(_app: AppHandle) -> Cmd<()> {
+    #[cfg(target_os = "macos")]
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(bundle) = app_bundle(&exe)
+    {
+        return _app
+            .opener()
+            .reveal_item_in_dir(bundle)
+            .map_err(|_| "Open Applications in Finder to locate Stillcut.".into());
+    }
+    Err("Open the installed Stillcut app from Applications.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_can_only_reveal_the_running_bundle() {
+        use std::path::Path;
+        assert_eq!(
+            app_bundle(Path::new(
+                "/Applications/Stillcut.app/Contents/MacOS/stillcut"
+            )),
+            Some(Path::new("/Applications/Stillcut.app"))
+        );
+        assert!(app_bundle(Path::new("/tmp/stillcut/target/debug/stillcut")).is_none());
+        assert!(app_bundle(Path::new("/tmp/tool/Contents/MacOS/tool")).is_none());
+    }
 
     #[test]
     fn preflight_does_not_infer_a_denial_on_first_launch() {

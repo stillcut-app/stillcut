@@ -193,6 +193,9 @@ impl Target {
             bail!("Choose a display or window.")
         };
         let n = n.parse::<u32>().context("Choose a valid source.")?;
+        // Zero on macOS is reserved for an explicit, one-use system picker.
+        #[cfg(target_os = "macos")]
+        ensure!(n != 0, "Choose a valid source.");
         match kind {
             "display" => Ok(Self::Display(n)),
             "window" => Ok(Self::Window(n)),
@@ -622,6 +625,10 @@ pub(crate) async fn start_recording(
         target = selection.resolved;
         Some(selection.display)
     } else {
+        #[cfg(target_os = "macos")]
+        {
+            target = mac::pin_source(target)?;
+        }
         None
     };
     let caps = os::caps();

@@ -150,10 +150,9 @@ function Screenshots() {
         </li>
       </ol>
       <p>
-        On Mac, use <strong>Choose with macOS</strong> to pick a screen for this capture. No permanent screen
-        permission is needed for the picker. If the screen recording switch is already on and an old copy of
-        Stillcut is listed, use the picker or approve the current copy. See{' '}
-        <a href="/docs/recording">screen recording permissions</a>.
+        On Mac, <strong>Select area</strong> freezes the display so you can draw directly on it. If Stillcut
+        needs access, follow the <a href="/docs/recording">screen recording instructions</a>. A one-time
+        selection in the macOS picker only applies to the current capture.
       </p>
       <h2>Capture the same area again</h2>
       <p>
@@ -226,10 +225,11 @@ function Recording() {
       </p>
       <ul>
         <li>
-          <strong>macOS 15 or later.</strong> Choose with macOS opens the system picker for a single source.
-          For persistent access, allow Stillcut in Privacy &amp; Security under Screen &amp; System Audio
-          Recording, then quit and reopen that same copy. If another local build is listed, use the picker or
-          approve the current copy.
+          <strong>macOS 15 or later.</strong> For direct capture, allow Stillcut in System Settings → Privacy
+          &amp; Security → Screen &amp; System Audio Recording. If it’s already enabled, choose{' '}
+          <strong>Show this copy in Finder</strong> in Stillcut. Select the old entry, click − and use + to
+          add the copy you just located. Quit and reopen Stillcut. For one capture, choose{' '}
+          <strong>Use macOS picker once</strong> in the source list.
         </li>
         <li>
           <strong>Windows.</strong> Open Screen recorder setup. Choose <strong>Download and use</strong> for a

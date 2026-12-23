@@ -953,6 +953,7 @@ export default function Workspace({
   const launcher = open ? (
     <Recorder
       desktop={desktop}
+      canReopen={screen === 'launcher' && !publisher && !delivering && !importing && !recording}
       autoUpload={prefs.auto && (!recording || captureConsent.current?.grant === consent?.grant)}
       initial={open}
       trigger={trigger}

@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { verifyMacIdentity } from '../scripts/mac-signing.mjs'
 const root = resolve('release')
 const temp = mkdtempSync(join(tmpdir(), 'stillcut-archives-'))
 const extract = (name, dir) => execFileSync('unzip', ['-q', join(root, name), '-d', join(temp, dir)])
@@ -62,6 +63,7 @@ try {
     'NOTICE',
     'SECURITY.md',
     'desktop/updater.pub',
+    'desktop/mac-release.sha256',
     'launch/render.mjs',
     'desktop/src/main.rs',
     'desktop/icons/icon.icns',
@@ -248,6 +250,22 @@ try {
     const app = join(root, 'Stillcut.app')
     const dmg = join(root, 'Stillcut-mac-arm64.dmg')
     execFileSync('codesign', ['--verify', '--deep', '--strict', app])
+    if (outer.has('Stillcut-update.json')) {
+      const expected = verifyMacIdentity(app)
+      for (const arch of ['arm64', 'x64']) {
+        const archive = 'Stillcut-mac-' + arch + '.app.tar.gz'
+        assert(outer.has(archive))
+        const unpack = join(temp, 'updater-' + arch)
+        mkdirSync(unpack)
+        execFileSync('tar', ['-xzf', join(root, archive), '-C', unpack])
+        const installed = join(unpack, 'Stillcut.app')
+        assert.equal(verifyMacIdentity(installed), expected)
+        const bin = 'Contents/MacOS/stillcut-desktop'
+        execFileSync('lipo', [join(installed, bin), '-verify_arch', arch === 'x64' ? 'x86_64' : 'arm64'])
+        if (arch === 'arm64') execFileSync('cmp', [join(installed, bin), join(app, bin)])
+      }
+      console.log('Both updater bundles match the pinned Mac app identity.')
+    }
     execFileSync('hdiutil', ['verify', '-quiet', dmg])
     const plist = JSON.parse(
       execFileSync('plutil', ['-convert', 'json', '-o', '-', join(app, 'Contents', 'Info.plist')]),

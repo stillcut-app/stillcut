@@ -12,7 +12,7 @@ Open **Settings → General → Keyboard shortcuts → Edit** to [change the key
 
 ## Take a screenshot
 
-Choose **Screenshot**. In the desktop app, click the source name to select a display or window. The illustration changes with your selection. On macOS, opening the recorder never asks for a screen image. Choose a preview explicitly. If a rebuilt copy lost screen access, use **Choose with macOS** or **Retry with macOS picker** to capture one source.
+Choose **Screenshot**. In the desktop app, click the source name to select a display or window. The illustration changes with your selection. On macOS, opening the recorder never asks for a screen image. Choose a preview explicitly. If the switch is on but capture fails, [refresh access for this copy](desktop.md#macos-permissions). **Use macOS picker once** opens Apple’s sharing panel only for this take.
 
 In a browser, **Preview screen** and **Preview window** open the system source chooser. The browser controls which surfaces appear there. Use **Stop preview** to end an active preview.
 
@@ -72,7 +72,7 @@ Choose **Record**, then choose your source. Click the resolution and frame rate 
 ### Stop and edit
 
 1. Choose **Record screen** or **Record window**. For an area, draw your rectangle and select **Record area**.
-2. In the macOS picker, confirm the screen or window you want to share with Stillcut. This grants capture access. Uploading is a separate choice. For a one-time display selection, Stillcut counts down before it hides. Press Escape during the countdown to cancel.
+2. On Mac, direct capture uses the selected source. Only **Use macOS picker once** opens the sharing panel. For a one-time display selection, confirm the display and wait for the countdown. Press Escape during the countdown to cancel.
 3. Wait for the timer. On Mac, use the menu bar timer to pause, resume or stop. On Windows, use the tray icon. On Linux, reopen Stillcut for controls. A separate [shortcut](shortcuts.md) can stop the recording without showing the controls.
 4. Choose **Stop**. The recording opens in the motion editor. Drag the playhead to a cut and press **S** to split the clip. Use **Undo** to put it back.
 

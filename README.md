@@ -10,13 +10,13 @@ Take a screenshot, turn a recording into a short walkthrough, and share it from 
 
 | Platform | Download | Before recording |
 | --- | --- | --- |
-| macOS 15+ | [Apple silicon](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-mac-arm64.dmg) · [Intel](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-mac-x64.dmg) | Drag Stillcut to Applications. Use the system picker or enable screen access. |
+| macOS 15+ | [Apple silicon](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-mac-arm64.dmg) · [Intel](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-mac-x64.dmg) | Drag Stillcut to Applications and [enable direct capture](docs/desktop.md#macos-permissions). |
 | Windows | [x64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-windows-x64.exe) · [ARM64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-windows-arm64.exe) | Check WebView2 and [set up FFmpeg](docs/encoder.md) in the app before recording. Portable ZIPs are also available. |
 | Debian 12+ | [x64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-linux-x64.deb) · [ARM64](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-linux-arm64.deb) | Install with `sudo apt install ./Stillcut-linux-x64.deb` or the matching ARM file to resolve dependencies. Check [Wayland support](docs/desktop.md). |
 | Chrome and Edge | [Extension](https://github.com/stillcut-app/stillcut/releases/latest/download/Stillcut-extension.zip) | Follow the [setup guide](docs/extension.md) to capture full pages or preview responsive layouts. |
 | Phone or tablet | Open `/app` on your HTTPS server | Import an image or system recording. Camera and browser screen sharing depend on device support. |
 
-Use the [checksums](https://github.com/stillcut-app/stillcut/releases/latest/download/SHA256SUMS) to check your download. Mac builds use ad hoc signing without notarization. Windows builds lack Authenticode signatures. The OS may block a downloaded app. You can [build from source](docs/desktop.md) or sign your own distribution. Stillcut checks [release signatures](docs/updates.md) separately before installing an update.
+Use the [checksums](https://github.com/stillcut-app/stillcut/releases/latest/download/SHA256SUMS) to check your download. Since 1.0.4, Mac updater releases use a consistent self-signed app identity. They lack Apple notarization. Windows builds lack Authenticode signatures. The OS may block a downloaded app. You can [build from source](docs/desktop.md) or sign your own distribution. Stillcut checks [release signatures](docs/updates.md) separately before installing an update.
 
 ## What you can do
 

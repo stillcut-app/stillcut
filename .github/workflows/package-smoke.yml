@@ -53,7 +53,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/scripts/
+            /desktop/mac-release.sha256
+            /desktop/tauri.conf.json
+            /scripts/mac-signing.mjs
       - name: Verify the exact published packages and their SHA-256 digests
         env:
           GH_TOKEN: ${{ github.token }}

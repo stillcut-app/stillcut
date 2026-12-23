@@ -29,7 +29,7 @@ Extract the artifact into an empty directory. From that directory verify all dow
 
 The [packager](../scripts/release.mjs) and [release test](../tests/release.mjs) check archive contents, binary architectures, checksums, disk images and local server playback. They do not open the desktop app. Before publishing, run the [manual checks](testing.md) on the supported hardware. Verify first launch, capture permissions, a screenshot, audio recording, editing, export, private storage and a real share link on your own test deployment. Review the [desktop prerequisites](desktop.md) for WebView2 and FFmpeg.
 
-**Signing matters.** Mac downloads use ad hoc signatures and have no Apple notarization. Windows executables are unsigned. The operating system may block downloaded apps. If you need Developer ID notarization or Windows code signing, prepare a signed release separately and verify it after signing. The publish operation uploads the staged bytes exactly as reviewed.
+**Signing matters.** This standalone workflow uses ad hoc signing for Mac downloads. The [signed updater process](updates.md#mac-app-identity) uses a persistent app identity. Neither process includes Apple notarization. Windows executables are unsigned. The operating system may block downloaded apps. If you need Developer ID notarization or Windows code signing, prepare a signed release separately and verify it after signing. The publish operation uploads the staged bytes exactly as reviewed.
 
 ## Publish a reviewed bundle
 

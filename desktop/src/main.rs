@@ -170,6 +170,8 @@ fn main() {
             permissions::permission_status,
             permissions::request_permission,
             permissions::open_permission_settings,
+            permissions::reveal_running_app,
+            ui::reopen_for_access,
             wallpapers::system_wallpapers,
             browser_icon::browser_icon,
             wallpapers::system_wallpaper,

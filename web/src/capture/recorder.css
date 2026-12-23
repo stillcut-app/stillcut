@@ -914,6 +914,132 @@
 .sc-recorder .cr-picker svg:first-child {
   color: var(--cr-blue);
 }
+.sc-recorder .cr-picker.cr-once {
+  margin-top: auto;
+  padding: 9px 5px 0;
+  min-height: 51px;
+  border: 0;
+  border-top: 1px solid var(--cr-line);
+  border-radius: 0;
+  color: var(--cr-detail);
+}
+.sc-recorder .cr-once:hover {
+  color: var(--cr-ink);
+  background: none;
+}
+.sc-recorder .cr-once svg {
+  color: var(--cr-detail);
+}
+.sc-recorder .cr-panel.cr-access {
+  padding-inline: 18px;
+  height: auto;
+  min-height: 100%;
+  animation: cr-access-in 160ms ease-out;
+}
+@keyframes cr-access-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+.sc-recorder .cr-access .cr-panel-head {
+  margin-inline: -8px;
+}
+.sc-recorder .cr-access-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding-block: 6px;
+}
+.sc-recorder .cr-access-intro {
+  text-align: center;
+}
+.sc-recorder .cr-access[data-reported] .cr-access-body {
+  gap: 12px;
+  padding-block: 0;
+}
+.sc-recorder .cr-access[data-reported] .cr-access-symbol {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.sc-recorder .cr-access-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cr-blue);
+  background: var(--cr-highlight);
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+}
+.sc-recorder .cr-access-symbol svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.8;
+}
+.sc-recorder .cr-access h2 {
+  margin: 12px 0 7px;
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+  font-weight: 630;
+}
+.sc-recorder .cr-access p {
+  color: var(--cr-detail);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+  text-wrap: pretty;
+}
+.sc-recorder .cr-access p strong {
+  color: var(--cr-ink);
+}
+.sc-recorder .cr-access .cr-primary {
+  background: #0668ca;
+  min-height: 43px;
+}
+.sc-recorder .cr-access-fix {
+  padding: 13px 15px 6px;
+  border-radius: 12px;
+  background: var(--cr-tint);
+  font-size: 13px;
+}
+.sc-recorder .cr-access-fix > strong {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 620;
+}
+.sc-recorder .cr-access-actions {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+.sc-recorder .cr-access-fix button {
+  color: color-mix(in srgb, var(--cr-blue) 82%, var(--cr-ink));
+  min-height: 34px;
+  font-weight: 600;
+}
+.sc-recorder .cr-access-fix button:hover {
+  text-decoration: underline;
+}
+.sc-recorder .cr-access-fix b {
+  color: var(--cr-ink);
+  font-family: system-ui, sans-serif;
+}
+.sc-recorder .cr-access button {
+  white-space: normal;
+}
+.sc-recorder .cr-access :focus-visible {
+  outline: 2px solid var(--cr-blue);
+  outline-offset: 3px;
+}
+.sc-recorder .cr-access h2:focus {
+  outline: none;
+}
 .sc-recorder .cr-message span {
   flex: 1;
   min-width: 0;

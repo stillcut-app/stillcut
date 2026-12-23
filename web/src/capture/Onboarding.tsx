@@ -183,7 +183,7 @@ export default function Onboarding({ onFinish }: Props) {
   const guidance = restricted
     ? 'Your device restricts some inputs. An administrator may need to allow access.'
     : isMac && access?.screen !== 'granted'
-      ? 'Continue to use the macOS picker. Allow screen recording only if you want to skip it.'
+      ? 'Allow screen access for direct captures. If Stillcut is already on, remove it from the list, add this copy and reopen the app.'
       : blocked && isMac
         ? 'Enable the inputs you want in System Settings → Privacy & Security. Reopen Stillcut if asked.'
         : access?.screen === 'onUse'
@@ -199,7 +199,7 @@ export default function Onboarding({ onFinish }: Props) {
       status === 'restricted'
         ? 'Restricted by your device'
         : isMac && kind === 'screen' && status && status !== 'granted'
-          ? 'Optional · Use the picker instead'
+          ? 'For screenshots and screen recording'
           : status === 'denied'
             ? 'Access is off'
             : note
