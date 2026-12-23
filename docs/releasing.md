@@ -41,6 +41,12 @@ Run the macOS and Linux package checks on standalone releases too. They verify t
 
 For signed updater releases, publish as a prerelease first. Run the [Windows checks](windows-smoke.md) and [macOS and Linux checks](../.github/workflows/package-smoke.yml) against the tag with the prerelease option enabled. Each workflow tests both x64 and ARM64. Inspect all six results and compare the release digests with the local manifest before promoting the release to Latest. Repeat the checks against a stable tag with the prerelease option disabled.
 
+If GitHub cancels a queued Apple silicon job for lack of capacity, the package workflow can retry just that architecture on the [hosted Xcode 27 image](https://github.com/actions/runner-images). Use the same tag and prerelease setting. This runs the same package and launch checks. Keep the results for the other three targets from the full run.
+
+```sh
+gh workflow run package-smoke.yml --field tag=v1.0.0 --field prerelease=true --field apple_silicon_retry=true
+```
+
 ## Maintain the builders
 
 The [workflow](../.github/workflows/release.yml) targets [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Ensure the repository can use both ARM64 Linux and Intel macOS runners. If a hosted runner or SDK is retired, update the pinned environment and stage a test release before distributing it.

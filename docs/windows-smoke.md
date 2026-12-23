@@ -21,6 +21,9 @@ gh workflow run windows-smoke.yml --field tag=v1.0.0
 
 # Public prerelease with the final version tag
 gh workflow run windows-smoke.yml --field tag=v1.0.0 --field prerelease=true
+
+# Retry only one architecture after a runner issue
+gh workflow run windows-smoke.yml --field tag=v1.0.0 --field prerelease=true --field architecture=arm64
 ```
 
 ## What it checks
@@ -44,10 +47,13 @@ After reinstall, the [capture harness](../.github/scripts/windows-capture.ps1) r
 | Summary row | A pass verifies |
 | --- | --- |
 | Software reference | An in-memory chart crops to a 480×320 PNG with the expected quadrant colors. With FFmpeg available, twelve synthetic frames also survive an H.264 encode and decode. |
-| Native rendering and area capture | A third launch of the installed app paints a blue **Get started** button. The Skip button dismisses setup. Ctrl+Shift+2 opens Stillcut’s area selector. A drag and Enter produce a project PNG with the expected dimensions and all four colors. |
-| Native recording | Ctrl+Shift+6 starts and stops a silent recording of the changing chart. The saved MP4 contains a single H.264 stream. At least ten frames decode, at least 80% match the chart and both color states appear in multiple frames. |
+| Native rendering and screenshot | The installed app captures a 480×320 region on x64 or the selected 480×320 window on ARM64. The saved project PNG must have the expected dimensions and all four quadrant colors. |
+| Native recording | The saved MP4 contains a single H.264 stream. At least ten frames decode, at least 80% match the chart and both color states appear in multiple frames. |
 
-The [Windows fixture](../.github/scripts/windows-surface.cs) reserves a fresh GitHub-hosted VM for each architecture. WebView2 can return [invalid window handle](https://github.com/MicrosoftEdge/WebView2Feedback/issues/2005) on an alternate Win32 desktop. The test uses the guest’s standard display, draws a full-screen four-color chart and checks that it remains visible before starting a capture. It checks display identity, window ownership and focus before each input. A [Windows job](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) confines the app and its encoder. Only results are logged. Captured frames stay in the guest. The fixture refuses to run on a developer machine or a self-hosted runner.
+The [Windows fixture](../.github/scripts/windows-surface.cs) uses a fresh GitHub-hosted VM for each architecture. A [Windows job](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) confines the app and its encoder. Captured frames stay in the guest. The fixture refuses to run on a developer machine or a self-hosted runner.
+
+- **x64** uses the guest’s standard display because WebView2 can return [invalid window handle](https://github.com/MicrosoftEdge/WebView2Feedback/issues/2005) on an alternate desktop. The fixture draws a full-screen chart and checks display identity, ownership and focus before sending input. It verifies the painted setup button, dismisses onboarding and presses Ctrl+Shift+2. A drag and Enter save the region. Ctrl+Shift+6 starts and stops the recording.
+- **ARM64** uses Windows UI Automation because the hosted Windows 11 session can lack foreground input. The fixture creates a uniquely named chart and uses Stillcut’s **Window** selector. It verifies the selected title before invoking **Capture window** or **Record window**. A second launch exposes the recording controls for **Stop**. This path exercises the window picker and encoder. It leaves ARM64 global shortcut coverage to interactive device testing.
 
 If a locked, headless or unsuitable runner cannot establish the guest display, the summary marks both native tests **Skipped**. The baseline lifecycle and software checks still run. Once the installed app starts in isolation, a missing or incorrect capture fails the job. Rerun skipped cases on a suitable hosted runner or cover them on dedicated QA hardware.
 
