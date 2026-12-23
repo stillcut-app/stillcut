@@ -297,18 +297,21 @@ impl Work {
 
     fn duplicate(&self, path: &Path) -> Result<PathBuf> {
         let source = self.checked_media(path)?;
-        ensure!(
-            source.parent() == Some(&self.1),
-            "Duplicate a saved project original."
-        );
         let ext = source
             .extension()
             .and_then(|s| s.to_str())
             .context("Invalid source extension.")?;
+        // A temporary recording can be open in the player while its first
+        // edit is saved. Moving it here would invalidate playback and upload.
+        let recording = source.parent() == Some(&self.0) && ext == "mp4";
+        ensure!(
+            recording || source.parent() == Some(&self.1),
+            "Duplicate a saved original or a temporary recording."
+        );
         let destination = self.1.join(format!("{}.{}", random_name()?, ext));
         // Only pinned originals are immutable. Appends always go to work/.
         // Each project owns one name, so either can be deleted independently.
-        if fs::hard_link(&source, &destination).is_err() {
+        if recording || fs::hard_link(&source, &destination).is_err() {
             copy_original(&source, &destination)?;
         }
         Ok(destination)
@@ -1130,7 +1133,7 @@ mod tests {
         let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
         private_dir(&work.0).unwrap();
         private_dir(&work.1).unwrap();
-        let staged = work.allocate("mp4").unwrap();
+        let staged = work.allocate("png").unwrap();
         private_file(&staged)
             .unwrap()
             .write_all(b"original")
@@ -1153,12 +1156,41 @@ mod tests {
         assert!(work.remove(&dir.join(name)).is_err());
         assert!(work.remove(&work.1.join("forbidden.mp4")).is_err());
         assert_eq!(fs::read(&copy).unwrap(), b"original");
-        let other = work.1.join(format!("{}.mp4", random_name().unwrap()));
+        let other = work.1.join(format!("{}.png", random_name().unwrap()));
         copy_original(&copy, &other).unwrap();
         assert!(copy_original(&copy, &other).is_err());
         work.remove(&copy).unwrap();
         assert_eq!(fs::read(&other).unwrap(), b"original");
         work.remove(&other).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn temporary_recording_copy_stays_private_and_independent() {
+        let dir = std::env::temp_dir().join(random_name().unwrap());
+        let work = Work::from_dirs(dir.join("work"), dir.join("projects"));
+        private_dir(&work.0).unwrap();
+        private_dir(&work.1).unwrap();
+        let staged = work.allocate("mp4").unwrap();
+        let name = staged.file_name().unwrap();
+        let outside = dir.join(name);
+        fs::write(&outside, b"outside").unwrap();
+        assert!(work.duplicate(&outside).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, &staged).unwrap();
+            assert!(work.duplicate(&staged).is_err());
+            fs::remove_file(&staged).unwrap();
+        }
+        fs::write(&staged, b"original").unwrap();
+        let copy = work.duplicate(&staged).unwrap();
+        assert_eq!(copy.parent(), Some(work.1.as_path()));
+        assert_eq!(copy.extension(), staged.extension());
+        work.append(name.to_str().unwrap(), b"change").unwrap();
+        assert_eq!(fs::read(&staged).unwrap(), b"originalchange");
+        work.remove(&staged).unwrap();
+        assert_eq!(fs::read(&copy).unwrap(), b"original");
+        assert_eq!(fs::read(&outside).unwrap(), b"outside");
         fs::remove_dir_all(dir).unwrap();
     }
 

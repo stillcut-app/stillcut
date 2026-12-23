@@ -36,7 +36,7 @@ import {
 } from 'lucide-react'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { mac, shortcutLabel } from '../platform'
+import { mac, shortcutKeys, shortcutLabel } from '../platform'
 import { useShortcuts } from '../ui'
 import { useReplaying } from './replay'
 import { ReplayPanel, ReplayOptions } from './ReplayPanel'
@@ -186,6 +186,12 @@ function Illustration({ source }: { source: SourceKind }) {
   )
 }
 
+function recordingHint({ native, options, caps }: RecorderState) {
+  if (!native || options.mode !== 'video') return
+  if (caps?.wayland) return 'Reopen Stillcut to pause or stop recording.'
+  if (caps ? caps.platform === 'macos' : mac) return 'Stop recording to open the editor.'
+}
+
 function Preview({ state }: { state: RecorderState }) {
   const { native, options, preview, screenSource, waiting, enablePreview } = state
   const camera = options.source === 'camera',
@@ -239,7 +245,7 @@ function Preview({ state }: { state: RecorderState }) {
       : title
   const image = native && thumb && thumb.id === screenSource?.id ? thumb.data : ''
   const hasPreview = Boolean(preview || image)
-  const reopen = native && state.caps?.wayland && options.mode === 'video'
+  const reopen = recordingHint(state)
   return (
     <div className={'cr-preview' + (hasPreview ? ' cr-has-preview' : '') + (reopen ? ' cr-reopen' : '')}>
       <button
@@ -285,7 +291,7 @@ function Preview({ state }: { state: RecorderState }) {
       )}
       {reopen && (
         <span id="recording-controls-hint" className="cr-reopen-hint">
-          Reopen Stillcut to pause or stop recording.
+          {reopen}
         </span>
       )}
     </div>
@@ -603,9 +609,7 @@ function Launcher({ props, state }: { props: RecorderProps; state: RecorderState
             type="button"
             title={shortcutHint}
             aria-description={shortcutHint}
-            aria-describedby={
-              state.native && state.caps?.wayland && video ? 'recording-controls-hint' : undefined
-            }
+            aria-describedby={recordingHint(state) ? 'recording-controls-hint' : undefined}
             onClick={() =>
               unsupported
                 ? props.onImport()
@@ -645,6 +649,16 @@ function LiveView({ state, props }: { state: RecorderState; props: RecorderProps
   const overlayFinishing = !live && state.caps?.platform === 'macos' && state.options.bubble && state.native
   const remain = Math.max(0, props.maxSeconds - elapsed)
   const compact = nativeBar && (live || phase === 'finishing')
+  if (compact && !live) {
+    // Keep this state centered both in the floating strip and when the
+    // native window expands to editor size. The timer has already stopped.
+    return (
+      <div className="cr-finalizing" data-tauri-drag-region="" role="status">
+        <LoaderCircle className="cr-spin" size={16} aria-hidden />
+        {overlayFinishing ? 'Finishing camera overlay…' : 'Finishing recording…'}
+      </div>
+    )
+  }
   if (compact) {
     return (
       <div className="cr-native-timer" data-tauri-drag-region="" role="group" aria-label="Recording controls">
@@ -675,25 +689,18 @@ function LiveView({ state, props }: { state: RecorderState; props: RecorderProps
             {control?.pause && (
               <IconButton
                 title={paused ? 'Resume' : 'Pause'}
-                disabled={!live || pausing}
+                disabled={pausing}
                 onClick={() => void state.pause()}
               >
                 {pausing ? <LoaderCircle className="cr-spin" /> : paused ? <Play /> : <Pause />}
               </IconButton>
             )}
-            <IconButton title="Discard recording" onClick={() => setDiscarding(true)} disabled={!live}>
+            <IconButton title="Discard recording" onClick={() => setDiscarding(true)}>
               <Trash2 />
             </IconButton>
-            <button
-              type="button"
-              className="cr-timer-stop"
-              aria-description={overlayFinishing ? 'Finishing camera overlay…' : undefined}
-              title={overlayFinishing ? 'Finishing camera overlay…' : undefined}
-              onClick={() => void state.stop()}
-              disabled={!live}
-            >
+            <button type="button" className="cr-timer-stop" onClick={() => void state.stop()}>
               <Square fill="currentColor" />
-              {live ? 'Stop' : 'Saving'}
+              Stop
             </button>
           </>
         )}
@@ -764,6 +771,7 @@ function LiveView({ state, props }: { state: RecorderState; props: RecorderProps
 
 function Transition({ state }: { state: RecorderState }) {
   const { phase, countdown } = state
+  const shortcuts = useShortcuts()
   const waiting = phase === 'countdown'
   const macPicker =
     state.native &&
@@ -775,6 +783,40 @@ function Transition({ state }: { state: RecorderState }) {
     const timer = window.setTimeout(() => setDelayed(true), 500)
     return () => clearTimeout(timer)
   }, [macPicker])
+  if (phase === 'starting' && state.pickerSeconds) {
+    // macOS may cover the floating controls on this display. Explain where
+    // to stop before the native process puts away the launch window.
+    const binding = shortcuts?.record.global ? shortcutLabel(shortcuts, 'record') : ''
+    return (
+      <div className="cr-transition cr-picker-countdown">
+        <div className="cr-countdown-time" role="status" aria-atomic="true">
+          <span>Recording starts in</span>
+          <strong>{state.pickerSeconds}</strong>
+        </div>
+        <div className="cr-countdown-guide">
+          <span className="cr-menu-clock" aria-hidden="true">
+            <i /> 00:00
+          </span>
+          <p>
+            Choose <b>Stop recording</b> from the menu bar timer to open the editor.
+          </p>
+          {binding && (
+            <span className="cr-countdown-key">
+              Or press <kbd aria-label={shortcutKeys(shortcuts, 'record', true).join(' + ')}>{binding}</kbd>
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          className="cr-secondary"
+          aria-keyshortcuts="Escape"
+          onClick={() => state.cancel()}
+        >
+          Cancel
+        </button>
+      </div>
+    )
+  }
   return (
     <div className="cr-transition" role="status">
       {waiting ? <strong>{countdown}</strong> : <LoaderCircle className="cr-spin" size={28} />}
@@ -791,7 +833,7 @@ function Transition({ state }: { state: RecorderState }) {
               ? 'Cancelling…'
               : 'Preparing your capture…'}
       </span>
-      {macPicker && delayed && (
+      {macPicker && delayed && !state.pickerConfirmed && (
         <small>
           {phase === 'cancelling'
             ? 'If the macOS picker is still open, press Esc there to close it.'

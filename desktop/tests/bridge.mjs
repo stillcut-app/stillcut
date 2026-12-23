@@ -13,10 +13,12 @@ import {
   readdirSync,
   realpathSync,
   statSync,
+  writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 import assert from 'node:assert/strict'
+import { verifyRecording } from './fixtures/verify-recording.mjs'
 import { isolated } from './isolated.mjs'
 
 const { STILLCUT_RENDER_FIXTURE, STILLCUT_RENDER_VIDEO } = process.env
@@ -60,10 +62,24 @@ bucket.listen(0, '127.0.0.1')
 await once(bucket, 'listening')
 const endpoint = 'http://127.0.0.1:' + bucket.address().port
 await isolated(
-  ({ folder, page, work, cookie }) => {
+  async ({ folder, page, work, cookie }) => {
     const win = process.platform === 'win32'
     cpSync('tests/page', page, { recursive: true })
     copyFileSync('tests/guard.js', join(page, 'guard.js'))
+    if (process.platform === 'darwin') {
+      // Exercise exactly the editor's frame readiness code in WKWebView.
+      // Node 22.12 has no stripTypeScriptTypes yet. It can use the repo's
+      // existing Vite dev dependency instead.
+      const ts = readFileSync(new URL('../../web/src/engine/video-ready.ts', import.meta.url), 'utf8')
+      const { stripTypeScriptTypes } = await import('node:module')
+      let js
+      if (stripTypeScriptTypes) js = stripTypeScriptTypes(ts)
+      else {
+        const { transformWithOxc } = await import('vite')
+        js = (await transformWithOxc(ts, 'video-ready.ts')).code
+      }
+      writeFileSync(join(page, 'video-ready.js'), js)
+    }
     if (STILLCUT_RENDER_FIXTURE) copyFileSync(STILLCUT_RENDER_FIXTURE, join(page, 'engine.js'))
 
     function sample(name, video, extras = []) {
@@ -155,6 +171,10 @@ await isolated(
         return
       }
       assert.equal(req.method, 'POST')
+      if (process.platform === 'darwin' && req.url === '/api/check-local') {
+        res.end(JSON.stringify(verifyRecording(work)))
+        return
+      }
       if (req.url === '/api/storage/tickets') {
         assert.equal(req.headers['x-stillcut-device'], device)
         assert.equal(req.headers['content-type'], 'application/json')
@@ -217,7 +237,7 @@ await isolated(
       res.end('{"ok":true}')
     }
   },
-  STILLCUT_RENDER_FIXTURE ? 120000 : 30000,
+  STILLCUT_RENDER_FIXTURE ? 120000 : process.platform === 'darwin' ? 60000 : 30000,
 ).finally(() => {
   bucket.close()
   bucket.closeAllConnections()

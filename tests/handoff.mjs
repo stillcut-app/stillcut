@@ -10,7 +10,14 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
       writes.push(req.url())
   })
   await page.addInitScript(() => {
-    localStorage.setItem('sc-prefs', JSON.stringify({ captureDefaults: { look: 'mist', watermark: 'Demo' } }))
+    localStorage.setItem(
+      'sc-prefs',
+      JSON.stringify(
+        location.search.includes('new=video')
+          ? { saveLocal: !location.search.includes('slowLibrary') }
+          : { captureDefaults: { look: 'mist', watermark: 'Demo' } },
+      ),
+    )
     Object.defineProperty(navigator, 'mediaDevices', {
       value: {
         async getDisplayMedia() {
@@ -216,15 +223,85 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
   // Stub the native bridge on the built-in project. Direct PNG commands
   // should not create or append work files, even after an interrupted save.
   await page.addInitScript(() => {
-    localStorage.removeItem('stillcut-setup-v1')
+    if (location.search.includes('new=video')) localStorage.setItem('stillcut-setup-v1', 'done')
+    else localStorage.removeItem('stillcut-setup-v1')
+    const instant = location.search.includes('instant')
+    const slowLibrary = location.search.includes('slowLibrary')
+    const origin = instant ? 'https://share.stillcut.invalid' : 'http://127.0.0.1:4123'
+    if (instant)
+      localStorage.setItem('sc-auto-upload', JSON.stringify({ origin, device: 'test', grant: 'fixture' }))
     window.nativeCalls = []
     window.cancelSave = true
+    const callbacks = new Map(),
+      events = new Map()
+    window.emitAction = payload => {
+      for (const id of events.get('stillcut-action') || [])
+        callbacks.get(id)?.({ event: 'stillcut-action', payload })
+    }
     Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
     window.__TAURI_INTERNALS__ = {
-      transformCallback: () => 1,
-      convertFileSrc: src => src,
+      transformCallback: cb => {
+        const id = callbacks.size + 1
+        callbacks.set(id, cb)
+        return id
+      },
+      convertFileSrc: src => (src.endsWith('.mp4') ? '/examples/valley.mp4' : src),
       invoke: async (cmd, args = {}, options = {}) => {
+        if (cmd === 'plugin:event|listen') {
+          const tokens = events.get(args.event) || new Set()
+          tokens.add(args.handler)
+          events.set(args.event, tokens)
+          return args.handler
+        }
+        if (cmd === 'plugin:event|unlisten') {
+          events.get(args.event)?.delete(args.eventId)
+          return
+        }
+        if (cmd === 'layout') {
+          window.mode = args.mode
+          return
+        }
+        if (cmd === 'start_recording') {
+          window.nativeCalls.push(cmd + ':' + args.id)
+          return
+        }
+        if (cmd === 'stop_recording') {
+          window.nativeCalls.push(cmd)
+          return { path: '/mock/cache.mp4', duration: 2, points: [] }
+        }
+        if (instant && cmd === 'upload') {
+          window.nativeCalls.push(cmd + ':' + args.path)
+          return {
+            status: 200,
+            body: JSON.stringify({
+              id: 'mMBYNXpYQzoy_Wi8cQrcXg',
+              video: true,
+              title: 'Fixture',
+              bytes: 1234,
+            }),
+          }
+        }
+        if (instant && cmd === 'copy_link') {
+          window.nativeCalls.push(cmd + ':' + args.text)
+          await new Promise(resolve => {
+            window.completeCopy = resolve
+          })
+          return
+        }
+        if (cmd === 'persist_work' && args.path === '/mock/cache.mp4') {
+          window.nativeCalls.push(cmd)
+          if (window.failMove) throw Error('Cannot move open recording')
+          return '/mock/project.mp4'
+        }
+        if (cmd === 'duplicate_work' && args.path === '/mock/cache.mp4') {
+          window.nativeCalls.push(cmd)
+          return '/mock/project.mp4'
+        }
+        if (cmd === 'work_remove' && args.path === '/mock/cache.mp4') {
+          window.nativeCalls.push(cmd)
+          return
+        }
         if (cmd === 'replay_inbox') return []
         if (cmd === 'replay_status')
           return {
@@ -262,11 +339,18 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
           }
           return
         }
-        if (cmd === 'server') return 'http://127.0.0.1:4123'
-        if (cmd === 'capture_caps') return { platform: 'macos', supportsMic: true, supportsSystemAudio: true }
+        if (cmd === 'server') return origin
+        if (cmd === 'capture_caps')
+          return { platform: 'macos', recordingBar: true, supportsMic: true, supportsSystemAudio: true }
         if (cmd === 'api') {
+          if (slowLibrary && args.path === '/api/library' && !window.releaseLibrary) {
+            window.nativeCalls.push('held-library')
+            await new Promise(resolve => {
+              window.releaseLibrary = resolve
+            })
+          }
           const config = {
-            origin: 'http://127.0.0.1:4123',
+            origin,
             version: 'test',
             downloads: [],
             limit: 32e6,
@@ -275,9 +359,8 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
           const library = { devices: [{ current: true, id: 'test' }], items: [], used: 0 }
           return { status: 200, body: JSON.stringify(args.path === '/api/config' ? config : library) }
         }
-        if (cmd === 'plugin:event|listen') return 1
         if (cmd === 'persist_work') window.samplePersisted = true
-        if (['layout', 'plugin:event|unlisten', 'work_append'].includes(cmd)) return
+        if (cmd === 'work_append') return
         if (['work_new', 'persist_work'].includes(cmd)) return '/mock/sample.jpeg'
         throw Error('Unmocked desktop operation ' + cmd)
       },
@@ -313,4 +396,89 @@ await session(async ({ page, load, click, button, waitCanvas, shot, size }) => {
   assert.deepEqual(await page.evaluate(() => window.nativeCalls), ['save_file', 'save_file', 'copy_image'])
   assert.deepEqual(writes, [])
   console.log('Area gesture, styles, denial fallback, keyboard, one-shot copy and native PNG handoff passed')
+  // The actual Workspace receives the tray and shortcut events. A private
+  // fixture supplies the frames, with no system recording or file access.
+  if (
+    await page.evaluate(
+      () => !!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'),
+    )
+  ) {
+    for (const action of ['stop', 'record']) {
+      await load('/app?new=video', '.cr-launch')
+      await page.evaluate(fail => {
+        window.failMove = fail
+      }, action === 'record')
+      await click('Record screen')
+      await button('Stop').waitFor()
+      await page.evaluate(action => window.emitAction(action), action)
+      await waitCanvas()
+      await page.waitForFunction(() => window.mode === 'editor')
+      const expected = ['start_recording:primary', 'stop_recording', 'persist_work']
+      if (action === 'record') expected.push('duplicate_work')
+      assert.deepEqual(await page.evaluate(() => window.nativeCalls), expected)
+      await page.getByLabel('Project name').fill('Edited after ' + action)
+      await click('Done')
+      await page
+        .getByText('Edited after ' + action, { exact: true })
+        .first()
+        .waitFor()
+      if (action === 'record') {
+        await page.waitForFunction(() => window.nativeCalls.includes('work_remove'))
+        expected.push('work_remove')
+      }
+      assert.deepEqual(await page.evaluate(() => window.nativeCalls), expected)
+    }
+    assert.deepEqual(writes, [])
+    console.log(
+      'Tray Stop and the record shortcut opened the editable recording, including a failed native move.',
+    )
+    await load('/app?new=video&instant', '.cr-launch')
+    await page.getByText('Anyone with the link can view', { exact: true }).waitFor()
+    await click('Record screen')
+    await click('Stop')
+    await page.waitForFunction(() => !!window.completeCopy)
+    await waitCanvas()
+    assert.equal(await dialog.count(), 0, 'Waiting for copy must not open a modal')
+    assert(await button('Done').isEnabled(), 'The upload is already complete')
+    await page.getByLabel('Project name').fill('Still editing')
+    await page.evaluate(() => window.completeCopy())
+    await page.getByText('Uploaded and copied the link').waitFor()
+    assert.equal(await dialog.count(), 0)
+    assert.equal(await page.locator('.sc-recording-link, .sc-recording-upload').count(), 0)
+    assert(await page.getByLabel('Project name').evaluate(input => input === document.activeElement))
+    assert.deepEqual(await page.evaluate(() => window.nativeCalls), [
+      'start_recording:primary',
+      'stop_recording',
+      'persist_work',
+      'upload:/mock/project.mp4',
+      'copy_link:https://share.stillcut.invalid/s/mMBYNXpYQzoy_Wi8cQrcXg',
+    ])
+    assert.deepEqual(writes, [])
+    console.log('A public link copied without leaving the editor or interrupting text input.')
+    await load('/app?new=video&instant&slowLibrary', '.cr-launch')
+    await page.getByText('Anyone with the link can view', { exact: true }).waitFor()
+    await click('Record screen')
+    await click('Stop')
+    await page.waitForFunction(() => !!window.releaseLibrary)
+    await waitCanvas()
+    await click('Cancel upload')
+    // The pending library request has no timeout in this fixture. Cancel
+    // must release the job on its own and expose recovery immediately.
+    const recovery = page.locator('.publish-dialog[open]')
+    await recovery.getByText('Upload stopped. No media was sent.', { exact: true }).waitFor()
+    await click('Keep in editor', recovery)
+    await page.evaluate(() => window.releaseLibrary())
+    await waitCanvas()
+    await click('Done')
+    await page.waitForFunction(() => window.nativeCalls.includes('work_remove'))
+    assert.deepEqual(await page.evaluate(() => window.nativeCalls), [
+      'start_recording:primary',
+      'stop_recording',
+      'held-library',
+      'duplicate_work',
+      'work_remove',
+    ])
+    assert.deepEqual(writes, [])
+    console.log('Cancelled an offline library lookup and saved the original. Its late reply sent no media.')
+  }
 })

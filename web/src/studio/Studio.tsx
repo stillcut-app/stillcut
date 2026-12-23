@@ -114,6 +114,8 @@ const FindTool = lazy(() => import('./FindTool'))
 
 interface EditorProps {
   work: Work
+  temporary?: boolean
+  uploading?: boolean
   settings?: () => void
   beforeSwitch?: Ref<(localOnly?: boolean) => Promise<boolean>>
   done: (saved?: Work) => void
@@ -132,12 +134,18 @@ export function Studio(props: EditorProps) {
   const toast = useToast()
   const { source, video } = props.work
   useEffect(() => {
+    let active = true
+    void pendingOriginal(props.work).then(
+      () => active && setBackup(props.work.stored ? 'ready' : 'missing'),
+      () => active && setBackup('missing'),
+    )
+    return () => {
+      active = false
+    }
+  }, [props.work, props.temporary])
+  useEffect(() => {
     const abort = new AbortController()
     let loaded: Media | undefined
-    void pendingOriginal(props.work).then(
-      () => setBackup(props.work.stored ? 'ready' : 'missing'),
-      () => setBackup('missing'),
-    )
     loadProjectMedia(source, video, abort.signal)
       .then(result => {
         if (abort.signal.aborted) result.dispose()
@@ -166,7 +174,7 @@ export function Studio(props: EditorProps) {
             <div className="inline">
               <button
                 className="btn"
-                disabled={backup === 'pending'}
+                disabled={props.uploading || backup === 'pending'}
                 onClick={() => (backup === 'missing' && !props.embedded ? askDiscard(true) : props.done())}
               >
                 {backup === 'missing' && !props.embedded ? 'Discard' : 'Back to library'}
@@ -235,6 +243,8 @@ type DragFn = (x: number, y: number) => void
 
 function Editor({
   work,
+  temporary = false,
+  uploading = false,
   settings,
   beforeSwitch,
   done,
@@ -317,7 +327,11 @@ function Editor({
   const lastSave = useRef(pendingOriginal(work)),
     active = useRef(true)
   const savedTime = useRef(work.updated)
-  const committed = useRef({ doc: work.stored ? work.doc : undefined, title: work.title, mode: work.mode })
+  const committed = useRef({
+    doc: temporary ? initial : work.stored ? work.doc : undefined,
+    title: work.title,
+    mode: work.mode,
+  })
   const inFlight = useRef(0)
   const focusPrev = useRef<number>(0)
   const total = duration(doc)
@@ -388,6 +402,7 @@ function Editor({
   }
   function saveProject() {
     const unchanged = () =>
+      (temporary || work.stored) &&
       doc === committed.current.doc &&
       plainTitle === committed.current.title &&
       mode === committed.current.mode
@@ -431,7 +446,7 @@ function Editor({
       660,
     )
     return () => clearTimeout(handle)
-  }, [title, doc, mode, cropping, removePrompt, leaving])
+  }, [title, doc, mode, cropping, removePrompt, leaving, temporary])
   async function preparePrivate() {
     await saveProject()
     await lastSave.current
@@ -456,10 +471,18 @@ function Editor({
     await result
   }
   function showSync() {
+    if (uploading) {
+      toast('Finish or cancel the recording upload before saving to the cloud.', 'info')
+      return
+    }
     preview.current?.pause()
     openCloudSheet({ error: '' })
   }
   async function commit(localOnly = false) {
+    if (uploading) {
+      toast('Finish or cancel the upload before closing.', 'info')
+      return false
+    }
     if (!canEdit || drag.current || directAction.current || embedded || (localOnly && value)) {
       if (localOnly)
         toast(
@@ -506,7 +529,7 @@ function Editor({
     if (await commit()) done()
   }
   async function keepCopy() {
-    if (!canEdit || drag.current) return
+    if (!canEdit || drag.current || uploading) return
     preview.current?.pause()
     leave(true)
     try {
@@ -671,6 +694,10 @@ function Editor({
     }
   }
   function exportFile(which: 'save' | 'share' | 'copy') {
+    if (which === 'share' && uploading) {
+      toast('A recording is already uploading.', 'info')
+      return
+    }
     if (cropping) {
       toast('Apply or cancel the crop before exporting.', 'info')
       return
@@ -977,7 +1004,7 @@ function Editor({
             title={embedded ? 'Open full editor' : 'Back to library'}
             aria-label={embedded ? 'Stillcut — open full editor' : 'Back to library'}
             onClick={() => finish()}
-            disabled={!canEdit}
+            disabled={!canEdit || uploading}
           >
             {embedded ? <img src="/stillcut.svg" width="21" height="21" alt="" /> : <ChevronLeft size={17} />}
             <span>{embedded ? 'Stillcut' : 'Library'}</span>
@@ -1000,7 +1027,7 @@ function Editor({
             <IconButton
               className={'st-sync' + (cloud ? ' synced' : '')}
               label={cloud ? 'Cloud settings' : 'Save to cloud'}
-              disabled={!canEdit}
+              disabled={!canEdit || uploading}
               onClick={showSync}
             >
               {cloud ? <CloudCheck size={17} /> : <Cloud size={17} />}
@@ -1010,7 +1037,7 @@ function Editor({
             <IconButton
               className="danger st-delete"
               label="Delete local project"
-              disabled={!canEdit}
+              disabled={!canEdit || uploading}
               onClick={() => setRemovePrompt(true)}
             >
               <Trash2 size={16} />
@@ -1104,7 +1131,7 @@ function Editor({
               className="st-crop st-share"
               aria-label="Share capture"
               title="Share capture"
-              disabled={!canEdit}
+              disabled={!canEdit || uploading}
               onClick={() => exportFile('share')}
             >
               <Share2 size={16} />
@@ -1135,6 +1162,7 @@ function Editor({
                       void finish()
                     } else exportFile('share')
                   }}
+                  disabled={uploading}
                 >
                   <CloudUpload size={16} />
                   {embedded && cfg.webOrigin && cfg.webOrigin !== location.origin
@@ -1206,8 +1234,14 @@ function Editor({
           </div>
           <button
             className="btn primary"
-            disabled={!canEdit}
-            title={embedded ? 'Open full editor' : 'Save and close'}
+            disabled={!canEdit || uploading}
+            title={
+              embedded
+                ? 'Open full editor'
+                : uploading
+                  ? 'Finish or cancel the upload first'
+                  : 'Save and close'
+            }
             aria-label={embedded ? 'Open editor' : 'Done'}
             onClick={() => finish()}
           >
@@ -1227,10 +1261,10 @@ function Editor({
       {error && (
         <div className="studio-alert">
           <ErrorText error={error} />
-          <button className="link" disabled={!canEdit} onClick={keepCopy}>
+          <button className="link" disabled={!canEdit || uploading} onClick={keepCopy}>
             Save a copy
           </button>
-          <button className="link" disabled={!canEdit} onClick={() => done()}>
+          <button className="link" disabled={!canEdit || uploading} onClick={() => done()}>
             Close without saving
           </button>
         </div>
@@ -1592,6 +1626,7 @@ function Editor({
           title={plainTitle}
           original={work.source}
           active={intent}
+          uploading={uploading}
           close={() => exportDialog(undefined)}
           share={(source, name, video) =>
             share(

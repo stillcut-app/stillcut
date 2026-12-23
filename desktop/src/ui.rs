@@ -79,6 +79,13 @@ impl Shell {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Recording {
+    Idle,
+    Camera,
+    Screen { bar: bool },
+}
+
 struct TrayControls {
     record: MenuItem<Wry>,
     replay: MenuItem<Wry>,
@@ -87,6 +94,16 @@ struct TrayControls {
     library: MenuItem<Wry>,
     settings: MenuItem<Wry>,
     quit: MenuItem<Wry>,
+    #[cfg(target_os = "macos")]
+    live: LiveMenu,
+}
+
+#[cfg(target_os = "macos")]
+struct LiveMenu {
+    idle_menu: Menu<Wry>,
+    menu: Menu<Wry>,
+    pause: MenuItem<Wry>,
+    state: Mutex<Recording>,
 }
 
 fn main(app: &AppHandle) -> Result<WebviewWindow> {
@@ -124,8 +141,13 @@ pub fn selecting(app: &AppHandle) -> bool {
     *app.state::<Shell>().mode.lock().unwrap() == Mode::Selection
 }
 
-pub fn recording_bar(app: &AppHandle) -> bool {
-    *app.state::<Shell>().mode.lock().unwrap() == Mode::Recording
+pub fn controls_excluded(app: &AppHandle) -> bool {
+    #[cfg(target_os = "macos")]
+    if let Some(items) = app.try_state::<TrayControls>() {
+        return *items.live.state.lock().unwrap() == Recording::Screen { bar: true };
+    }
+    let _ = app;
+    false
 }
 
 pub fn regular_window(app: &AppHandle) -> bool {
@@ -138,6 +160,10 @@ pub fn regular_window(app: &AppHandle) -> bool {
 /// Run on the capture worker, never on the event loop. Wait for the
 /// compositor before opening a stream, including when resuming a take.
 pub fn hide_for_video(app: &AppHandle) -> Result<()> {
+    #[cfg(stillcut_mac_fixture)]
+    if app.try_state::<crate::smoke::Hidden>().is_some() {
+        return hide(app);
+    }
     // Wayland compositors may ignore set_minimized, even after reporting a
     // loss of keyboard focus. Unmap before PipeWire opens. Another launch
     // routes to action("show") on this instance and restores the controls.
@@ -160,7 +186,15 @@ pub fn restore(app: &AppHandle) -> Result<()> {
     normal(app, Mode::Launcher, true)
 }
 
+pub fn edit_recording(app: &AppHandle) -> Result<()> {
+    // Reveal the correct surface even when Stop came from the system menu
+    // and the webview is hidden. React's next layout("editor") is idempotent.
+    normal(app, Mode::Editor, true)
+}
+
 fn normal(app: &AppHandle, mode: Mode, show: bool) -> Result<()> {
+    #[cfg(debug_assertions)]
+    let show = show && app.try_state::<crate::smoke::Hidden>().is_none();
     let win = main(app)?;
     let shell = app.state::<Shell>();
     #[cfg(target_os = "macos")]
@@ -281,11 +315,7 @@ pub(crate) async fn layout(app: AppHandle, mode: String) -> Cmd<()> {
         "editor" => Mode::Editor,
         _ => return Err("Unknown layout.".into()),
     };
-    #[cfg(debug_assertions)]
-    let reveal = app.try_state::<crate::smoke::Hidden>().is_none();
-    #[cfg(not(debug_assertions))]
-    let reveal = true;
-    friendly(normal(&app, mode, reveal))
+    friendly(normal(&app, mode, true))
 }
 
 fn frameless(app: &AppHandle, mode: Mode) -> Result<WebviewWindow> {
@@ -386,8 +416,21 @@ fn show_bar(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn recording(app: &AppHandle, active: bool, bar: bool) -> Result<()> {
+pub(crate) fn recording(app: &AppHandle, state: Recording) -> Result<()> {
+    let active = state != Recording::Idle;
     if let Some(items) = app.try_state::<TrayControls>() {
+        #[cfg(target_os = "macos")]
+        {
+            *items.live.state.lock().unwrap() = state;
+            if let Some(tray) = app.tray_by_id("stillcut") {
+                if matches!(state, Recording::Screen { .. }) {
+                    items.live.pause.set_text("Pause recording")?;
+                    tray.set_menu(Some(items.live.menu.clone()))?;
+                } else {
+                    tray.set_menu(Some(items.live.idle_menu.clone()))?;
+                }
+            }
+        }
         items.record.set_text(if active {
             "Stop recording"
         } else {
@@ -405,12 +448,63 @@ pub(crate) fn recording(app: &AppHandle, active: bool, bar: bool) -> Result<()> 
             "Stillcut"
         }));
         #[cfg(target_os = "macos")]
-        let _ = tray.set_title(Some(if active { "●" } else { "" }));
+        let _ = tray.set_title(Some(match state {
+            Recording::Idle => "",
+            Recording::Camera => "●",
+            Recording::Screen { .. } => "● 00:00",
+        }));
     }
-    if active && bar {
+    if state == (Recording::Screen { bar: true }) {
         show_bar(app)?;
     }
     Ok(())
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn clock_title(seconds: u64, paused: bool) -> String {
+    let mark = if paused { "Ⅱ" } else { "●" };
+    let (minutes, seconds) = (seconds / 60, seconds % 60);
+    if minutes < 60 {
+        format!("{mark} {minutes:02}:{seconds:02}")
+    } else {
+        format!("{mark} {}:{:02}:{seconds:02}", minutes / 60, minutes % 60)
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn finishing(app: &AppHandle) {
+    // Segment joining and camera composition may outlive the stream.
+    // Keep feedback in the menu bar without showing any recording controls.
+    if let Some(tray) = app.tray_by_id("stillcut") {
+        let _ = tray.set_title(Some("Finishing…"));
+        let _ = tray.set_tooltip(Some("Finishing recording"));
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn recording_progress(app: &AppHandle, seconds: u64, paused: bool, changed: bool) {
+    // Never block pointer sampling or the stream watchdog on AppKit.
+    let host = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(items) = host.try_state::<TrayControls>() else {
+            return;
+        };
+        if !matches!(*items.live.state.lock().unwrap(), Recording::Screen { .. })
+            || !host.state::<Recorder>().recording()
+        {
+            return;
+        }
+        if changed {
+            let _ = items.live.pause.set_text(if paused {
+                "Resume recording"
+            } else {
+                "Pause recording"
+            });
+        }
+        if let Some(tray) = host.tray_by_id("stillcut") {
+            let _ = tray.set_title(Some(clock_title(seconds, paused)));
+        }
+    });
 }
 
 pub(crate) fn replaying(app: &AppHandle, seconds: Option<u32>) -> Result<()> {
@@ -447,6 +541,9 @@ pub(crate) fn action(app: &AppHandle, requested: &str) {
     let Some(recorder) = app.try_state::<Recorder>() else {
         return;
     };
+    if matches!(requested, "record" | "stop") && recorder.cancel_countdown() {
+        return;
+    }
     let recording = recorder.recording();
     if replay::active(app) {
         match requested {
@@ -460,7 +557,21 @@ pub(crate) fn action(app: &AppHandle, requested: &str) {
     }
     let action = match requested {
         "record" | "stop" if recording => "stop",
+        "pause" if recording => "pause",
         "show" if recording || selecting(app) => {
+            #[cfg(target_os = "macos")]
+            if recording
+                && app.try_state::<TrayControls>().is_some_and(|items| {
+                    *items.live.state.lock().unwrap() == (Recording::Screen { bar: false })
+                })
+                && app
+                    .state::<Shell>()
+                    .mode
+                    .lock()
+                    .is_ok_and(|m| *m != Mode::Recording)
+            {
+                let _ = show_bar(app);
+            }
             if let Ok(win) = main(app) {
                 let _ = focus(&win);
             }
@@ -479,7 +590,7 @@ pub(crate) fn action(app: &AppHandle, requested: &str) {
     // stealing focus or briefly flashing the hidden launcher.
     let quick_shot = matches!(action, "screenshot" | "display")
         && *app.state::<Shell>().mode.lock().unwrap() == Mode::Launcher;
-    if action != "stop"
+    if !matches!(action, "stop" | "pause")
         && !quick_shot
         && let Ok(win) = main(app)
     {
@@ -541,7 +652,21 @@ pub(crate) fn install(app: &AppHandle) -> Result<()> {
         eprintln!("No tray available. Use the Stillcut window and shortcuts.");
         return Ok(());
     }
+    #[cfg(target_os = "macos")]
+    let live = {
+        let stop = label("stop", "Stop recording")?;
+        let pause = label("pause", "Pause recording")?;
+        let open = label("show", "Show recording controls")?;
+        LiveMenu {
+            idle_menu: menu,
+            menu: Menu::with_items(app, &[&stop, &pause, &open])?,
+            pause,
+            state: Mutex::new(Recording::Idle),
+        }
+    };
     app.manage(TrayControls {
+        #[cfg(target_os = "macos")]
+        live,
         record,
         replay,
         toggle_replay,
@@ -551,4 +676,14 @@ pub(crate) fn install(app: &AppHandle) -> Result<()> {
         quit,
     });
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn recording_menu_clock_has_stable_width_and_never_wraps_at_the_hour() {
+    assert_eq!(clock_title(0, false), "● 00:00");
+    assert_eq!(clock_title(123, true), "Ⅱ 02:03");
+    assert_eq!(clock_title(3599, false), "● 59:59");
+    assert_eq!(clock_title(3600, false), "● 1:00:00");
+    assert_eq!(clock_title(14400, true), "Ⅱ 4:00:00");
 }

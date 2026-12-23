@@ -185,6 +185,142 @@ try {
   assert.equal((await callsFor('capture_sources')).at(-1).args.includeWindows, true)
   console.log('Wayland display choice, window stills and explicit preview verified.')
 
+  // The actual macOS picker owns consent. Hold its bridge reply so a UI
+  // countdown, an early tray event or a failed start cannot fake success.
+  await load('desktop&video&holdCaps&customKeys', 420, 536)
+  await page.evaluate(() => {
+    const api = window.__TAURI_INTERNALS__
+    const original = api.invoke
+    api.invoke = async (cmd, args) => {
+      const value = await original(cmd, args)
+      if (cmd === 'start_recording') {
+        await new Promise((resolve, reject) => {
+          window.respondToPicker = error => {
+            delete window.respondToPicker
+            if (error) reject(error)
+            else resolve()
+          }
+        })
+      }
+      return value
+    }
+  })
+  const pendingStart = () => page.waitForFunction(() => !!window.respondToPicker)
+  const respond = error => page.evaluate(message => window.respondToPicker(message), error)
+  const cue = seconds => page.evaluate(value => window.testCapture.countdown(value), seconds)
+  const tray = action => page.evaluate(action => window.testCapture.hotkey(action), action)
+  await click('Record screen')
+  await page.evaluate(() => window.releaseCaps())
+  await pendingStart()
+  assert.deepEqual(
+    (await callsFor('start_recording')).map(c => c.args.id),
+    ['primary'],
+  )
+  for (const command of ['request_permission', 'capture_sources', 'capture_preview', 'screenshot'])
+    assert.equal((await callsFor(command)).length, 0)
+  await cue(2)
+  await page.getByText('Recording starts in', { exact: true }).waitFor()
+  await page.getByText('Stop recording', { exact: true }).waitFor()
+  await page.getByText('⇧⌘9', { exact: true }).waitFor()
+  await capture('native-per-capture-countdown')
+  await cue(1)
+  await page.getByText('1', { exact: true }).waitFor()
+  await cue(0)
+  await page.getByText('Recording starts in', { exact: true }).waitFor({ state: 'hidden' })
+  assert.equal(await btn('Stop').count(), 0, 'A countdown alone never indicates recording has started')
+  await respond()
+  await btn('Stop').waitFor()
+  await tray('pause')
+  await btn('Resume').waitFor()
+  await tray('pause')
+  await btn('Pause').waitFor()
+  await click('Stop')
+  await waitCount(1)
+  assert.deepEqual(
+    (await callsFor('pause_recording')).map(c => c.args.paused),
+    [true, false],
+  )
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const first = window.testCapture.result[0]
+      return [first.source, first.sourceKind, first.duration]
+    }),
+    ['/cache/record.mp4', 'display', 1.75],
+  )
+
+  // The chosen timer runs once, after macOS accepts a source. The picker
+  // must open immediately, even when the longest delay is configured.
+  await click(/^Recording options/)
+  await page.getByLabel('Start delay').selectOption('10')
+  await click('Done')
+  await tray('record')
+  await pendingStart()
+  assert.equal((await callsFor('start_recording')).at(-1).args.delay, 10)
+  await cue(10)
+  await page.getByText('10', { exact: true }).waitFor()
+  await cue(2)
+  await page.getByText('Recording starts in', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByText('Cancelling…', { exact: true }).waitFor()
+  assert.equal((await callsFor('cancel_recording_start')).length, 1)
+  await respond('Capture cancelled')
+  await btn('Record screen').waitFor()
+  await page.getByLabel('Recording delay').selectOption('0')
+  assert.equal(await page.getByRole('alert').count(), 0)
+  await waitCount(1)
+  await click('Window')
+  await click(/^Choose with macOS/)
+  await pendingStart()
+  assert.equal((await callsFor('start_recording')).at(-1).args.id, 'picker:window')
+  await respond('The macOS picker couldn’t open. Close any other screen picker and try again.')
+  await click('Record with macOS picker')
+  await pendingStart()
+  assert.equal((await callsFor('start_recording')).at(-1).args.id, 'picker:window')
+  await respond()
+  await btn('Stop').waitFor()
+  await tray('stop')
+  await waitCount(2)
+  assert.equal(await page.evaluate(() => window.testCapture.result[1].sourceKind), 'window')
+
+  // The one-use frame and scoped display access must survive until the
+  // area is handed to the native writer, even on a late cancellation.
+  await click('Area')
+  await click('Main display, choose display')
+  await click(/^Choose with macOS/)
+  await click('Select all')
+  await click('Record area')
+  await pendingStart()
+  assert.deepEqual(
+    (await callsFor('screenshot')).map(c => c.args),
+    [{ id: 'picker:display', overlay: true, recording: true }],
+  )
+  const areaStart = (await callsFor('start_recording')).at(-1).args
+  assert.equal(areaStart.id, 'picker:display')
+  assert.deepEqual(areaStart.region, { x: 0, y: 0, width: 1, height: 1 })
+  assert.equal((await callsFor('work_remove')).length, 0)
+  await cue(1)
+  await page.getByText('Recording starts in', { exact: true }).waitFor()
+  await click('Cancel')
+  await respond()
+  await btn('Record area').waitFor()
+  await waitCount(2)
+  assert.equal((await callsFor('discard_recording')).length, 1)
+  assert.equal((await callsFor('work_remove')).length, 1)
+  await click('Display')
+  await click('Enable microphone')
+  await click('Record screen')
+  await pendingStart()
+  await respond('Allow Stillcut in Privacy & Security → Microphone or turn off the microphone.')
+  await click('Microphone settings')
+  assert.deepEqual(
+    (await callsFor('open_permission_settings')).map(c => c.args.kind),
+    ['microphone'],
+  )
+  assert.equal((await callsFor('request_permission')).length, 0)
+  console.log(
+    'Mac recording, scoped countdown, cancellation, pause controls, direct picker retry and area grant passed.',
+  )
+
   await load('desktop', 420, 536)
   await capture('native-image')
   await click('Record')

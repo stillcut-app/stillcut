@@ -1,15 +1,29 @@
-// Only built into the isolated, unsigned debug bridge. This test panel is
+// Only built into the isolated, unsigned debug bridge. This test panel
 // stays behind the user's desktop. The hosted runner can present its own
 // panel, as the VM need not composite a window behind its desktop picture.
 #import <AppKit/AppKit.h>
 
 @interface StillcutTestSurface : NSView
+@property(nonatomic) uint32_t step;
 @end
 @implementation StillcutTestSurface
 - (BOOL)isOpaque { return YES; }
 - (void)drawRect:(NSRect)dirty {
-    [[NSColor colorWithSRGBRed:0.93 green:0.32 blue:0.12 alpha:1] setFill];
+    NSColor *color = [NSColor colorWithSRGBRed:0.93 green:0.32 blue:0.12 alpha:1];
+    if (self.step >= 28) {
+        color = [NSColor colorWithSRGBRed:0.14 green:0.30 blue:0.94 alpha:1];
+    } else if (self.step >= 14) {
+        color = [NSColor colorWithSRGBRed:0.08 green:0.82 blue:0.61 alpha:1];
+    }
+    [color setFill];
     NSRectFill(dirty);
+    if (!self.step) return;
+    // The movie verifier checks both the ordered fields and real movement
+    // within them. Keep the centre clear for the still's colour check.
+    CGFloat width = NSWidth(self.bounds);
+    [NSColor.whiteColor setFill];
+    NSRectFill(NSMakeRect(width * (0.04 + (self.step % 14) * 0.024), 0,
+                          width * 0.07, NSHeight(self.bounds)));
 }
 @end
 
@@ -52,6 +66,21 @@ uint32_t StillcutCreateTestPanel(void) {
         identifier = (uint32_t)panel.windowNumber;
     });
     return identifier;
+}
+
+uint32_t StillcutPaintTestPanel(uint32_t identifier, uint32_t step) {
+    if ([NSThread isMainThread] || step >= 42) return 0;
+    __block uint32_t painted = 0;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        if (!fixture || fixture.windowNumber != identifier ||
+            ![fixture.contentView isKindOfClass:StillcutTestSurface.class]) return;
+        StillcutTestSurface *surface = (StillcutTestSurface *)fixture.contentView;
+        surface.step = step;
+        [surface setNeedsDisplay:YES];
+        [fixture display];
+        painted = 1;
+    });
+    return painted;
 }
 
 void StillcutCloseTestPanel(uint32_t identifier) {

@@ -248,6 +248,17 @@ function Recording() {
           import an existing recording or use Camera.
         </li>
       </ul>
+      <h2>Stop and edit</h2>
+      <p>
+        Choose <strong>Record screen</strong>, confirm the source and wait for the timer. On Mac, a one-time
+        display choice starts a countdown. Press Escape to cancel it. While recording, click the menu bar
+        timer to pause, resume or stop. The default stop shortcut is <kbd>⌘ Shift 6</kbd>.
+      </p>
+      <p>
+        Choose <strong>Stop</strong> to open your clip in the motion editor. Drag the playhead to a cut and
+        press <kbd>S</kbd> to split. If auto-upload is on, sharing starts in the background. Later edits stay
+        in your project. Keep auto-upload off if you need to review the take before sharing.
+      </p>
       <h2>Save the last few seconds</h2>
       <p>
         On desktop, open <strong>Replay</strong>, choose the display and length, review the sound inputs and

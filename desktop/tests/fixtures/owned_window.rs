@@ -1,18 +1,32 @@
-//! Only in the isolated macOS debug bridge. Test the production screenshot
-//! conversion and PNG writer without a user display or a blanket TCC request.
+//! Only in the isolated macOS debug bridge. Exercise the production still and
+//! recording paths without a user display or a blanket TCC request.
+use super::super::{Control, Options, ResultFile, Session, process};
 use super::{
     Capture, SCContentFilter, SCShareableContent, SCShareableContentInfo, Target, bounds, still,
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Error, Result, ensure};
 use std::path::PathBuf;
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
 
 unsafe extern "C" {
     fn StillcutCreateTestPanel() -> u32;
+    fn StillcutPaintTestPanel(identifier: u32, step: u32) -> u32;
     fn StillcutCloseTestPanel(identifier: u32);
 }
 
 struct Panel(u32);
+impl Panel {
+    fn paint(&self, step: u32) -> Result<()> {
+        // SAFETY: the main queue validates the ID and test view before drawing.
+        let painted = unsafe { StillcutPaintTestPanel(self.0, step) };
+        ensure!(painted == 1, "The private recording panel was lost.");
+        Ok(())
+    }
+}
+
 impl Drop for Panel {
     fn drop(&mut self) {
         // SAFETY: this is the opaque number returned by our test-only AppKit bridge.
@@ -20,7 +34,7 @@ impl Drop for Panel {
     }
 }
 
-pub(crate) fn own_window(path: PathBuf) -> Result<PathBuf> {
+fn own_panel() -> Result<(Panel, Capture)> {
     // SAFETY: running on the blocking pool. AppKit operations are dispatched
     // synchronously to the main queue by the bridge and never activate the app.
     let number = unsafe { StillcutCreateTestPanel() };
@@ -61,6 +75,12 @@ pub(crate) fn own_window(path: PathBuf) -> Result<PathBuf> {
         owner: Some(pid),
         _picker: None,
     };
+    Ok((panel, source))
+}
+
+pub(crate) fn own_window(path: PathBuf) -> Result<PathBuf> {
+    let (_panel, source) = own_panel()?;
+    let size = source.pixels;
     let capture = Instant::now();
     let frame = still(source, false)?;
     let pixels = frame.pixels;
@@ -85,4 +105,110 @@ pub(crate) fn own_window(path: PathBuf) -> Result<PathBuf> {
         encode.elapsed()
     );
     Ok(path)
+}
+
+fn test_options(source: Capture) -> Options {
+    // Supply only our PID-checked window filter. Never invoke the system
+    // picker, enumerate other apps, or request audio, pointer or camera data.
+    Options {
+        target: source.target,
+        picked: Some(source),
+        anchor: None,
+        region: None,
+        selection: None,
+        mic: false,
+        system: false,
+        mic_id: None,
+        overlay: None,
+        rates: Default::default(),
+        #[cfg(test)]
+        quality: Default::default(),
+        height: 480,
+        fps: 30,
+        cursor: false,
+        track_clicks: false,
+        track_cursor: false,
+        max_seconds: 10,
+        max_bytes: 16 << 20,
+    }
+}
+
+/// Simulate only the picker selection. All commands after this point,
+/// including the stop from a hidden menu and the editor layout, are real.
+/// The test harness cannot choose a window, file or recording parameters.
+#[tauri::command(rename = "start_recording")]
+pub(crate) async fn smoke_start_recording(app: AppHandle) -> crate::Cmd<()> {
+    use super::super::{Recorder, Work, start_selected};
+    let recorder = app.state::<Recorder>();
+    let claim = crate::friendly(recorder.begin())?;
+    let path = crate::friendly(app.state::<Work>().allocate("mp4"))?;
+    let host = app.clone();
+    let opts = tauri::async_runtime::spawn_blocking(move || -> Result<Options> {
+        let (panel, source) = own_panel()?;
+        // Keep this one private panel alive across pause and resume. Drop
+        // it from a worker, never from AppKit's main queue.
+        thread::Builder::new()
+            .name("stillcut-test-panel".into())
+            .spawn(move || {
+                for step in 0..360 {
+                    if !host.state::<Recorder>().active() || panel.paint(step % 42).is_err() {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(50));
+                }
+            })?;
+        Ok(test_options(source))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{e:#}"))?;
+    start_selected(app.clone(), claim, opts, path, 2, false).await
+}
+
+pub(crate) fn own_recording(app: AppHandle, path: PathBuf) -> Result<ResultFile> {
+    let (panel, source) = own_panel()?;
+    let opts = test_options(source);
+    // Use the actual recording worker, watchdog and stop/finalization path.
+    // Only the launcher's show/hide and the interactive picker are skipped.
+    let (control, rx) = mpsc::channel();
+    let (ready, started) = mpsc::channel();
+    let task = thread::Builder::new()
+        .name("stillcut-capture".into())
+        .spawn(move || process(opts, app, path, rx, ready))?;
+    let session = Session { control, task };
+    let animate = || -> Result<()> {
+        let tick = Duration::from_millis(50);
+        let mut warmup = 0;
+        // A compositor may require a new frame before the start callback.
+        loop {
+            match started.recv_timeout(tick) {
+                Ok(status) => {
+                    status.map_err(Error::msg)?;
+                    break;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) if warmup < 240 => {
+                    panel.paint(1 + warmup % 13)?;
+                    warmup += 1;
+                }
+                Err(error) => return Err(error).context("No recording startup signal"),
+            }
+        }
+        session
+            .control
+            .send(Control::Attached)
+            .map_err(|_| Error::msg("The native recording worker stopped before attachment."))?;
+        for step in 0..42 {
+            panel.paint(step)?;
+            thread::sleep(tick);
+        }
+        Ok(())
+    };
+    if let Err(error) = animate() {
+        let _ = session.finish(true);
+        return Err(error);
+    }
+    session
+        .finish(false)
+        .map_err(Error::msg)?
+        .context("The native worker produced no recording.")
 }

@@ -903,6 +903,8 @@
 }
 .sc-recorder .cr-picker span {
   flex: 1;
+  min-width: 0;
+  white-space: normal;
 }
 .sc-recorder .cr-picker small {
   display: block;
@@ -1117,6 +1119,19 @@
   min-height: 43px;
   flex: none;
 }
+.sc-recorder .cr-finalizing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--cr-canvas);
+}
+.sc-recorder .cr-finalizing svg {
+  color: var(--cr-blue, var(--blue));
+}
 .sc-recorder .cr-native-timer {
   position: relative;
   height: 100%;
@@ -1204,6 +1219,72 @@
   font-weight: 520;
   letter-spacing: -0.07em;
   color: var(--cr-blue);
+}
+.sc-recorder .cr-picker-countdown {
+  gap: 20px;
+}
+.sc-recorder .cr-countdown-time,
+.sc-recorder .cr-countdown-guide {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.sc-recorder .cr-countdown-time strong {
+  font-variant-numeric: tabular-nums;
+}
+.sc-recorder .cr-countdown-guide p {
+  max-width: 236px;
+  margin: 0;
+  line-height: 1.45;
+}
+.sc-recorder .cr-countdown-guide b {
+  color: var(--cr-ink);
+  font-weight: 600;
+}
+.sc-recorder .cr-menu-clock,
+.sc-recorder .cr-countdown-key kbd {
+  display: inline-flex;
+  align-items: center;
+  color: var(--cr-ink);
+  background: var(--cr-tint);
+  border: 1px solid var(--cr-line);
+  border-radius: 7px;
+  padding: 3px 8px;
+  font: inherit;
+  font-weight: 600;
+}
+.sc-recorder .cr-menu-clock {
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.sc-recorder .cr-menu-clock i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f3424b;
+}
+@media (max-height: 300px) {
+  .sc-recorder .cr-picker-countdown {
+    flex-direction: row;
+    min-height: 0;
+    padding: 4px 10px;
+    gap: 12px;
+  }
+  .sc-recorder .cr-countdown-time {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .sc-recorder .cr-countdown-time strong {
+    font-size: 20px;
+  }
+  .sc-recorder .cr-picker-countdown .cr-secondary {
+    margin: 0;
+  }
+  .sc-recorder .cr-countdown-guide {
+    display: none;
+  }
 }
 .sc-recorder .cr-live-preview {
   position: relative;

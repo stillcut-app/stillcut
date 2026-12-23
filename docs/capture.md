@@ -69,6 +69,13 @@ Choose **Record**, then choose your source. Click the resolution and frame rate 
 4. In **Audio**, select microphone and system sound where available. Output volume adjusts the combined track in your edit. It leaves the original audio intact.
 5. After recording, click a zoom on the timeline to adjust its focus, timing or scale. Delete a move with Backspace, or press **Z** to place one by hand. Manual zooms work with imported recordings and browser captures too.
 
+### Stop and edit
+
+1. Choose **Record screen** or **Record window**. For an area, draw your rectangle and select **Record area**.
+2. In the macOS picker, confirm the screen or window you want to share with Stillcut. This grants capture access. Uploading is a separate choice. For a one-time display selection, Stillcut counts down before it hides. Press Escape during the countdown to cancel.
+3. Wait for the timer. On Mac, use the menu bar timer to pause, resume or stop. On Windows, use the tray icon. On Linux, reopen Stillcut for controls. A separate [shortcut](shortcuts.md) can stop the recording without showing the controls.
+4. Choose **Stop**. The recording opens in the motion editor. Drag the playhead to a cut and press **S** to split the clip. Use **Undo** to put it back.
+
 ### Source and audio controls
 
 - The screen, a window or a selected region can be recorded. An area capture waits for **Record area**.
@@ -88,7 +95,7 @@ Keep the browser tab open while recording. A busy device or background tab can t
 
 Auto-upload is a separate, explicit preference. When enabled, finishing a capture creates an unlisted link. Anyone with that link can access the file. **Edit**, **Copy image** and **Save image** in the area toolbar remain local alternatives. For an area capture, Stillcut exports the selected pixels, including any marks you made. It never uses the full frozen source as the upload when you select a region.
 
-For automatic sharing, Stillcut renders cursor effects, click zooms and volume changes on your device before uploading the movie. This can take extra time. Choose **Edit** first to review the effects.
+For automatic sharing, Stillcut renders the cursor effects, click zooms and volume you chose before recording. This can take extra time. You can work in the editor during upload. Edits you make after stopping stay in your project and do not change that upload. Leave auto-upload off to review or redact a take before sharing it.
 
 ## Implementation and verification
 

@@ -39,7 +39,7 @@ import {
   type Work,
 } from './projects'
 import { Dialog, Confirm, Spinner, useConfig, useToast } from './ui'
-import { Publish, type Publishing } from './Publish'
+import { Publish, RecordingLink, type Publishing, type RecordingLinkOutcome } from './Publish'
 import { LibraryView } from './Library'
 import type { Section } from './dashboard/collections'
 import type { StarterRequest } from './dashboard/starters'
@@ -100,10 +100,36 @@ export default function Workspace({
   const [setup, showSetup] = useState(needsSetup)
   const [migration, showMigration] = useState(!desktop && initialUrl.searchParams.get('import') === 'library')
   const [publisher, offer] = useState<Publishing>()
+  const [recordingLink, showRecordingLink] = useState<RecordingLinkOutcome>()
   const [open, launch] = useState<RecorderMode | undefined>(desktop || newCapture ? startMode : undefined)
   const [trigger, setTrigger] = useState<RecorderProps['trigger']>()
   const [recording, busy] = useState(false)
   const [selected, select] = useState<Work>()
+  const [temporaryReview, setTemporaryReview] = useState<string>()
+  const previousReview = useRef<Work | undefined>(undefined)
+  useEffect(() => {
+    // Keep a temporary original around for playback and export. A saved
+    // edit owns a different, durable path. Never remove the player's source
+    // on a StrictMode remount or while a publication is still reading it.
+    const previous = previousReview.current
+    previousReview.current = selected
+    if (
+      previous?.cacheRecording &&
+      typeof previous.source === 'string' &&
+      previous.source !== selected?.source
+    )
+      void forgetFile(previous.source).catch(() => {})
+  }, [selected])
+  useEffect(() => {
+    if (desktop || !publisher?.background) return
+    const guard = (event: BeforeUnloadEvent) => {
+      if (selected?.stored) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [publisher, selected])
   const [drop, showDrop] = useState(false)
   const [importing, loading] = useState('')
   const [delivering, announce] = useState('')
@@ -297,6 +323,7 @@ export default function Workspace({
   const openWork = useCallback((value: Work) => {
     launch(undefined)
     setTrigger(undefined)
+    showRecordingLink(undefined)
     showSettings(false)
     select(value)
     navigate('editor')
@@ -352,7 +379,12 @@ export default function Workspace({
         try {
           if (switching.current || deliveringRef.current || state.screen !== 'editor') return
           if (document.querySelector('dialog[open]') || state.publisher || state.settings) {
-            toast('Close the open dialog first.', 'info')
+            toast(
+              state.publisher?.background && !document.querySelector('dialog[open]')
+                ? 'Finish or cancel the upload before closing.'
+                : 'Close the open dialog first.',
+              'info',
+            )
             return
           }
           if (!(await settleWindowInput())) {
@@ -395,8 +427,8 @@ export default function Workspace({
         layout(state.screen)
         return
       }
-      if (action === 'stop' && state.screen === 'launcher') {
-        setTrigger({ action: 'stop', nonce: Date.now(), issuedAt: performance.now() })
+      if ((action === 'stop' || action === 'pause') && state.screen === 'launcher') {
+        setTrigger({ action, nonce: Date.now(), issuedAt: performance.now() })
         return
       }
       if (
@@ -742,7 +774,7 @@ export default function Workspace({
         ? 'Copying image…'
         : value.action === 'save'
           ? 'Saving image…'
-          : share
+          : share && !video
             ? 'Preparing upload…'
             : 'Opening editor…',
     )
@@ -778,12 +810,27 @@ export default function Workspace({
         setLocked(!current)
         return false
       }
+      const temporary = video && share && !prefs.saveLocal
+      let effectsFailed = false
       const prepare = async () => {
-        const work = await createWork(source, title, video, value.duration, value.points)
+        let work: Work
+        try {
+          work = await createWork(source, title, video, value.duration, value.points, temporary)
+        } catch (e) {
+          if (!desktop || !video || temporary || typeof source !== 'string') throw e
+          // A failed move to the project folder must not strand the recording.
+          work = await createWork(source, title, video, value.duration, value.points, true)
+        }
         work.tags = tags
         if ((render || (video && !!value.effects?.blur)) && (!video || work.seconds > 0)) {
-          const { trackedProject } = await import('./capture/composite')
-          work.doc = trackedProject({ video, width: 0, height: 0, duration: work.seconds }, value, style)
+          try {
+            const { trackedProject } = await import('./capture/composite')
+            work.doc = trackedProject({ video, width: 0, height: 0, duration: work.seconds }, value, style)
+          } catch (e) {
+            if (!video) throw e
+            effectsFailed = true
+            toast('Opened the original without effects. Review it before sharing.', true)
+          }
         }
         return work
       }
@@ -792,6 +839,40 @@ export default function Workspace({
           toast('Couldn’t save the original. Export a copy before closing.', true),
         )
         openWork(work)
+      }
+      if (video) {
+        // Stop always ends in the editor. Auto-upload reads the capture as
+        // recorded, independent of subsequent edits and of the save setting.
+        const work = await prepare()
+        if (temporary && !effectsFailed) {
+          setTemporaryReview(work.id)
+          openWork(work)
+        } else review(work)
+        if (share && !effectsFailed)
+          offer({
+            source: work.source,
+            title: work.title,
+            video,
+            compose,
+            instant: true,
+            background: link => {
+              const { selected, publisher } = coordinator.current
+              if (selected?.id === work.id && (!publisher || publisher.background)) showRecordingLink(link)
+            },
+            auto,
+            verifyAuto,
+            recover: async () => {
+              if (!temporary) return
+              setTemporaryReview(undefined)
+              // A mounted editor owns its autosave queue. If the media is
+              // still decoding, retain it now just like an ordinary stop.
+              if (!beforeSwitch.current && !work.stored)
+                await retainOriginal(work).catch(() =>
+                  toast('Couldn’t save the original. Export a copy before closing.', true),
+                )
+            },
+          })
+        return
       }
       if (share && !prefs.saveLocal) {
         const path = source
@@ -975,6 +1056,8 @@ export default function Workspace({
             <Studio
               key={selected.id}
               work={selected}
+              temporary={temporaryReview === selected.id}
+              uploading={!!publisher?.background}
               beforeSwitch={beforeSwitch}
               settings={() => {
                 showIntegrations(true)
@@ -983,10 +1066,14 @@ export default function Workspace({
               done={home}
               destroy={async () => {
                 if (selected.stored) await deleteProject(selected)
-                else if (desktop && typeof selected.source === 'string') await forgetFile(selected.source)
+                else if (desktop && !selected.cacheRecording && typeof selected.source === 'string')
+                  await forgetFile(selected.source)
                 home()
               }}
-              share={(source, title, video, guide) => offer({ source, title, video, guide, instant: false })}
+              share={(source, title, video, guide) => {
+                showRecordingLink(undefined)
+                offer({ source, title, video, guide, instant: false })
+              }}
             />
           ) : (
             <>
@@ -1084,14 +1171,17 @@ export default function Workspace({
           danger={false}
           body={
             <>
-              After you finish a capture, Stillcut will upload it to <strong>{new URL(href()).host}</strong>{' '}
-              and try to copy its link. Anyone with the link can see the capture. Imported files still open
+              Stillcut will upload each capture to <strong>{new URL(href()).host}</strong> before you edit it,
+              then try to copy the link. Anyone with the link can see that version. Imported files still open
               for review.
             </>
           }
           onConfirm={confirmAuto}
           onClose={() => setEnable(false)}
         />
+      )}
+      {screen === 'editor' && recordingLink && !publisher && (
+        <RecordingLink result={recordingLink} dismiss={() => showRecordingLink(undefined)} />
       )}
       {publisher && (
         <Publish

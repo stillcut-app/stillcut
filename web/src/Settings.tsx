@@ -378,10 +378,13 @@ export function Settings({
             </section>
             <section className="settings-section" aria-label="Sharing">
               <h3>Sharing</h3>
-              <Row title="Auto-upload" desc="Upload captures after you finish and copy a link.">
+              <Row title="Auto-upload" desc="Upload captures before editing and copy a link.">
                 <Toggle label="Auto-upload" checked={prefs.auto} onChange={toggleAuto} disabled={busy} />
               </Row>
-              <Row title="Keep a local project" desc="Save the source when you auto-upload.">
+              <Row
+                title="Keep a local project"
+                desc="Save every auto-upload locally. Edited recordings are always saved."
+              >
                 <Toggle
                   label="Keep a local project"
                   checked={prefs.saveLocal}

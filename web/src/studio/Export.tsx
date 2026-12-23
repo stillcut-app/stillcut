@@ -39,9 +39,10 @@ type Props = {
   time: number
   close: () => void
   share: CreateLink
+  uploading?: boolean
   active: 'save' | 'share' | 'copy'
 }
-export function Export({ doc, media, original, title, mode, time, close, share, active }: Props) {
+export function Export({ doc, media, original, title, mode, time, close, share, active, uploading }: Props) {
   const sourceFormat = extensionOf(original)
   const unchanged = useMemo(() => untouchedVideo(media, doc), [doc, media])
   const preferWebm =
@@ -372,7 +373,11 @@ export function Export({ doc, media, original, title, mode, time, close, share, 
                 <Download size={18} />
                 {desktop ? 'Save file' : 'Download'}
               </button>
-              <button disabled={working} aria-pressed={intent === 'share'} onClick={() => setIntent('share')}>
+              <button
+                disabled={working || uploading}
+                aria-pressed={intent === 'share'}
+                onClick={() => setIntent('share')}
+              >
                 <Link2 size={18} />
                 Share link
               </button>

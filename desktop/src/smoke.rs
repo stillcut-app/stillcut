@@ -76,9 +76,38 @@ async fn smoke_frame(work: State<'_, files::Work>) -> Cmd<std::path::PathBuf> {
     Ok(path)
 }
 
+#[cfg(stillcut_mac_fixture)]
+#[tauri::command]
+fn smoke_recording_action(app: AppHandle, pause: bool) -> Cmd<()> {
+    smoke_status(app.clone())?;
+    if !app.state::<capture::Recorder>().recording() {
+        return Err("No active test recording.".into());
+    }
+    ui::action(&app, if pause { "pause" } else { "stop" });
+    Ok(())
+}
+
+// No capture settings, paths or source IDs cross this boundary. The fixture
+// owns the entire lifetime of its test panel, stream and output worker.
+#[cfg(stillcut_mac_fixture)]
+#[tauri::command]
+async fn smoke_recording(app: AppHandle, work: State<'_, files::Work>) -> Cmd<capture::ResultFile> {
+    let path = crate::friendly(work.allocate("mp4"))?;
+    let output = path.clone();
+    let result =
+        tauri::async_runtime::spawn_blocking(move || capture::fixture::own_recording(app, output))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|v| v.map_err(|e| format!("{e:#}")));
+    if result.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    result
+}
+
 #[tauri::command(rename = "update_check")]
 fn simulated_release() -> serde_json::Value {
-    serde_json::json!({"current":env!("CARGO_PKG_VERSION"),"version":"1.0.1"})
+    serde_json::json!({"current":env!("CARGO_PKG_VERSION"),"version":"99.0.0"})
 }
 
 // Boot may query replay metadata. Never start a recorder or touch the
@@ -263,6 +292,20 @@ pub(crate) fn run(context: Context<Wry>) {
             ui::frame_ready,
             #[cfg(stillcut_mac_fixture)]
             smoke_frame,
+            #[cfg(stillcut_mac_fixture)]
+            smoke_recording,
+            #[cfg(stillcut_mac_fixture)]
+            capture::fixture::smoke_start_recording,
+            #[cfg(stillcut_mac_fixture)]
+            capture::pause_recording,
+            #[cfg(stillcut_mac_fixture)]
+            capture::stop_recording,
+            #[cfg(stillcut_mac_fixture)]
+            capture::discard_recording,
+            #[cfg(stillcut_mac_fixture)]
+            capture::cancel_recording_start,
+            #[cfg(stillcut_mac_fixture)]
+            smoke_recording_action,
             #[cfg(stillcut_mac_fixture)]
             files::smoke_copy_png,
             smoke_library_action,

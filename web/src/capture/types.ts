@@ -17,7 +17,7 @@ export interface RecorderProps {
   autoUpload: boolean
   initial: 'image' | 'video' | 'camera'
   trigger?: {
-    action: 'screenshot' | 'display' | 'record' | 'stop' | 'replay'
+    action: 'screenshot' | 'display' | 'record' | 'stop' | 'pause' | 'replay'
     nonce: number
     // Monotonic time at receipt, before React schedules the render.
     issuedAt?: number

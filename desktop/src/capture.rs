@@ -8,6 +8,7 @@ use mac as os;
 pub(crate) use mac::fixture;
 #[cfg_attr(all(target_os = "macos", test), allow(dead_code))]
 mod camera;
+mod countdown;
 #[cfg(any(not(target_os = "macos"), test))]
 mod encode;
 #[cfg(any(windows, test))]
@@ -55,7 +56,7 @@ use std::{
     },
     thread,
 };
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum DisplaySession {
@@ -330,6 +331,7 @@ pub(crate) async fn capture_preview(id: String) -> Cmd<String> {
 pub(crate) struct Recorder {
     busy: AtomicBool,
     camera: AtomicBool,
+    countdown: countdown::Countdown,
     selection: Mutex<Option<Selection>>,
     session: Mutex<Option<Session>>,
 }
@@ -348,6 +350,9 @@ impl Recorder {
     }
     pub fn active(&self) -> bool {
         self.busy.load(Ordering::Acquire)
+    }
+    pub fn cancel_countdown(&self) -> bool {
+        self.countdown.cancel()
     }
     pub(crate) fn begin(&self) -> Result<Claim<'_>> {
         ensure!(
@@ -382,12 +387,12 @@ pub(crate) async fn camera_activity(app: AppHandle, active: bool) -> Cmd<()> {
         if replay::active(&app) {
             return Err("Turn off Instant replay before recording.".into());
         }
-        friendly(ui::recording(&app, true, false))?;
+        friendly(ui::recording(&app, ui::Recording::Camera))?;
         recorder.camera.store(true, Ordering::Release);
         claim.retain();
     } else if recorder.camera.swap(false, Ordering::AcqRel) {
         let _release = Claim(Some(&recorder.busy));
-        friendly(ui::recording(&app, false, false))?;
+        friendly(ui::recording(&app, ui::Recording::Idle))?;
     }
     Ok(())
 }
@@ -580,6 +585,7 @@ struct Click {
 pub(crate) async fn start_recording(
     app: AppHandle,
     id: String,
+    delay: Option<u8>,
     region: Option<Region>,
     mic: bool,
     system_audio: bool,
@@ -666,6 +672,16 @@ pub(crate) async fn start_recording(
     let show_bar = caps.recording_bar && (picked.is_none() || !display || !ui::has_tray(&app));
     #[cfg(not(target_os = "macos"))]
     let show_bar = caps.recording_bar;
+    let seconds = delay.unwrap_or_default().min(10);
+    // A scoped display filter cannot exclude our own floating controls.
+    // Teach the menu-bar stop action after selection, before any pixels are
+    // recorded. A requested delay includes this interval.
+    #[cfg(target_os = "macos")]
+    let seconds = if picked.is_some() && display {
+        seconds.max(2)
+    } else {
+        seconds
+    };
     let opts = Options {
         #[cfg(target_os = "macos")]
         picked,
@@ -692,9 +708,33 @@ pub(crate) async fn start_recording(
         max_seconds: max_seconds.clamp(1, 14400),
         max_bytes: max_bytes.clamp(1 << 20, 4u64 << 30),
     };
+    start_selected(app.clone(), claim, opts, path, seconds, show_bar).await
+}
+
+// Keep acquisition separate from the take lifecycle. The isolated test
+// bundle supplies a PID-checked NSPanel and runs this same worker protocol.
+async fn start_selected(
+    app: AppHandle,
+    claim: Claim<'_>,
+    opts: Options,
+    path: PathBuf,
+    seconds: u8,
+    show_bar: bool,
+) -> Cmd<()> {
     let result = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
         move || -> Cmd<()> {
+            if seconds > 0 {
+                friendly(ui::restore(&app))?;
+                app.state::<Recorder>().countdown.wait(
+                    seconds,
+                    std::time::Duration::from_secs(1),
+                    |n| {
+                        app.emit_to("main", "stillcut-recording-countdown", n)
+                            .map_err(|e| e.to_string())
+                    },
+                )?;
+            }
             friendly(ui::hide_for_video(&app))?;
             let (control, rx) = mpsc::channel();
             let (ready, started) = mpsc::channel();
@@ -710,7 +750,7 @@ pub(crate) async fn start_recording(
                 let _ = task.join();
                 return Err(e);
             }
-            if let Err(e) = ui::recording(&app, true, show_bar) {
+            if let Err(e) = ui::recording(&app, ui::Recording::Screen { bar: show_bar }) {
                 let _ = Session { control, task }.finish(true);
                 return Err(e.to_string());
             }
@@ -726,13 +766,19 @@ pub(crate) async fn start_recording(
     .map_err(|e| e.to_string())
     .and_then(|v| v);
     if result.is_err() {
-        let _ = ui::recording(&app, false, false);
+        let _ = ui::recording(&app, ui::Recording::Idle);
         let _ = ui::restore(&app);
     } else {
         // Keep the exclusive claim through finalization or discard.
         claim.retain();
     }
     result
+}
+
+#[tauri::command]
+pub(crate) async fn cancel_recording_start(recorder: State<'_, Recorder>) -> Cmd<()> {
+    recorder.cancel_countdown();
+    Ok(())
 }
 
 #[tauri::command]
@@ -759,12 +805,16 @@ async fn finish_recording(app: AppHandle, discard: bool) -> Cmd<Option<ResultFil
         .take()
         .ok_or("No recording is running.")?;
     let _release = Claim(Some(&recorder.busy));
+    #[cfg(target_os = "macos")]
+    ui::finishing(&app);
     let outcome = tauri::async_runtime::spawn_blocking(move || session.finish(discard))
         .await
         .map_err(|e| e.to_string())
         .and_then(|v| v);
-    let _ = ui::recording(&app, false, false);
-    let _ = ui::restore(&app);
+    let _ = ui::recording(&app, ui::Recording::Idle);
+    if !matches!(&outcome, Ok(Some(_))) || ui::edit_recording(&app).is_err() {
+        let _ = ui::restore(&app);
+    }
     outcome
 }
 

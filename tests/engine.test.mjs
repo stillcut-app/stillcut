@@ -5,6 +5,70 @@ import assert from 'node:assert/strict'
 const suite = process.features.typescript ? test : test.skip
 
 suite(
+  'Paused video waits for real drawable pixels without blocking ready players or leaking callbacks',
+  async () => {
+    const { videoFrameReady } = await import('../web/src/engine/video-ready.ts')
+    const original = globalThis.VideoFrame
+    const video = new EventTarget()
+    video.readyState = 4
+    let drawable = true
+    let pending
+    let closed = 0
+    video.requestVideoFrameCallback = callback => {
+      pending = callback
+      return 0
+    }
+    video.cancelVideoFrameCallback = id => {
+      assert.equal(id, 0)
+      pending = undefined
+    }
+    globalThis.VideoFrame = class {
+      constructor(source) {
+        assert.equal(source, video)
+        if (!drawable) throw new DOMException('No frame yet', 'InvalidStateError')
+      }
+      close() {
+        closed++
+      }
+    }
+    try {
+      await videoFrameReady(video)
+      assert.equal(closed, 1)
+      assert.equal(pending, undefined)
+      drawable = false
+      const first = videoFrameReady(video)
+      assert.equal(typeof pending, 'function')
+      drawable = true
+      pending()
+      await first
+      assert.equal(pending, undefined)
+      assert.equal(closed, 2)
+
+      drawable = false
+      const ctrl = new AbortController()
+      const canceled = videoFrameReady(video, ctrl.signal)
+      ctrl.abort()
+      await assert.rejects(canceled, { name: 'AbortError' })
+      assert.equal(pending, undefined)
+      const replaced = videoFrameReady(video)
+      video.dispatchEvent(new Event('emptied'))
+      await assert.rejects(replaced, /readable video frame/)
+      assert.equal(pending, undefined)
+
+      // Frozen WebViews may not emit another frame callback while hidden.
+      const hidden = videoFrameReady(video)
+      drawable = true
+      await hidden
+      assert.equal(pending, undefined)
+      assert.equal(closed, 3)
+    } finally {
+      if (original) globalThis.VideoFrame = original
+      else delete globalThis.VideoFrame
+    }
+  },
+)
+
+suite(
   'Only a wholly unedited recording can use the original file, across JSON key order changes',
   async () => {
     const { createProject } = await import('../web/src/engine/model.ts')

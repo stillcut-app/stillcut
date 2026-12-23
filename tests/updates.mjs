@@ -8,6 +8,7 @@ await session(async ({ load, click, page, s, shot, size }) => {
     const labels = await page.locator('.rn-entry > div > b').allTextContents()
     assert.equal(labels[0], 'From this server · 1.1.0')
     assert.equal(labels[1], 'Stillcut · ' + version)
+    assert(labels.slice(2).includes('Stillcut · 1.0.1'))
     assert(labels.slice(2).includes('Stillcut · 1.0.0'))
     assert.equal(new Set(labels).size, labels.length)
   }

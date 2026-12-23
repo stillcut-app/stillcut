@@ -1,4 +1,5 @@
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import type { CaptureOptions, NativeCaps, NativeVideo, Region, Source, VideoControls } from './types'
 
 // A global shortcut can arrive before the first paint. Reuse an in-flight
@@ -30,7 +31,19 @@ export const macPicker = (kind: Source['kind']): Source => ({
   height: 0,
   primary: false,
 })
-export const screenSettings = () => invoke<void>('open_permission_settings', { kind: 'screen' })
+export const privacySettings = (kind: 'screen' | 'microphone' | 'camera') =>
+  invoke<void>('open_permission_settings', { kind })
+export const cancelRecordingStart = () => invoke<void>('cancel_recording_start')
+export function watchRecordingCountdown(step: (seconds: number) => void) {
+  let active = true
+  const off = listen<number>('stillcut-recording-countdown', ({ payload }) => {
+    if (active && Number.isInteger(payload) && payload >= 0 && payload <= 10) step(payload)
+  }).catch(() => undefined)
+  return () => {
+    active = false
+    void off.then(unlisten => unlisten?.()).catch(() => {})
+  }
+}
 export const imageSrc = (path: string) => convertFileSrc(path)
 export const revealFrame = (path: string) => invoke<void>('frame_ready', { path })
 export const resetWindow = (mode: 'launcher' | 'editor' = 'launcher') => invoke<void>('layout', { mode })
@@ -42,11 +55,12 @@ export async function recordDesktop(
   region: Region | null,
   maxBytes: number,
   maxSeconds: number,
-  supportsPause: boolean,
+  caps: NativeCaps,
 ): Promise<VideoControls> {
   await invoke<void>('start_recording', {
     id,
     region,
+    ...(caps.platform === 'macos' ? { delay: prefs.delay } : {}),
     mic: prefs.mic,
     microphoneId: prefs.micId || null,
     overlayCameraId: prefs.bubble ? prefs.overlayCameraId || null : null,
@@ -63,7 +77,9 @@ export async function recordDesktop(
   })
   let result: Promise<NativeVideo> | undefined
   return {
-    ...(supportsPause ? { pause: (paused: boolean) => invoke<void>('pause_recording', { paused }) } : {}),
+    ...(caps.supportsPause
+      ? { pause: (paused: boolean) => invoke<void>('pause_recording', { paused }) }
+      : {}),
     async stop(discard) {
       if (discard) {
         if (result) await discardFrame((await result).path)

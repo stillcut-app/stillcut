@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/geist'
 import '../web/src/base.css'
 import { Recorder } from '../web/src/capture'
+import { defaultShortcuts, saveShortcuts } from '../web/src/platform'
 import type { CaptureResult, RecorderProps } from '../web/src/capture'
 
 // This fixture never requests any real camera, microphone, or screen permission.
@@ -21,6 +22,8 @@ root.style.cssText = desktop
 const view = createRoot(root)
 const result: CaptureResult[] = []
 const calls: { cmd: string; args: unknown }[] = []
+const callbacks = new Map<number, (event: { payload: number }) => void>()
+const events = new Map<string, number>()
 const screens: DisplayMediaStreamOptions[] = []
 const cameras: MediaStreamConstraints[] = []
 const encoders: MediaRecorderOptions[] = []
@@ -190,6 +193,8 @@ if (desktop) {
     frame_ready: null,
     stop_recording: { path: '/cache/record.mp4', duration: 1.75, points: [{ x: 0.5, y: 0.6, time: 1.2 }] },
     start_recording: null,
+    cancel_recording_start: null,
+    open_permission_settings: null,
     discard_recording: null,
     pause_recording: null,
     layout: null,
@@ -197,9 +202,32 @@ if (desktop) {
     camera_activity: null,
   }
   Object.assign(window, {
+    __TAURI_EVENT_PLUGIN_INTERNALS__: {
+      unregisterListener: (event: string, key: number) => {
+        callbacks.delete(key)
+        if (events.get(event) === key) events.delete(event)
+      },
+    },
     __TAURI_INTERNALS__: {
+      transformCallback: (handler: (event: { payload: number }) => void) => {
+        const key = callbacks.size + 1
+        callbacks.set(key, handler)
+        return key
+      },
       invoke: async (cmd: string, args: unknown) => {
         calls.push({ cmd, args })
+        if (cmd === 'plugin:event|listen') {
+          const { event, handler } = args as { event: string; handler: number }
+          events.set(event, handler)
+          return handler
+        }
+        if (cmd === 'plugin:event|unlisten') return
+        if (cmd === 'set_shortcuts' && params.has('customKeys')) {
+          const { bindings } = args as { bindings: typeof defaultShortcuts }
+          return Object.fromEntries(
+            Object.entries(bindings).map(([id, binding]) => [id, { binding, global: !!binding }]),
+          )
+        }
         if (!(cmd in handlers)) throw new Error('Unmocked native command ' + cmd)
         if (cmd === 'capture_caps' && params.has('holdCaps')) {
           await new Promise<void>(resolve => {
@@ -214,6 +242,7 @@ if (desktop) {
       convertFileSrc: () => still,
     },
   })
+  if (params.has('customKeys')) await saveShortcuts({ ...defaultShortcuts, record: 'CmdOrCtrl+Shift+9' })
 }
 
 function render() {
@@ -249,6 +278,11 @@ Object.assign(window, {
     screens,
     cameras,
     encoders,
+    countdown: (payload: number) => {
+      const callback = callbacks.get(events.get('stillcut-recording-countdown') ?? -1)
+      if (!callback) throw new Error('No native countdown listener')
+      callback({ payload })
+    },
     live: () => tracks.filter(t => t.readyState === 'live').length,
     hotkey: (action: NonNullable<RecorderProps['trigger']>['action']) => {
       trigger = { action, nonce: (trigger?.nonce || 0) + 1, issuedAt: performance.now() }

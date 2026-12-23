@@ -12,6 +12,17 @@ interface Note {
 const patch: Note = {
   version,
   date: '2026-12-23',
+  title: 'From Stop straight to editing',
+  changes: [
+    'Stop opens your recording in the motion editor. If auto-upload is on, sharing continues in the background.',
+    'On Mac, choose a display and watch for the countdown. The menu bar timer lets you pause, resume or stop without putting controls in the video.',
+    'Stillcut waits for the video writer to start and the first frame to be ready before showing the preview.',
+    'The updated app checks for releases at stillcut-app on GitHub. Existing installations can update from Settings.',
+  ],
+}
+const linuxFix: Note = {
+  version: '1.0.1',
+  date: '2026-12-23',
   title: 'Cleaner recordings on Linux',
   changes: [
     'On Wayland, the launcher hides before the first frame. Open Stillcut again to pause or stop.',
@@ -83,6 +94,7 @@ export function ReleaseNotes() {
         <Entry key={index} note={note} operator />
       ))}
       <Entry note={patch} />
+      <Entry note={linuxFix} />
       <Entry note={initial} />
     </div>
   )

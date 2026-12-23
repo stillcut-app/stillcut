@@ -52,10 +52,19 @@ await session(async ({ load, waitCanvas, page, s, click, context, shot, runtime 
     if (req.url().startsWith(s.origin + '/api/uploads?') && req.method() === 'POST') uploads.push(req.url())
   })
   const dialog = page.locator('dialog[open]').last()
-  const capture = async mode => {
+  const capture = async (mode, hold = false) => {
     await load('/app?new=' + mode, '.cr-launch')
     await click('Display')
     if (mode === 'video') {
+      if (hold)
+        await page.evaluate(() => {
+          const send = XMLHttpRequest.prototype.send
+          XMLHttpRequest.prototype.send = function (body) {
+            if (!(body instanceof Blob)) return send.call(this, body)
+            XMLHttpRequest.prototype.send = send
+            window.releaseUpload = () => send.call(this, body)
+          }
+        })
       await click('Record screen')
       await page.getByRole('button', { name: 'Stop', exact: true }).waitFor()
       await page.waitForTimeout(1250)
@@ -63,16 +72,32 @@ await session(async ({ load, waitCanvas, page, s, click, context, shot, runtime 
     } else await click('Capture screen')
     await page.waitForFunction(() => window.testStream?.active === false)
   }
-  async function checkLink(type) {
+  async function checkLink(type, manual = false) {
     const value = page.getByLabel('Copy link value')
     await value.waitFor({ timeout: 30000 })
     const link = await value.inputValue()
     assert(link.startsWith(s.origin + '/m/'))
+    if (type === 'video/mp4') {
+      const notice = page.getByRole('complementary', { name: 'Recording link' })
+      await notice
+        .getByText(manual ? 'Recording uploaded · This computer only' : 'Link copied · This computer only', {
+          exact: true,
+        })
+        .waitFor()
+      assert.equal(await dialog.count(), 0, 'Showing a local recording link should not interrupt editing')
+      assert(await page.getByRole('button', { name: 'Done', exact: true }).isEnabled())
+      if (manual) {
+        assert(await page.getByLabel('Project name').evaluate(input => input === document.activeElement))
+        assert.equal(await page.evaluate(() => window.testCopied), undefined)
+        await click('Copy link', notice)
+      }
+    }
     await page.waitForFunction(expected => window.testCopied === expected, link)
     const head = await context.request.head(link)
     assert.equal(head.status(), 200)
     assert.equal(head.headers()['content-type'], type)
-    await click('Done', dialog)
+    if (type === 'video/mp4') await click('Dismiss recording link')
+    else await click('Done', dialog)
     return link
   }
   await load('/app/settings', 'dialog[open]')
@@ -134,8 +159,24 @@ await session(async ({ load, waitCanvas, page, s, click, context, shot, runtime 
     assert.equal(uploads.length, 1)
     console.log('MediaRecorder unavailable. Verified import and cancellation without an upload.')
   }
-  await capture(canRecord ? 'video' : 'image')
+  await capture(canRecord ? 'video' : 'image', canRecord)
+  if (canRecord) {
+    await page.waitForFunction(() => !!window.releaseUpload)
+    await waitCanvas()
+    await page.getByRole('progressbar', { name: 'Upload progress' }).waitFor()
+    assert.equal(await dialog.count(), 0, 'Uploading must not block editing after Stop')
+    assert(await page.getByLabel('Project name').isEditable())
+    for (const name of ['Done', 'Back to library', 'Delete local project', 'Share capture', 'Save to cloud'])
+      assert(await page.getByRole('button', { name, exact: true }).isDisabled(), name)
+    await shot('editing-during-upload')
+    await page.evaluate(() => window.releaseUpload())
+  }
   const next = await checkLink(canRecord ? 'video/mp4' : 'image/png')
+  if (canRecord) {
+    await waitCanvas()
+    await click('Done')
+    await page.locator('.quick-launch').waitFor()
+  }
   assert.equal(await page.locator('.file').count(), 0)
   assert.equal(uploads.length, 2)
   assert(uploads.every(url => url.includes('ttl=86400')))
@@ -145,6 +186,32 @@ await session(async ({ load, waitCanvas, page, s, click, context, shot, runtime 
   if (canRecord) assert(item.duration > 0.3)
   assert.equal(item.expires - item.created, 86400)
   console.log('Verified a 24h expiry and no local copy for', canRecord ? 'a recording.' : 'a screenshot.')
+  if (canRecord) {
+    await capture('video', true)
+    await page.waitForFunction(() => !!window.releaseUpload)
+    await waitCanvas()
+    await page.getByLabel('Project name').fill('Edited before upload finished')
+    await page.evaluate(() => {
+      const write = navigator.clipboard.writeText
+      navigator.clipboard.writeText = async () => {
+        navigator.clipboard.writeText = write
+        throw new DOMException('Denied', 'NotAllowedError')
+      }
+      window.releaseUpload()
+    })
+    await checkLink('video/mp4', true)
+    await click('Done')
+    await page.getByText('Edited before upload finished', { exact: true }).first().waitFor()
+    await page.locator('.file-image').first().click()
+    await waitCanvas()
+    assert.equal(await page.getByLabel('Project name').inputValue(), 'Edited before upload finished')
+    await click('Delete local project')
+    await click('Delete project', dialog)
+    await page.locator('.quick-launch').waitFor()
+    assert.equal(uploads.length, 3)
+    console.log('Edited during an automatic upload with retention off and reopened the edited recording.')
+  }
+  const expected = uploads.length + 1
   // Truncate only the next outbound binary, leaving the original in memory.
   // The actual server should reject it even with a service worker installed.
   await page.addInitScript(() => {
@@ -166,7 +233,7 @@ await session(async ({ load, waitCanvas, page, s, click, context, shot, runtime 
   await waitCanvas()
   await click('Done')
   await page.locator('.file-image').waitFor()
-  assert.equal(uploads.length, 3, 'Recovering opens a project without retrying the upload')
+  assert.equal(uploads.length, expected, 'Recovering opens a project without retrying the upload')
   console.log('Recovered a failed automatic upload in the editor.')
   if (runtime === 'chrome') {
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
@@ -180,7 +247,7 @@ await session(async ({ load, waitCanvas, page, s, click, context, shot, runtime 
     assert.match(path, /^\/app\?import=[a-f0-9-]+$/)
     await load(path, '.st-art canvas')
     await waitCanvas()
-    assert.equal(uploads.length, 3, 'Files received by Web Share Target are never auto-uploaded')
+    assert.equal(uploads.length, expected, 'Files received by Web Share Target are never auto-uploaded')
     assert.equal(
       await page.evaluate(async () => (await (await caches.open('stillcut-import')).keys()).length),
       0,

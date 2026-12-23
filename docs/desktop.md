@@ -9,11 +9,13 @@ The permission guide opens before the recorder. You can try the sample or import
 1. Open **Settings → Server**. Enter the HTTPS origin of your Stillcut installation, for example `https://clips.example.org`. For a server running on this computer the default is `http://127.0.0.1:4123`.
 2. Connect to the server. Enter its upload key if required. To use an existing library, create a pairing code on a linked device and enter it here. A fresh device otherwise starts its own library.
 3. Choose a display, window, area or camera. Click the source name to change the selection. When prompted, grant access only to the inputs you intend to use.
-4. Save locally, open the editor, or share a link. Enable auto-upload only if you want newly completed captures shared. Anyone with a working link can view the capture. A Discord preview requires an internet-reachable HTTPS server.
+4. Choose **Stop** to open the recording in the motion editor. You can play, trim or annotate the clip before exporting. Enable auto-upload only if you want newly completed captures shared immediately. Anyone with a working link can view the capture. A Discord preview requires an internet-reachable HTTPS server.
 
 By default, **⌘/Ctrl + Shift + 2** starts an area screenshot and **⌘/Ctrl + Shift + 6** starts or stops recording. Open **Settings → General → Keyboard shortcuts → Edit** to [change, clear or reset shortcuts](shortcuts.md). Closing the recorder during capture asks it to stop. See [capture controls](capture.md) for annotation shortcuts and area selection.
 
-On macOS and Windows, use the tray to stop a recording, reopen the controls, or choose **Quit Stillcut** after capture. On Linux X11, restore the minimized window from the taskbar or window switcher. On Wayland, Stillcut hides the launcher before recording so it stays out of the video. Open Stillcut again from Applications to pause or stop your current recording. You can also run `stillcut-desktop` or use the tray where supported. Closing the idle Linux window exits the app.
+On Mac, choose **Record screen** and approve the display in the system picker. If you grant access to one display, the app shows a short countdown after your choice. Press Escape to cancel. A running timer in the menu bar confirms recording. Click it for **Stop recording**, **Pause recording** or **Show recording controls**. To keep controls out of a display recording, use the timer or your shortcut. You can also click Stillcut in the Dock to show the controls.
+
+On Windows, use the tray icon to stop the recording or reopen the controls. On Linux X11, restore the minimized window from the taskbar or window switcher. On Wayland, Stillcut hides the launcher before recording so it stays out of the video. Open Stillcut again from Applications to pause or stop your current recording. You can also run `stillcut-desktop` or use the tray where supported. Closing the idle Linux window exits the app.
 
 On Linux you can finish a take without showing Stillcut in the last frames. Choose **Stop recording** from the app icon menu if your desktop supports quick actions, or assign `stillcut-desktop --stop-recording` to a keyboard shortcut in your desktop settings. This only stops an active take. If you have no recording in progress it opens Stillcut.
 
@@ -133,7 +135,9 @@ npm run build:web
 node desktop/tests/app.mjs
 ```
 
-Both integration tests use a debug-only runner, a fresh identifier, a private webview and a temporary loopback server. They run in the background without displaying a window, creating a tray icon, registering shortcuts, accessing the clipboard or opening media devices.
+Both integration tests use a debug-only runner, a fresh identifier, a private webview and a temporary loopback server. Local Mac tests run in the background without creating a tray icon, registering shortcuts, reading the system clipboard or opening the camera or microphone.
+
+The Mac recorder test uses a single animated panel owned by the test process. It passes only that panel’s filter to ScreenCaptureKit. It checks the countdown, the writer’s start signal, pause and resume, stopping from the menu action, the first preview pixels and a real split and undo. The separate bridge test checks H.264 frames and seeks in WebKit. Neither test grants screen access. On a physical Mac, also check Apple’s picker, the visible menu bar and a stop initiated from Control Center.
 
 For focused Windows system audio coverage, run `cargo test --manifest-path desktop/Cargo.toml --locked capture::loopback -- --test-threads=1`. The timing, endpoint change, queue and pipe checks use synthetic data on macOS, Windows and Linux. When FFmpeg is installed, the pipe check encodes and decodes synthetic audio tones with a generated video, verifying timing and the end of the stream with and without a simulated microphone. Windows also checks a synthetic endpoint format structure. These checks do not open audio hardware.
 

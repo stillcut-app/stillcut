@@ -419,7 +419,7 @@ async function revisit() {
   await wait(() => $('.rn-entry h3')?.textContent === 'Sample host news', 'host changelog')
   await click('.rn-current button', 'Check now')
   await click('.rn-current button', 'Review update')
-  await wait(() => $('.rn-confirm')?.textContent.includes('1.0.1'), 'review update')
+  await wait(() => $('.rn-confirm')?.textContent.includes('99.0.0'), 'review update')
   await click('.rn-confirm button', 'Cancel')
   await step('server notices and simulated update review with no installer')
   await click('dialog[open] button[aria-label="Close"]')
@@ -459,6 +459,63 @@ async function revisit() {
       return r > 199 && g < 155 && b < 90 && a === 255
     }, 'verified orange screenshot in editor')
     await step('real ScreenCaptureKit app-owned frame through Select area and Edit')
+    await click('.st-actions button[title="Save and close"]', 'Done')
+    await click('.lib-top button[title="Open recorder"]')
+    await click('.cr-segment button', 'Record')
+    await wait(() => $('.cr-primary')?.textContent.includes('Record '), 'record tab after still')
+    if (!$('.cr-sources [aria-pressed="true"]')?.textContent.includes('Display')) {
+      await click('.cr-sources button', 'Display')
+    }
+    await click('.cr-primary')
+    await wait(() => $('.cr-picker-countdown'), 'countdown after selecting our own test panel')
+    assert(!$('.cr-native-timer'), 'No live timer until the video writer starts')
+    const timer = () =>
+      Number($('.cr-native-timer [aria-label="Recording time"]')?.textContent.split(':').pop())
+    await wait(() => timer() >= 1, 'live second')
+    await step('post-selection countdown and confirmed live timer')
+    await invoke('smoke_recording_action', { pause: true })
+    const paused = await wait(() => $('.cr-native-timer [aria-label="Recording paused"]'), 'menu pause')
+    const seconds = Number(paused.textContent.split(':').pop())
+    await invoke('smoke_recording_action', { pause: true })
+    await wait(() => timer() > seconds, 'menu resume and live timer advancing')
+    await step('menu pause and resume with the same window filter')
+    const stoppedAt = performance.now()
+    // Same action as Stop in the menu bar, with the control window hidden.
+    await invoke('smoke_recording_action', { pause: false })
+    try {
+      await wait(() => $('.sc-studio.motion .sc-timeline') && count() === 1, 'Stop opens the motion editor')
+    } catch (e) {
+      const state = {
+        clips: count(),
+        studio: $('.sc-studio')?.className,
+        recorder: $('.sc-recorder')?.innerText?.slice(0, 130),
+        notice: $('.toast,.studio-load,.sc-dialog[open]')?.innerText?.slice(0, 130),
+      }
+      throw new Error(e.message + ' ' + JSON.stringify(state))
+    }
+    await wait(() => $('.tl-video-lane')?.clientWidth > 620, 'recorded video editor dimensions')
+    await verifyControls('editor')
+    let sample
+    try {
+      await wait(() => {
+        const canvas = $('.st-art canvas[aria-label="Project preview"]')
+        if (!canvas || canvas.width < 10) return false
+        const [r, g, b, a] = canvas
+          .getContext('2d')
+          .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+        sample = [canvas.width, canvas.height, r, g, b, a]
+        return a === 255 && Math.max(r, g, b) - Math.min(r, g, b) > 80
+      }, 'first rendered frame of the real H.264 recording')
+    } catch (e) {
+      throw new Error(e.message + ' ' + JSON.stringify({ hidden: document.hidden, sample }))
+    }
+    await step('menu Stop to editable H.264 preview in ' + Math.round(performance.now() - stoppedAt) + ' ms')
+    await click('.tl-video-lane [data-track="clips"]')
+    await click('.tl-tools [aria-label="Split clip (S)"]')
+    await wait(() => count() === 2, 'split newly recorded clip')
+    await click('.tl-tools [aria-label="Undo"]')
+    await wait(() => count() === 1, 'undo recording split')
+    await step('split and undo on a new recording')
   }
   sessionStorage.removeItem(key)
   await request('/api/result', { ok: true, steps, storage: window.stillcutSmokeStorage })

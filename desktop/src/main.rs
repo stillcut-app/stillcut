@@ -203,6 +203,7 @@ fn main() {
             capture::replay::replay_inbox,
             capture::replay::replay_ack,
             capture::start_recording,
+            capture::cancel_recording_start,
             capture::pause_recording,
             capture::stop_recording,
             capture::discard_recording,
@@ -212,9 +213,10 @@ fn main() {
                 return;
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.state::<capture::Recorder>().recording()
-                    || ui::selecting(window.app_handle())
-                {
+                let recorder = window.state::<capture::Recorder>();
+                if recorder.cancel_countdown() {
+                    api.prevent_close();
+                } else if recorder.recording() || ui::selecting(window.app_handle()) {
                     api.prevent_close();
                     ui::action(window.app_handle(), "stop");
                 } else if window.state::<capture::Recorder>().active()
@@ -235,11 +237,9 @@ fn main() {
                 has_visible_windows,
                 ..
             } if !has_visible_windows
-                || (!app.state::<capture::Recorder>().active()
-                    && app.get_webview_window("main").is_some_and(|window| {
-                        !window.is_visible().unwrap_or(true)
-                            || window.is_minimized().unwrap_or(false)
-                    })) =>
+                || app.get_webview_window("main").is_some_and(|window| {
+                    !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false)
+                }) =>
             {
                 // A visible pin should not prevent the Dock reopening the editor.
                 ui::action(app, "show")

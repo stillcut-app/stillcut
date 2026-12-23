@@ -22,6 +22,7 @@ use screencapturekit::{
         SCContentSharingPickerMode as PickerMode, SCPickerEvent, SCPickerFilterOutcome,
         SCPickerSubscription,
     },
+    error::{SCError, SCStreamErrorCode},
     prelude::*,
     recording_output::{
         RecordingCallbacks, SCRecordingOutput, SCRecordingOutputCodec,
@@ -29,11 +30,11 @@ use screencapturekit::{
     },
     screenshot_manager::{CGImageExt, SCScreenshotManager},
     shareable_content::SCShareableContentInfo,
-    stream::SCShareableContentStyle as Style,
+    stream::{SCShareableContentStyle as Style, delegate_trait::StreamCallbacks},
 };
 use std::{
     path::Path,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex, OnceLock, mpsc},
     time::{Duration, Instant},
 };
 use tauri::AppHandle;
@@ -309,6 +310,10 @@ fn pick_display(
     rates: &ScreenRates,
     region: bool,
 ) -> Result<(Target, Bounds)> {
+    ensure!(
+        frame.width > 0 && frame.height > 0,
+        "That display is no longer visible. Choose another."
+    );
     // Before 15.2, filters do not expose display IDs. A single physical
     // display is unambiguous. Never guess based on a matching resolution.
     let screen = match id {
@@ -318,11 +323,26 @@ fn pick_display(
     };
     if let Some(s) = screen {
         ensure!(
-            s.bounds.width == frame.width && s.bounds.height == frame.height,
-            "The display changed. Choose it again."
+            s.bounds.width > 0 && s.bounds.height > 0,
+            "That display is disconnected. Choose another."
         );
-        return Ok((Target::Display(s.id), s.bounds));
+        if s.bounds.width == frame.width && s.bounds.height == frame.height {
+            return Ok((Target::Display(s.id), s.bounds));
+        }
+        ensure!(
+            !region,
+            "The display changed. Choose the recording area again."
+        );
+        // A whole-source recording needs only the approved filter. Its
+        // drawable area can differ from the nominal desktop size. Keep its
+        // exact extent and disable pointer metadata instead of guessing at
+        // global coordinates or rebuilding the filter with broader access.
+        return Ok((Target::Display(0), frame));
     }
+    ensure!(
+        id.is_none(),
+        "That display is disconnected. Choose another."
+    );
     ensure!(
         !region,
         "To select an area on this setup, enable Screen & System Audio Recording for Stillcut and reopen it."
@@ -338,10 +358,36 @@ fn picker_style(window: bool) -> Style {
     }
 }
 
-fn present_picker(
-    window: bool,
-    send: oneshot::Sender<crate::Cmd<SCContentFilter>>,
-) -> crate::Cmd<Option<SCPickerSubscription>> {
+type PickerReply = oneshot::Sender<crate::Cmd<SCContentFilter>>;
+
+fn picker_event(reply: &Mutex<Option<PickerReply>>, event: SCPickerEvent) {
+    // The singleton can also send updates for an unrelated active stream
+    // (e.g. Instant Replay). Never let one consume this new selection.
+    if matches!(
+        event,
+        SCPickerEvent::Updated {
+            stream: Some(_),
+            ..
+        } | SCPickerEvent::Cancelled { stream: Some(_) }
+    ) {
+        return;
+    }
+    // Claim exactly one response before retaining a filter. A duplicate
+    // approval after Cancel must not start recording or change the source.
+    let Some(sender) = reply.lock().ok().and_then(|mut slot| slot.take()) else {
+        return;
+    };
+    if sender.is_closed() {
+        return;
+    }
+    let _ = sender.send(match event {
+        SCPickerEvent::Updated { result, .. } => Ok(result.filter()),
+        SCPickerEvent::Cancelled { .. } => Err(CANCELLED.into()),
+        SCPickerEvent::Failed(_) => Err(PICKER_FAILED.into()),
+    });
+}
+
+fn present_picker(window: bool, send: PickerReply) -> crate::Cmd<Option<SCPickerSubscription>> {
     let config = picker_configuration(window).map_err(|_| PICKER_FAILED)?;
     if !objc2::available!(macos = 15.2) {
         // The observer bridge reads includedDisplays/includedWindows on every
@@ -358,24 +404,8 @@ fn present_picker(
     }
     Picker::set_default_configuration(&config).map_err(|_| PICKER_FAILED)?;
     let send = Mutex::new(Some(send));
-    let subscription = Picker::add_observer(move |event| {
-        // Ignore updates to a different stream, e.g. an active Instant Replay.
-        let selection = match event {
-            SCPickerEvent::Updated {
-                result,
-                stream: None,
-            } => Ok(result.filter()),
-            SCPickerEvent::Cancelled { stream: None } => Err(CANCELLED.into()),
-            SCPickerEvent::Failed(_) => Err(PICKER_FAILED.into()),
-            _ => return,
-        };
-        if let Ok(mut slot) = send.lock()
-            && let Some(sender) = slot.take()
-        {
-            let _ = sender.send(selection);
-        }
-    })
-    .map_err(|_| PICKER_FAILED)?;
+    let subscription =
+        Picker::add_observer(move |event| picker_event(&send, event)).map_err(|_| PICKER_FAILED)?;
     Picker::present_using_style(picker_style(window)).map_err(|_| PICKER_FAILED)?;
     Ok(Some(subscription))
 }
@@ -406,7 +436,9 @@ async fn pick(app: &AppHandle, target: Target, overlay: bool) -> crate::Cmd<Capt
     // Dispatch explicitly instead of relying on the bridge's worker-thread
     // check for whether the main run loop happens to have a mode right now.
     app.run_on_main_thread(move || {
-        let _ = installed.send(present_picker(window, send));
+        if !installed.is_closed() && !send.is_closed() {
+            let _ = installed.send(present_picker(window, send));
+        }
     })
     .map_err(|_| PICKER_FAILED)?;
     let subscription = ready.await.map_err(|_| PICKER_FAILED)??;
@@ -422,7 +454,16 @@ async fn pick(app: &AppHandle, target: Target, overlay: bool) -> crate::Cmd<Capt
     if filter.style().ok() != Some(picker_style(window)) {
         return Err("Choose a single display or window to capture.".into());
     }
-    let frame = bounds(filter.content_rect());
+    // Both lookups are confined to the same approved filter. Do not query
+    // the global list if its geometry is unavailable.
+    let info = SCShareableContentInfo::for_filter(&filter)
+        .map(|info| (bounds(info.content_rect()), info.pixel_size()));
+    let mut frame = bounds(filter.content_rect());
+    if (frame.width == 0 || frame.height == 0)
+        && let Some((extent, _)) = info
+    {
+        frame = extent;
+    }
     let (target, bounds, owner) = if window {
         let windows = filter.included_windows();
         let focused = windows.first();
@@ -464,8 +505,8 @@ async fn pick(app: &AppHandle, target: Target, overlay: bool) -> crate::Cmd<Capt
         return Err("That source is no longer visible. Choose another.".into());
     }
     let scale = filter.point_pixel_scale().clamp(1., 4.);
-    let pixels = SCShareableContentInfo::for_filter(&filter)
-        .map(|i| i.pixel_size())
+    let pixels = info
+        .map(|(_, size)| size)
         .filter(|(w, h)| *w > 0 && *h > 0)
         .unwrap_or((
             (bounds.width as f32 * scale).round() as u32,
@@ -658,10 +699,108 @@ fn still(source: Capture, preview: bool) -> Result<Still> {
 
 pub(super) type Terminal = mpsc::Receiver<Result<(), String>>;
 
+#[derive(Debug)]
+struct WriterStart {
+    time: Instant,
+    sealed: bool,
+}
+
+fn stream_error_message(error: &SCError) -> String {
+    use SCStreamErrorCode::*;
+    match error.stream_error_code() {
+        Some(UserStopped) => CANCELLED.into(),
+        Some(UserDeclined) => "macOS did not allow this recording. Choose a source again using the macOS picker.".into(),
+        Some(FailedToStartMicrophoneCapture) => "macOS couldn’t start the microphone. Check Microphone access or record without it.".into(),
+        Some(FailedToStartAudioCapture) => "macOS couldn’t start system audio. Check Screen & System Audio Recording access or turn off system audio.".into(),
+        Some(NoCaptureSource | NoDisplayList | NoWindowList) => "The selected source is no longer available. Choose another window or display.".into(),
+        Some(InsufficientStorage) => "There isn’t enough free space to record. Free up disk space and try again.".into(),
+        _ => format!("macOS couldn’t start the screen recording. {error}"),
+    }
+}
+
+// Starting the stream and starting its MP4 writer are distinct events.
+// Never tell the launcher that recording is active just because the stream
+// started. A writer can fail, or the system can stop sharing, in between.
+fn wait_for_writer(
+    begun: &mpsc::Receiver<Instant>,
+    terminal: &Terminal,
+    stream_error: &OnceLock<String>,
+    limit: Duration,
+) -> Result<WriterStart> {
+    let wait = Instant::now();
+    let mut started = None;
+    loop {
+        started = started.or_else(|| begun.try_recv().ok());
+        match terminal.try_recv() {
+            Ok(Err(message)) => bail!("macOS couldn’t start writing this recording. {message}"),
+            Ok(Ok(())) => {
+                // A very quick stop from Control Center can seal the file
+                // before the stream's start completion reaches this worker.
+                // Preserve it for review through the normal interrupted path.
+                let time = started
+                    .or_else(|| begun.try_recv().ok())
+                    .context("The recording ended before it started. Choose the source again.")?;
+                return Ok(WriterStart { time, sealed: true });
+            }
+            Err(mpsc::TryRecvError::Disconnected) => bail!("The macOS recorder disconnected."),
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        if let Some(time) = started {
+            return Ok(WriterStart {
+                time,
+                sealed: false,
+            });
+        }
+        if let Some(reason) = stream_error.get() {
+            bail!("{reason}");
+        }
+        let remaining = limit.saturating_sub(wait.elapsed());
+        ensure!(
+            !remaining.is_zero(),
+            "macOS didn’t start writing video. Check that the source is visible, then try a lower resolution or frame rate."
+        );
+        // Sleep on the actual writer callback. The short timeout also bounds
+        // error detection on the independent stream and terminal channels.
+        match begun.recv_timeout(remaining.min(Duration::from_millis(32))) {
+            Ok(time) => started = Some(time),
+            Err(mpsc::RecvTimeoutError::Disconnected) => bail!("The macOS recorder disconnected."),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
+// On an OS-initiated stop the bridge has already marked the stream inactive,
+// so stop_capture() does nothing. Detach first to give the writer a chance to
+// finish. For a regular Stop leave the writer attached until it confirms the
+// file is ready. In either case honor a terminal callback during removal.
+fn seal_writer(
+    status: Option<Result<(), String>>,
+    terminal: &Terminal,
+    externally_stopped: bool,
+    detach: impl FnOnce(),
+    limit: Duration,
+) -> Option<Result<(), String>> {
+    let status = if externally_stopped {
+        status
+    } else {
+        status.or_else(|| terminal.recv_timeout(limit).ok())
+    };
+    detach();
+    status.or_else(|| {
+        let remaining = if externally_stopped {
+            limit
+        } else {
+            Duration::ZERO
+        };
+        terminal.recv_timeout(remaining).ok()
+    })
+}
+
 /// Prepare the exact same filtered, permission-checked stream for recordings
 /// and instant replay. A replay keeps this stream for its entire lifetime.
 pub(super) struct Prepared {
     pub(super) stream: SCStream,
+    stream_error: Arc<OnceLock<String>>,
     anchor: Anchor,
     frame: Bounds,
     display: Bounds,
@@ -673,6 +812,7 @@ pub(super) struct Driver {
     pub(super) anchor: Anchor,
     pub(super) started: std::time::Instant,
     stream: SCStream,
+    stream_error: Arc<OnceLock<String>>,
     output: SCRecordingOutput,
     camera: Option<mac_camera::Recording>,
     terminal: Terminal,
@@ -687,6 +827,10 @@ impl Prepared {
             crate::permissions::authorize_microphone()?;
         }
         let src = Capture::resolve(opts.target, opts.picked.as_ref())?;
+        ensure!(
+            opts.region.is_none() || src.target != Target::Display(0),
+            "The display changed. Choose the recording area again."
+        );
         opts.validate_display(src.bounds)?;
         let frame = src.bounds.crop(opts.region)?;
         let (sw, sh) = src.pixels;
@@ -737,9 +881,19 @@ impl Prepared {
                 frame.height as f64,
             ));
         }
-        let stream = SCStream::new(&src.filter, &cfg)?;
+        let stream_error = Arc::new(OnceLock::new());
+        let failure = Arc::clone(&stream_error);
+        let broad_grant = opts.picked.is_none();
+        let delegate = StreamCallbacks::new().on_error(move |error| {
+            if broad_grant && error.stream_error_code() == Some(SCStreamErrorCode::UserDeclined) {
+                crate::permissions::use_screen_picker();
+            }
+            let _ = failure.set(stream_error_message(&error));
+        });
+        let stream = SCStream::new_with_delegate(&src.filter, &cfg, delegate)?;
         Ok(Self {
             stream,
+            stream_error,
             anchor,
             frame,
             display: src.bounds,
@@ -775,14 +929,21 @@ impl Driver {
     pub fn start(opts: &Options, path: &Path) -> Result<Self> {
         let Prepared {
             stream,
+            stream_error,
             anchor,
             frame,
             display,
             size: (w, h),
             fps,
         } = Prepared::new(opts)?;
-        let (output, terminal) = Prepared::output(path, RecordingCallbacks::new())?;
-        stream.add_recording_output(&output)?;
+        let (ready, begun) = mpsc::channel();
+        let callbacks = RecordingCallbacks::new().on_start(move || {
+            let _ = ready.send(Instant::now());
+        });
+        let (output, terminal) = Prepared::output(path, callbacks)?;
+        stream
+            .add_recording_output(&output)
+            .context("macOS couldn’t attach the MP4 recorder to this source.")?;
         // Warm up the exact selected camera, but write no camera frames
         // until ScreenCaptureKit has successfully started this segment.
         let camera = opts
@@ -790,11 +951,11 @@ impl Driver {
             .as_ref()
             .map(|device| mac_camera::Recording::prepare(device, path, w, h, fps))
             .transpose()?;
-        stream.start_capture().context("Recording could not start. Check your macOS recording permissions or lower the resolution.")?;
-        let recording = Self {
+        let mut recording = Self {
             anchor,
-            started: std::time::Instant::now(),
+            started: Instant::now(),
             stream,
+            stream_error,
             output,
             camera,
             terminal,
@@ -802,29 +963,63 @@ impl Driver {
             frame,
             display,
         };
+        if let Err(error) = recording.stream.start_capture() {
+            let reason = recording
+                .stream_error
+                .get()
+                .cloned()
+                .unwrap_or_else(|| stream_error_message(&error));
+            recording.discard();
+            bail!("{reason}");
+        }
         if let Some(camera) = &recording.camera
             && let Err(error) = camera.arm()
         {
             recording.discard();
             return Err(error);
         }
-        Ok(recording)
+        match wait_for_writer(
+            &begun,
+            &recording.terminal,
+            &recording.stream_error,
+            Duration::from_secs(6),
+        ) {
+            Ok(started) => {
+                recording.started = started.time;
+                if started.sealed {
+                    recording.status = Some(Ok(()));
+                }
+                Ok(recording)
+            }
+            Err(error) => {
+                recording.discard();
+                Err(error)
+            }
+        }
     }
 
     pub fn pointer_frame(&self) -> Option<Bounds> {
         let Target::Display(id) = self.anchor.target else {
             return None;
         };
-        // ScreenCaptureKit follows a display when its desktop origin moves.
-        // Never sample the former location if the layout changed mid-take.
+        // Display(0) is an immutable picker selection without an exact map
+        // to the desktop. Returning None prevents even polling the pointer.
+        // Likewise, don't sample the old position after a layout change.
         (id != 0 && display_bounds(id) == self.display).then_some(self.frame)
     }
 
     pub fn ended(&mut self) -> bool {
         if self.status.is_none() {
-            self.status = self.terminal.try_recv().ok();
+            self.status = match self.terminal.try_recv() {
+                Ok(status) => Some(status),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(Err("The macOS recorder disconnected.".into()))
+                }
+                Err(mpsc::TryRecvError::Empty) => None,
+            };
         }
         self.status.is_some()
+            || self.stream_error.get().is_some()
             || self
                 .camera
                 .as_ref()
@@ -866,15 +1061,20 @@ impl Driver {
             .camera
             .filter(|_| camera_ok)
             .and_then(mac_camera::Recording::finish);
-        let status = self
-            .status
-            .or_else(|| self.terminal.recv_timeout(Duration::from_secs(15)).ok());
+        let status = seal_writer(
+            self.status,
+            &self.terminal,
+            self.stream_error.get().is_some() || stopped.is_err(),
+            || {
+                let _ = self.stream.remove_recording_output(&self.output);
+            },
+            Duration::from_secs(15),
+        );
         let duration = self
             .output
             .recorded_duration()
             .as_seconds()
             .unwrap_or_default();
-        let _ = self.stream.remove_recording_output(&self.output);
         match status {
             Some(Ok(())) => Ok((duration, clip)),
             Some(Err(e)) => bail!("macOS couldn’t finish the recording. {e}"),
@@ -889,6 +1089,90 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picker_cancellation_consumes_only_this_request() {
+        let (first, mut result) = oneshot::channel();
+        let slot = Mutex::new(Some(first));
+        picker_event(&slot, SCPickerEvent::Cancelled { stream: None });
+        picker_event(&slot, SCPickerEvent::Failed("late callback".into()));
+        assert_eq!(result.try_recv().unwrap().unwrap_err(), CANCELLED);
+        assert!(slot.lock().unwrap().is_none());
+        let (second, mut retry) = oneshot::channel();
+        let next = Mutex::new(Some(second));
+        picker_event(&slot, SCPickerEvent::Cancelled { stream: None });
+        assert!(retry.try_recv().is_err());
+        picker_event(&next, SCPickerEvent::Failed("start failed".into()));
+        assert_eq!(retry.try_recv().unwrap().unwrap_err(), PICKER_FAILED);
+    }
+
+    #[test]
+    fn a_stream_is_not_a_recording_until_the_writer_starts() {
+        let (ready, begun) = mpsc::channel();
+        let (_finish, terminal) = mpsc::channel();
+        let failure = OnceLock::new();
+        assert!(wait_for_writer(&begun, &terminal, &failure, Duration::ZERO).is_err());
+        let now = Instant::now();
+        ready.send(now).unwrap();
+        let started = wait_for_writer(&begun, &terminal, &failure, Duration::from_secs(1)).unwrap();
+        assert_eq!(started.time, now);
+        assert!(!started.sealed);
+        drop(ready);
+        assert!(wait_for_writer(&begun, &terminal, &failure, Duration::from_secs(1)).is_err());
+    }
+
+    #[test]
+    fn a_failed_writer_or_missing_start_never_counts_as_success() {
+        let (ready, begun) = mpsc::channel();
+        let (finish, terminal) = mpsc::channel();
+        let failure = OnceLock::new();
+        ready.send(Instant::now()).unwrap();
+        finish.send(Err("encoder failure".into())).unwrap();
+        let wait = || wait_for_writer(&begun, &terminal, &failure, Duration::from_secs(1));
+        assert!(wait().unwrap_err().to_string().contains("encoder failure"));
+        finish.send(Ok(())).unwrap();
+        assert!(wait().is_err());
+        let declined = SCError::from_stream_error_code(SCStreamErrorCode::UserDeclined);
+        failure.set(stream_error_message(&declined)).unwrap();
+        assert!(wait().unwrap_err().to_string().contains("macOS picker"));
+        let stopped = SCError::from_stream_error_code(SCStreamErrorCode::UserStopped);
+        assert_eq!(stream_error_message(&stopped), CANCELLED);
+    }
+
+    #[test]
+    fn an_immediate_os_stop_keeps_an_already_sealed_recording() {
+        let (ready, begun) = mpsc::channel();
+        let (finish, terminal) = mpsc::channel();
+        let failure = OnceLock::from(CANCELLED.to_owned());
+        ready.send(Instant::now()).unwrap();
+        finish.send(Ok(())).unwrap();
+        assert!(
+            wait_for_writer(&begun, &terminal, &failure, Duration::ZERO)
+                .unwrap()
+                .sealed
+        );
+    }
+
+    #[test]
+    fn require_finish_even_after_control_center_stops_the_stream() {
+        for external in [false, true] {
+            let (finish, terminal) = mpsc::channel();
+            let sealed = seal_writer(
+                None,
+                &terminal,
+                external,
+                || finish.send(Ok(())).unwrap(),
+                Duration::ZERO,
+            );
+            assert_eq!(sealed, Some(Ok(())));
+            assert!(seal_writer(None, &terminal, external, || {}, Duration::ZERO).is_none());
+            finish.send(Err("couldn’t finalize".into())).unwrap();
+            assert!(matches!(
+                seal_writer(None, &terminal, external, || {}, Duration::ZERO),
+                Some(Err(_))
+            ));
+        }
+    }
 
     #[test]
     fn picker_is_explicit_or_a_fallback_for_missing_broad_access() {
@@ -958,6 +1242,16 @@ mod tests {
             pick_display(Some(7), frame, &rates, true).unwrap(),
             (Target::Display(7), left)
         );
+        let smaller = Bounds {
+            width: 1280,
+            ..frame
+        };
+        assert_eq!(
+            pick_display(Some(7), smaller, &rates, false).unwrap(),
+            (Target::Display(0), smaller)
+        );
+        assert!(pick_display(Some(7), Bounds::default(), &rates, false).is_err());
+        assert!(pick_display(Some(9), frame, &rates, false).is_err());
         assert!(
             pick_display(
                 Some(7),

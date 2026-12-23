@@ -6,6 +6,7 @@ import { qualities, rateLimits, savedFrameRate } from './recording'
 import {
   cameraScope,
   cameraIdle,
+  cancelRecordingStart,
   capabilities,
   checkEncoder,
   discardFrame,
@@ -15,6 +16,7 @@ import {
   resetWindow,
   revealFrame,
   takeStill,
+  watchRecordingCountdown,
 } from './native'
 import { cancelled, describeError, freeze, openWebSource, recordWeb, Session, supportsDisplay } from './web'
 import type { WebSource } from './web'
@@ -37,6 +39,10 @@ interface Running {
   started: boolean
   stopping: boolean
   pendingPause?: Promise<void>
+  caps?: NativeCaps
+  pauseOnStart?: boolean
+  pickerCountdown?: boolean
+  cancelRequested?: boolean
   overlayInterrupted?: string
   stopOnStart?: boolean
   cancelOnStart?: boolean
@@ -115,14 +121,17 @@ export function useRecorder(props: RecorderProps) {
   const [pane, setPane] = useState<Pane>('main')
   const [phase, setPhase] = useState<Phase>('idle')
   const [warning, setWarning] = useState('')
-  const [{ error, failedStill }, setProblem] = useState({ error: '', failedStill: false })
-  function setError(error: string, failedStill = false) {
-    setProblem({ error, failedStill: !!error && failedStill })
+  const [{ error, failedCapture }, setProblem] = useState<{ error: string; failedCapture?: Mode }>({
+    error: '',
+  })
+  function setError(error: string, failedCapture?: Mode) {
+    setProblem({ error, failedCapture: error ? failedCapture : undefined })
   }
   const [still, setStill] = useState('')
   const [preview, setPreview] = useState<{ stream: WebSource; scope: Session }>()
   const [waiting, setWaiting] = useState(false)
   const [countdown, setCountdown] = useState(0)
+  const [pickerSeconds, setPickerSeconds] = useState(0)
   const [paused, setPaused] = useState(false)
   const [pausing, setPausing] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -142,6 +151,7 @@ export function useRecorder(props: RecorderProps) {
   const screenSource = !replayView && options.source === 'window' ? chosen.window : chosen.display
   const native = props.desktop && (replayView || options.source !== 'camera')
   const nativeBar = native && caps?.recordingBar
+  const macDesktop = props.desktop && (caps ? caps.platform === 'macos' : mac)
   const displaysOnly = replayView || (options.mode === 'video' && caps?.supportsWindowRecording === false)
   const chooseDisplay =
     native && options.source !== 'window' && !chosen.display && !!caps?.requiresDisplaySelection
@@ -153,6 +163,31 @@ export function useRecorder(props: RecorderProps) {
     setPhase(next)
     latest.current.onBusy(next !== 'idle')
   }
+
+  function cancelStart(task: Running) {
+    task.cancelOnStart = true
+    changePhase('cancelling')
+    if (task.pickerCountdown && !task.cancelRequested) {
+      task.cancelRequested = true
+      // Keep discard-on-confirmation armed too. The writer may already have
+      // started by the time the cancellation crosses the native boundary.
+      void cancelRecordingStart().catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    if (!macDesktop) return
+    return watchRecordingCountdown(seconds => {
+      const task = run.current
+      if (!task?.native || !task.started || task.control || task.cancelled || task.options.mode !== 'video')
+        return
+      // This is a preparatory cue only. Only a successful start_recording
+      // reply may switch on the live timer and expose recording controls.
+      task.pickerCountdown = seconds > 0
+      setPickerSeconds(seconds)
+      if (seconds && (task.stopOnStart || task.cancelOnStart)) cancelStart(task)
+    })
+  }, [macDesktop])
 
   useEffect(() => {
     let mounted = true
@@ -289,7 +324,20 @@ export function useRecorder(props: RecorderProps) {
     }
   }
 
-  function select(src: Source) {
+  function sourceFor(kind: Source['kind']) {
+    return kind === 'display' && pane !== 'windows' && options.source === 'area' ? 'area' : kind
+  }
+
+  // The system picker is itself the final choice for a new screen recording.
+  // Choosing a concrete item from the list only sets up the next capture.
+  const recordWithPicker =
+    macDesktop &&
+    !replayView &&
+    options.mode === 'video' &&
+    options.source !== 'camera' &&
+    (!options.bubble || !!options.overlayCameraId)
+  function select(src: Source, recordNow = false) {
+    if (run.current) return
     if (src.kind === 'window' && displaysOnly) {
       setError(windowHint)
       return
@@ -299,10 +347,12 @@ export function useRecorder(props: RecorderProps) {
       setPane('main')
       return
     }
-    update({
-      source: src.kind === 'display' && pane !== 'windows' && options.source === 'area' ? 'area' : src.kind,
-    })
+    const source = sourceFor(src.kind)
+    update({ source })
     setPane('main')
+    if (recordNow && recordWithPicker && src.id === 'picker:' + src.kind) {
+      begin({ ...options, source }, src)
+    }
   }
 
   function alive(task: Running) {
@@ -327,7 +377,11 @@ export function useRecorder(props: RecorderProps) {
     setElapsed(0)
     setPaused(false)
     setPausing(false)
-    setError(reason || '', task.native && task.options.mode === 'image')
+    setPickerSeconds(0)
+    setError(
+      reason || '',
+      task.native && !task.control && !task.options.bubble ? task.options.mode : undefined,
+    )
     const done = () => {
       releasedAt.current = performance.now()
       changePhase('idle')
@@ -385,7 +439,8 @@ export function useRecorder(props: RecorderProps) {
     const task = run.current
     if (!task || task.stopping) return
     if (!task.control) {
-      if (task.native && task.started) task.stopOnStart = true
+      if (task.native && task.pickerCountdown) cancelStart(task)
+      else if (task.native && task.started) task.stopOnStart = true
       else abort(task)
       return
     }
@@ -415,19 +470,24 @@ export function useRecorder(props: RecorderProps) {
 
   async function pause() {
     const task = run.current
+    if (task?.native && task.started && !task.control && !task.cancelOnStart && !task.stopOnStart) {
+      task.pauseOnStart = true
+      return
+    }
     if (!task?.control?.pause || task.pendingPause || task.stopping) return
     setPausing(true)
     try {
       const pressedAt = performance.now()
-      task.pendingPause = task.control.pause(!paused)
+      const wasPaused = !!clock.current.paused
+      task.pendingPause = task.control.pause(!wasPaused)
       await task.pendingPause
       if (!alive(task)) return
       const c = clock.current
-      if (paused) {
+      if (wasPaused) {
         c.pausedMs += performance.now() - c.paused
         c.paused = 0
       } else c.paused = pressedAt
-      setPaused(!paused)
+      setPaused(!wasPaused)
     } catch (error) {
       if (task.native && task.options.bubble) {
         task.overlayInterrupted =
@@ -475,17 +535,20 @@ export function useRecorder(props: RecorderProps) {
   async function record(task: Running, region: Region | null) {
     ensure(task)
     setStill('')
-    if (task.native && task.overlay && task.options.delay > 0) {
+    // macOS starts its single countdown after consent. Waiting here too
+    // would count down twice and put the first one before the picker.
+    const nativeDelay = task.caps?.platform === 'macos'
+    if (!nativeDelay && task.native && task.overlay && task.options.delay > 0) {
       await restore(task)
       ensure(task)
     }
-    await wait(task)
+    if (!nativeDelay) await wait(task)
     ensure(task)
     changePhase('starting')
     task.started = true
     const { maxBytes, maxSeconds } = latest.current
     const control = task.native
-      ? await recordDesktop(task.sourceId, task.options, region, maxBytes, maxSeconds, !!caps?.supportsPause)
+      ? await recordDesktop(task.sourceId, task.options, region, maxBytes, maxSeconds, task.caps!)
       : await recordWeb(
           task.lifetime,
           task.web!,
@@ -504,6 +567,7 @@ export function useRecorder(props: RecorderProps) {
       return
     }
     task.control = control
+    setPickerSeconds(0)
     task.overlay = false
     if (task.cancelOnStart) {
       await stop(true)
@@ -512,6 +576,7 @@ export function useRecorder(props: RecorderProps) {
     clock.current = { started: performance.now(), paused: 0, pausedMs: 0 }
     changePhase('live')
     if (task.stopOnStart) void stop()
+    else if (task.pauseOnStart) void pause()
   }
 
   async function prepare(task: Running) {
@@ -530,6 +595,8 @@ export function useRecorder(props: RecorderProps) {
       // source the compositor cannot offer.
       const current = caps ?? (await capabilities())
       ensure(task)
+      if (!caps) setCaps(current)
+      task.caps = current
       if (current.requiresDisplaySelection && task.sourceId === 'primary') {
         finish(task)
         setPane('sources')
@@ -691,8 +758,8 @@ export function useRecorder(props: RecorderProps) {
     void prepare(task).catch(error => abort(task, error))
   }
 
-  function retryStill() {
-    if (!failedStill || run.current || !native || options.mode !== 'image') return
+  function retryCapture() {
+    if (!failedCapture || failedCapture !== options.mode || run.current || !native || replayView) return
     if (caps?.platform !== 'macos') return begin()
     // Select and start in one gesture. React won't commit chosen until
     // after this click, so pass the exact target through to begin as well.
@@ -755,10 +822,7 @@ export function useRecorder(props: RecorderProps) {
     const task = run.current
     if (!task || task.control || task.stopping) return
     if (task.native && task.started) {
-      // A native start call cannot be interrupted. Keep the launcher locked
-      // until the native session can be stopped and its output discarded.
-      task.cancelOnStart = true
-      changePhase('cancelling')
+      cancelStart(task)
       return
     }
     // A microphone or camera permission prompt may still be open. Release
@@ -788,6 +852,10 @@ export function useRecorder(props: RecorderProps) {
     // response and a successful reset, when run.current is already null.
     if (props.trigger.issuedAt !== undefined && props.trigger.issuedAt <= releasedAt.current) return
     const { action } = props.trigger
+    if (action === 'pause') {
+      void pause()
+      return
+    }
     if (action === 'stop') {
       if (run.current) void stop()
       else dropPreview()
@@ -859,6 +927,8 @@ export function useRecorder(props: RecorderProps) {
     cancel,
     pause,
     select,
+    sourceFor,
+    recordWithPicker,
     phase,
     pane,
     setPane,
@@ -888,9 +958,12 @@ export function useRecorder(props: RecorderProps) {
     busy,
     warning,
     error,
-    retryStill: failedStill ? retryStill : undefined,
+    retryCapture: failedCapture ? retryCapture : undefined,
+    failedCapture,
     setError,
     countdown,
+    pickerSeconds,
+    pickerConfirmed: run.current?.pickerCountdown !== undefined,
     elapsed,
     paused,
     pausing,

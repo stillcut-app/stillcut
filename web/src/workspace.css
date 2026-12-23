@@ -1,3 +1,82 @@
+.sc-recording-link,
+.sc-recording-upload {
+  position: fixed;
+  z-index: 18;
+  top: calc(var(--top, 0px) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(328px, calc(100vw - 20px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 4px 20px #0001;
+}
+.sc-recording-link {
+  width: min(358px, calc(100vw - 20px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 6px 10px 10px;
+}
+.sc-recording-link > div:first-child {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-left: 4px;
+}
+.sc-recording-link > div:first-child > svg {
+  color: var(--blue);
+}
+.sc-recording-link > div:first-child button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.sc-recording-link > div:first-child button:hover {
+  background: var(--soft);
+}
+.sc-recording-link .btn {
+  min-height: 31px;
+  padding-inline: 10px;
+  font-size: 12px;
+  gap: 5px;
+}
+.sc-recording-link .copy-input input {
+  min-width: 0;
+  font-size: 13px;
+}
+.sc-recording-upload > svg {
+  color: var(--blue);
+}
+.sc-recording-upload > div {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px;
+}
+.sc-recording-upload > div > span + span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sc-recording-upload .progress {
+  grid-column: 1 / -1;
+  height: 3px;
+}
+.sc-recording-upload button {
+  font-size: inherit;
+  min-height: 28px;
+}
 .sc-workspace {
   --gutter: clamp(22px, 6.1vw, 96px);
   display: flex;

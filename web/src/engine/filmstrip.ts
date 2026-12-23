@@ -1,4 +1,5 @@
 import type { Annotation, Clip, Media, Rect, Size } from './model'
+import { videoFrameReady } from './video-ready.ts'
 
 export type Cell = { x: number; width: number; time: number; start: number; end: number }
 export type StripWindow = { start: number; end: number; px: number; viewport: number }
@@ -108,6 +109,7 @@ export async function decodeStrip(
     video.src = media.element.currentSrc || media.element.src
     video.load()
     await ready
+    await videoFrameReady(video, signal)
     if (video.videoWidth !== media.width || video.videoHeight !== media.height) return
     const deadline = performance.now() + 6000
     for (const cell of cells) {
@@ -117,9 +119,7 @@ export async function decodeStrip(
         video.currentTime = cell.time
         await seeked
       }
-      // Yield between samples before drawing, so the platform can commit
-      // the new frame without holding up input or the main preview.
-      await new Promise(resolve => setTimeout(resolve, 12))
+      await videoFrameReady(video, signal)
       if (signal.aborted || document.hidden || video.seeking || video.readyState < 2) break
       if (video.currentTime < cell.start || video.currentTime >= cell.end) continue
       const tile = thumbnail(media, video, bounds, masks)

@@ -1,4 +1,4 @@
-// Only bundled by tests/bridge.mjs. No screen, camera or clipboard access.
+// Only bundled by tests/bridge.mjs. No user windows, screen, audio, camera or clipboard access.
 const { invoke, convertFileSrc } = window.__TAURI_INTERNALS__
 const request = (path, body = null) => invoke('api', { path, body, method: 'POST' })
 const assert = (ok, label) => {
@@ -6,6 +6,85 @@ const assert = (ok, label) => {
 }
 const paths = new Set()
 const steps = []
+async function checkRecording(ctx) {
+  await request('/api/progress', JSON.stringify('starting private ScreenCaptureKit movie'))
+  const take = await invoke('smoke_recording')
+  const { path } = take
+  paths.add(path)
+  assert(path.endsWith('.mp4') && !take.interrupted, take.interrupted || 'Native recording result')
+  assert(take.points.length === 0 && !take.cursorPath, 'No user input metadata')
+  const inspection = await request('/api/check-local')
+  assert(inspection.status === 200, 'Native recording inspection')
+  const { width, height, duration, frames, positions, timeBase } = JSON.parse(inspection.body)
+  assert(Math.abs(duration - take.duration) < 0.5, 'Native timer disagrees with MP4 duration')
+  steps.push(
+    `ScreenCaptureKit H.264 ${width}×${height}, ${duration}s, ${frames} frames, ${positions} positions, ordered DTS at ${timeBase}, no audio`,
+  )
+  await request('/api/progress', JSON.stringify(steps.at(-1)))
+
+  // Match loadMedia's first-frame handshake. With only metadata available,
+  // WebKit can deliver the first frame after a nonzero seek completes.
+  const { videoFrameReady } = await import('./video-ready.js')
+  const source = document.createElement('video')
+  source.muted = true
+  source.playsInline = true
+  source.crossOrigin = 'anonymous'
+  source.preload = 'auto'
+  try {
+    const load = async url => {
+      await new Promise((resolve, reject) => {
+        source.onerror = () => reject(new Error('Native movie decode: ' + source.error?.message))
+        source.onloadeddata = resolve
+        source.src = url
+        source.load()
+      })
+      await videoFrameReady(source)
+      assert(source.videoWidth === width && source.videoHeight === height, 'Native movie dimensions')
+    }
+    const check = (name, matches) => {
+      ctx.clearRect(0, 0, 17, 11)
+      ctx.drawImage(source, 0, 0, 17, 11)
+      const [r, g, b, a] = ctx.getImageData(8, 5, 1, 1).data
+      assert(
+        !source.seeking && source.readyState >= 2 && matches(r, g, b) && a === 255,
+        `Expected ${name} at ${source.currentTime}/${source.duration}s, got RGBA ${[r, g, b, a]}, ready ${source.readyState} seeking ${source.seeking}`,
+      )
+    }
+    const seek = target =>
+      new Promise((resolve, reject) => {
+        source.onerror = () => reject(new Error('Native movie seek: ' + source.error?.message))
+        source.onseeked = resolve
+        source.currentTime = target
+      })
+    const orange = (r, g, b) => r > 175 && g < 150 && b < 100
+    const blue = (r, g, b) => r < 120 && g < 150 && b > 165
+    const url = convertFileSrc(path)
+    await load(url)
+    check('orange first frame', orange)
+    await seek(duration - 0.25)
+    check('blue final section', blue)
+    await seek(0.1)
+    check('orange first section', orange)
+    steps.push('Recorded file reopened, decoded and sought forward + backward in WKWebView')
+    // Imported files use a Blob URL and a separate WebKit loading path.
+    const copy = URL.createObjectURL(await (await fetch(url)).blob())
+    try {
+      await load(copy)
+      check('orange first frame of Blob', orange)
+      await seek(duration - 0.25)
+      check('blue final section of Blob', blue)
+      steps.push('Blob first frame and immediate seek')
+    } finally {
+      URL.revokeObjectURL(copy)
+    }
+  } finally {
+    source.removeAttribute('src')
+    source.load()
+  }
+  await invoke('work_remove', { path })
+  paths.delete(path)
+}
+
 async function stage(bytes, extension) {
   const path = await invoke('work_new', { extension })
   paths.add(path)
@@ -68,6 +147,7 @@ try {
     await invoke('work_remove', { path: own })
     paths.delete(own)
     steps.push('ScreenCaptureKit own-window capture, PNG and WKWebView pixel readback')
+    await checkRecording(ctx)
   }
   ctx.fillStyle = '#2671fa'
   ctx.fillRect(0, 0, 17, 11)

@@ -45,6 +45,8 @@ export interface Work extends Saved {
   points?: { time: number; x: number; y: number }[]
   cursor?: number
   stored?: boolean
+  // The player still owns this private temporary path until it closes.
+  cacheRecording?: boolean
 }
 let initializing: Promise<IDBDatabase> | undefined
 function database() {
@@ -137,7 +139,8 @@ async function writeChunks(key: string, blob: Blob): Promise<ChunkIndex> {
   return { kind: 'chunks', count, size: blob.size, type: blob.type }
 }
 export function info(work: Work): Saved {
-  const { source, doc, mode, points, cursor, stored, importDetails, transcript, ...meta } = work
+  const { source, doc, mode, points, cursor, stored, cacheRecording, importDetails, transcript, ...meta } =
+    work
   return meta
 }
 export class ProjectChanged extends Error {
@@ -238,7 +241,11 @@ export function pendingOriginal(work: Work) {
 export async function persist(work: Work) {
   // Keep the original in the same private media directory as native captures.
   // WKWebView may deny Blob writes even when ordinary IndexedDB storage works.
-  const path = desktop && !work.stored && work.source instanceof Blob ? await pinBlob(work.source) : undefined
+  let path: string | undefined
+  if (desktop && !work.stored) {
+    if (work.source instanceof Blob) path = await pinBlob(work.source)
+    else if (work.cacheRecording) path = await duplicateFile(work.source)
+  }
   const commit = (source: Source | ChunkIndex) =>
     change(work, !!work.stored, (tx, revision) => {
       if (!work.stored) tx.objectStore('source').put(source, work.id)
@@ -286,6 +293,7 @@ export async function saveCopy(work: Work, title?: string) {
     ...work,
     id: id(),
     stored: false,
+    cacheRecording: undefined,
     revision: undefined,
     source,
     cloud: undefined,
@@ -345,9 +353,11 @@ export async function createWork(
   video: boolean,
   seconds?: number,
   points?: Work['points'],
+  keepInCache = false,
 ): Promise<Work> {
   const now = Date.now() / 1000
-  if (typeof source === 'string' && desktop) source = await pinFile(source)
+  const cacheRecording = keepInCache && video && desktop && typeof source === 'string'
+  if (typeof source === 'string' && desktop && !cacheRecording) source = await pinFile(source)
   return {
     id: id(),
     title,
@@ -361,6 +371,7 @@ export async function createWork(
     seconds: seconds || 0,
     thumb: '',
     source,
+    cacheRecording,
     points,
     mode: video ? 'motion' : 'static',
   }

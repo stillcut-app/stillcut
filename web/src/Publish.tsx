@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { GuideEdit } from './guides/GuideEditor'
 import type { GuideSeed } from './guides/model'
-import { Check, CloudUpload, QrCode } from 'lucide-react'
+import { Check, CloudUpload, QrCode, X } from 'lucide-react'
 import {
   api,
+  cancelled,
   copy,
   desktop,
   direct,
@@ -27,6 +28,19 @@ import { CopyField, Dialog, ErrorText, Expiry, Options, Spinner, Toggle, useConf
 import type { Preferences } from './projects'
 const GuideEditor = lazy(() => import('./guides/GuideEditor'))
 
+// Other views can share an in-flight library lookup. Stop waiting for the
+// result here without aborting their request or publishing a late reply.
+function uploadLibrary(key: string, signal: AbortSignal) {
+  return new Promise<Library>((resolve, reject) => {
+    const stop = () => reject(cancelled())
+    if (signal.aborted) return stop()
+    signal.addEventListener('abort', stop, { once: true })
+    void openLibrary(key)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
 export type Publishing = {
   guide?: GuideSeed
   compose?: (source: Source, signal: AbortSignal, progress: (value: number) => void) => Promise<Blob>
@@ -34,10 +48,29 @@ export type Publishing = {
   title: string
   video: boolean
   instant: boolean
+  background?: (link: RecordingLinkOutcome) => void
   auto?: boolean
   verifyAuto?: (library?: Library) => boolean
   recover?: () => void | Promise<unknown>
   cleanup?: () => void
+}
+export type RecordingLinkOutcome = { url: string; local: boolean; copied: boolean }
+export function RecordingLink({ result, dismiss }: { result: RecordingLinkOutcome; dismiss: () => void }) {
+  return (
+    <aside className="sc-recording-link" aria-label="Recording link">
+      <div>
+        <Check size={16} aria-hidden />
+        <span role="status">
+          {result.copied ? 'Link copied' : 'Recording uploaded'}
+          {result.local && ' · This computer only'}
+        </span>
+        <button type="button" aria-label="Dismiss recording link" onClick={dismiss}>
+          <X size={15} />
+        </button>
+      </div>
+      <CopyField url={result.url} link={false} />
+    </aside>
+  )
 }
 const LinkCode = lazy(() => import('./codes/LinkCode'))
 export function LinkPanel({
@@ -137,6 +170,7 @@ export function Publish({
   const [key, setKey] = useState(''),
     [locked, lock] = useState(false)
   const [progress, setProgress] = useState<number>()
+  const [showProgress, revealProgress] = useState(false)
   const [rendering, render] = useState(false)
   const started = useRef(false),
     controller = useRef<AbortController | null>(null)
@@ -157,9 +191,10 @@ export function Publish({
     controller.current = c
     setProgress(0)
     setError('')
+    let sending = false
     try {
-      const active = await openLibrary(key)
-      if (c.signal.aborted) return
+      const active = await uploadLibrary(key, c.signal)
+      if (c.signal.aborted) throw cancelled()
       lock(false)
       if (automatic && !job.verifyAuto?.(active)) {
         setError(
@@ -173,12 +208,13 @@ export function Publish({
       if (job.compose) {
         render(true)
         payload = await job.compose(job.source, c.signal, setProgress)
-        if (c.signal.aborted) return
+        if (c.signal.aborted) throw cancelled()
         if (automatic && !job.verifyAuto?.(active))
           throw new Error('Auto-upload paused. Review the recording before sharing.')
         render(false)
         setProgress(0)
       }
+      sending = true
       let item = await upload(payload, title.trim(), job.video, ttl, setProgress, c.signal, device)
       if (feedback || companion.value) {
         try {
@@ -194,18 +230,31 @@ export function Publish({
         }
       }
       const url = prefs.direct ? direct(item) : shareUrl(item)
-      ready(item)
       complete(item)
       job.cleanup?.()
+      const local = localServer()
+      // The upload is final. A slow clipboard request must neither offer
+      // to cancel an already published link nor keep the editor locked.
+      if (job.background) close()
+      else if (!automatic || local) ready(item)
+      let success = false
       try {
-        await copy(url)
-        copiedOK(true)
-        if (automatic && !localServer()) {
-          close()
-          toast('Uploaded and copied the link')
-        }
+        // A legacy copy helper would temporarily take focus from a user
+        // editing their project name, caption or text layer.
+        if (job.background && !desktop) await navigator.clipboard.writeText(url)
+        else await copy(url)
+        success = true
       } catch {
         /* The visible link can always be copied by hand. */
+      }
+      if (automatic && success && !local) {
+        if (!job.background) close()
+        toast('Uploaded and copied the link')
+      } else if (job.background) {
+        job.background({ url, local, copied: success })
+      } else {
+        copiedOK(success)
+        ready(item)
       }
     } catch (e) {
       if (e instanceof ServerError && (e.status === 401 || e.status === 409)) {
@@ -213,7 +262,10 @@ export function Publish({
         if (e.status === 401 && cfg.uploadKey) lock(true)
       }
       if (!isCancel(e) && !c.signal.aborted) setError(message(e))
-      else setError('Upload stopped. Check Shared before retrying.')
+      else
+        setError(
+          sending ? 'Upload stopped. Check Shared before retrying.' : 'Upload stopped. No media was sent.',
+        )
     } finally {
       setProgress(undefined)
       render(false)
@@ -221,11 +273,15 @@ export function Publish({
     }
   }
   useEffect(() => {
+    const timer = job.background ? window.setTimeout(() => revealProgress(true), 250) : undefined
     if (job.instant && !started.current) {
       started.current = true
       void start(!!job.auto)
     }
-    return () => controller.current?.abort()
+    return () => {
+      window.clearTimeout(timer)
+      controller.current?.abort()
+    }
   }, [])
   // A protected server may already have a valid HttpOnly cookie from a past visit.
   useEffect(() => {
@@ -238,6 +294,39 @@ export function Publish({
       active = false
     }
   }, [connected, job.instant, cfg.uploadKey])
+  // Fast uploads should not flash a progress card or open a dialog.
+  // Keep editing available for slower transfers, including explicit retries.
+  if (job.background && !large && !error && !uploaded && (!started.current || busy)) {
+    if (!showProgress) return null
+    const percent = Math.round((progress ?? 0) * 100)
+    return (
+      <aside className="sc-recording-upload" aria-label="Recording upload">
+        <CloudUpload size={17} aria-hidden />
+        <div>
+          <span role="status">
+            {rendering ? 'Rendering recording' : progress === 1 ? 'Preparing link' : 'Uploading recording'}
+          </span>
+          <span aria-hidden>{percent}%</span>
+          <div
+            className="progress"
+            role="progressbar"
+            aria-label={rendering ? 'Render progress' : 'Upload progress'}
+            aria-valuenow={percent}
+          >
+            <span style={{ transform: `scaleX(${progress ?? 0})` }} />
+          </div>
+        </div>
+        <button
+          type="button"
+          className="link"
+          aria-label="Cancel upload"
+          onClick={() => controller.current?.abort()}
+        >
+          Cancel
+        </button>
+      </aside>
+    )
+  }
   return (
     <Dialog
       title={

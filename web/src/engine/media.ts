@@ -1,5 +1,6 @@
 import { releaseAudio } from './levels'
 import type { Media } from './model'
+import { videoFrameReady } from './video-ready'
 
 export function abortError() {
   return new DOMException('The operation was canceled.', 'AbortError')
@@ -116,6 +117,7 @@ export async function loadMedia(input: Blob | string, video?: boolean, signal?: 
     clip.src = url
     clip.load()
     await loaded
+    await videoFrameReady(clip, signal)
     const duration =
       Number.isFinite(clip.duration) && clip.duration > 0
         ? clip.duration

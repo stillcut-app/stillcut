@@ -409,6 +409,23 @@ fn run(
     }
     let mut check = Instant::now();
     let check_interval = Duration::from_millis(100);
+    #[cfg(target_os = "macos")]
+    let mut progress = {
+        let mut last = (0, false);
+        let host = &app;
+        move |timeline: &Timeline| {
+            let elapsed = timeline.seconds
+                + timeline
+                    .active
+                    .as_ref()
+                    .map_or(0., |s| s.writer.started.elapsed().as_secs_f64());
+            let now = (elapsed as u64, timeline.active.is_none());
+            if now != last {
+                ui::recording_progress(host, now.0, now.1, now.1 != last.1);
+                last = now;
+            }
+        }
+    };
     let tick = if timeline.opts.track_cursor {
         Duration::from_millis(16)
     } else if timeline.opts.track_clicks {
@@ -437,7 +454,7 @@ fn run(
             Ok(Control::Pause(paused, reply)) => {
                 let result = if paused {
                     timeline.pause()
-                } else if timeline.active.is_some() || ui::recording_bar(&app) {
+                } else if timeline.active.is_some() || ui::controls_excluded(&app) {
                     // The compact bar is already excluded from the stream.
                     timeline.resume()
                 } else {
@@ -451,6 +468,8 @@ fn run(
                     result
                 };
                 let status = friendly(result);
+                #[cfg(target_os = "macos")]
+                progress(timeline);
                 let _ = reply.send(status.clone());
                 if paused {
                     if let Err(error) = status {
@@ -475,6 +494,8 @@ fn run(
                 let check_size = check.elapsed() >= check_interval;
                 if check_size {
                     check = Instant::now();
+                    #[cfg(target_os = "macos")]
+                    progress(timeline);
                 }
                 if let Some(reason) = timeline.poll(check_size) {
                     break Ok(reason);

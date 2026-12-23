@@ -28,6 +28,7 @@ export class Preview {
   private renderer: Renderer
   private video?: HTMLVideoElement
   private frameId = 0
+  private stillQueued = false
   private pendingSeek = false
   private clock = 0
   private lastDraw = -1
@@ -339,7 +340,18 @@ export class Preview {
   }
 
   private visibility = () => {
-    if (document.hidden) this.pause()
+    // A window can be hidden between requestAnimationFrame and presentation.
+    // Drop that stale request. The last paused frame must still be available
+    // to the library thumbnail and to a window reopened from the menu bar.
+    if (this.frameId) cancelAnimationFrame(this.frameId)
+    this.frameId = 0
+    if (document.hidden) {
+      this.pause()
+      if (this.frameDirty || this.pendingSeek) this.schedule()
+    } else {
+      this.resizeCanvas()
+      this.decoded()
+    }
   }
 
   private decoded = () => {
@@ -365,7 +377,19 @@ export class Preview {
   }
 
   private schedule() {
-    if (!this.destroyed && !this.frameId) this.frameId = requestAnimationFrame(this.tick)
+    if (this.destroyed || this.frameId || this.stillQueued) return
+    if (document.hidden && !this.active) {
+      // WKWebView suspends animation frames for a hidden launcher during
+      // Stop → editor. Coalesce each paused edit or decode into one paint.
+      // Playback always stays on the display clock.
+      this.stillQueued = true
+      queueMicrotask(() => {
+        this.stillQueued = false
+        if (this.destroyed) return
+        if (document.hidden && !this.active) this.tick(performance.now())
+        else this.schedule()
+      })
+    } else this.frameId = requestAnimationFrame(this.tick)
   }
 
   private tick = (now: number) => {

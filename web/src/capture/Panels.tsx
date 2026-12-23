@@ -17,7 +17,7 @@ import type { ReactNode } from 'react'
 import { Switch as BaseSwitch } from '@base-ui/react/switch'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { getMics, getOverlayCameras, getSources, macPicker, screenSettings } from './native'
+import { getMics, getOverlayCameras, getSources, macPicker, privacySettings } from './native'
 import { qualities, rateChoices } from './recording'
 import { describeError, supportsCamera } from './web'
 import type { RecorderState } from './controller'
@@ -68,8 +68,25 @@ export function PanelHeader({
 
 export function Message({ error, close, state }: { error: string; close: () => void; state: RecorderState }) {
   const mac = state.caps?.platform === 'macos' && state.native
-  const picker = mac && /macOS picker|Screen & System Audio|screen recording permission/i.test(error)
-  const settings = mac && /System Settings|Screen & System Audio|screen recording permission/i.test(error)
+  const picker =
+    mac &&
+    /macOS picker|Screen & System Audio|screen recording permission|macOS recording permissions/i.test(error)
+  const device = /microphone/i.test(error) ? 'microphone' : /camera/i.test(error) ? 'camera' : 'screen'
+  const settings =
+    mac &&
+    (device === 'screen'
+      ? /Screen & System Audio|screen recording permission|macOS recording permissions/i.test(error)
+      : /allow|System Settings|permission|Privacy & Security/i.test(error))
+  const failedVideo = mac && state.failedCapture === 'video'
+  const retry =
+    state.retryCapture &&
+    (state.failedCapture === 'image' ||
+      (failedVideo &&
+        device === 'screen' &&
+        (picker ||
+          /choose (?:a|one)|screen (?:capture|recorder)|display (?:changed|is disconnected)|no longer visible|recording (?:could not|did not|didn.t|couldn.t) start/i.test(
+            error,
+          ))))
   return (
     <div className="cr-message" role="alert">
       <CircleAlert size={18} />
@@ -90,11 +107,11 @@ export function Message({ error, close, state }: { error: string; close: () => v
               </button>
             </span>
           )}
-        {(state.retryStill || picker || settings) && (
+        {(retry || failedVideo || picker || settings) && (
           <span className="cr-recover">
-            {state.retryStill ? (
-              <button type="button" onClick={state.retryStill}>
-                {mac ? 'Retry with macOS picker' : 'Try again'}
+            {retry ? (
+              <button type="button" onClick={state.retryCapture}>
+                {failedVideo ? 'Record with macOS picker' : mac ? 'Retry with macOS picker' : 'Try again'}
               </button>
             ) : picker ? (
               <button
@@ -111,18 +128,39 @@ export function Message({ error, close, state }: { error: string; close: () => v
                 Use macOS picker
               </button>
             ) : null}
+            {failedVideo && !retry && (
+              <button
+                type="button"
+                onClick={() => {
+                  close()
+                  state.setPane('options')
+                }}
+              >
+                Recording options
+              </button>
+            )}
             {settings && (
               <button
                 type="button"
                 onClick={() =>
-                  void screenSettings().catch(() =>
+                  void privacySettings(device).catch(() =>
                     state.setError(
-                      'Open Privacy & Security in System Settings and check Screen & System Audio Recording.',
+                      'Open Privacy & Security in System Settings and check ' +
+                        (device === 'screen'
+                          ? 'Screen & System Audio Recording'
+                          : device === 'microphone'
+                            ? 'Microphone'
+                            : 'Camera') +
+                        '.',
                     ),
                   )
                 }
               >
-                Open Settings
+                {device === 'screen'
+                  ? 'Open Settings'
+                  : device === 'microphone'
+                    ? 'Microphone settings'
+                    : 'Camera settings'}
               </button>
             )}
           </span>
@@ -173,6 +211,16 @@ export function SourcePanel({ state }: { state: RecorderState }) {
     setReload(i => i + 1)
   }
   const selected = state.screenSource
+  const direct = state.recordWithPicker
+  const pickerText = !direct
+    ? 'Pick one ' + kind + ' when you start. No permanent access needed.'
+    : state.sourceFor(kind) === 'area'
+      ? 'Choose a display, then select an area to record.'
+      : 'Record the ' +
+        kind +
+        ' you choose' +
+        (state.options.bubble ? ' with camera' : '') +
+        (state.autoUpload ? ' · Auto-upload on' : '')
   return (
     <section className="cr-panel" aria-label="Choose a source">
       <PanelHeader title="Choose a source" back={() => state.setPane('main')}>
@@ -218,11 +266,11 @@ export function SourcePanel({ state }: { state: RecorderState }) {
         </ToggleGroup>
       )}
       {mac && (
-        <button type="button" className="cr-picker" onClick={() => state.select(macPicker(kind))}>
+        <button type="button" className="cr-picker" onClick={() => state.select(macPicker(kind), direct)}>
           {kind === 'window' ? <AppWindow size={17} /> : <Monitor size={17} />}
           <span>
             <strong>Choose with macOS</strong>
-            <small>Pick one {kind} when you start. No permanent access needed.</small>
+            <small>{pickerText}</small>
           </span>
           <ChevronRight size={16} />
         </button>
@@ -544,7 +592,14 @@ export function OptionsPanel({ state }: { state: RecorderState }) {
               : 'Add a camera circle to the bottom right for this recording only.',
           )}
         {nativeOverlay && options.bubble && <OverlayCameraInput state={state} />}
-        <Row name="Start delay">
+        <Row
+          name="Start delay"
+          details={
+            native && video && caps?.platform === 'macos' && options.source !== 'window'
+              ? 'The macOS display picker gives you at least 2 seconds.'
+              : undefined
+          }
+        >
           <Choose name="Start delay" value={options.delay} onChange={v => update({ delay: Number(v) })}>
             {[0, 3, 5, 10].map(s => (
               <option key={s} value={s}>
