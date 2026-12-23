@@ -1,6 +1,8 @@
 //! Only in the isolated macOS debug bridge. Test the production screenshot
 //! conversion and PNG writer without a user display or a blanket TCC request.
-use super::{Capture, SCContentFilter, SCShareableContent, Target, bounds, still};
+use super::{
+    Capture, SCContentFilter, SCShareableContent, SCShareableContentInfo, Target, bounds, still,
+};
 use anyhow::{Context, Result, ensure};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -44,10 +46,17 @@ pub(crate) fn own_window(path: PathBuf) -> Result<PathBuf> {
         retries += 1;
         ensure!(retries < 20, "No private test panel available.");
     };
+    let filter = SCContentFilter::create().with_window(&window).build()?;
+    let bounds = bounds(window.frame());
+    // Match production negotiation on both 1x and Retina screens.
+    let size = SCShareableContentInfo::for_filter(&filter)
+        .map(|info| info.pixel_size())
+        .filter(|(w, h)| *w > 0 && *h > 0)
+        .unwrap_or((bounds.width, bounds.height));
     let source = Capture {
-        filter: SCContentFilter::create().with_window(&window).build()?,
-        bounds: bounds(window.frame()),
-        pixels: (1440, 960),
+        filter,
+        bounds,
+        pixels: size,
         target: Target::Window(panel.0),
         owner: Some(pid),
         _picker: None,
@@ -56,10 +65,18 @@ pub(crate) fn own_window(path: PathBuf) -> Result<PathBuf> {
     let frame = still(source, false)?;
     let pixels = frame.pixels;
     let read = capture.elapsed();
-    let color = pixels.get_pixel_checked(720, 480).context("Frame size")?.0;
+    ensure!(
+        pixels.dimensions() == size,
+        "Wrong frame dimensions: {:?} vs {size:?}",
+        pixels.dimensions()
+    );
+    let color = pixels
+        .get_pixel_checked(size.0 / 2, size.1 / 2)
+        .context("Frame size")?
+        .0;
     ensure!(
         color[0] > 199 && color[1] < 155 && color[2] < 90 && color[3] == 255,
-        "Wrong test color."
+        "Expected an orange panel at {size:?}, received {color:?}."
     );
     let encode = Instant::now();
     super::super::png(&path, &pixels)?;

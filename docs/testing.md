@@ -111,7 +111,7 @@ The local Whisper check is optional. Give `STILLCUT_TEST_SPEECH` a directory con
 
 ## Desktop checks
 
-The private Mac smoke build makes a non-interactive orange panel behind the desktop. ScreenCaptureKit queries only this process. The test checks the panel identifier and owner before capturing that one window, writing a PNG and checking pixel values through the hidden WKWebView and the editor. The copy check writes the PNG to a uniquely named AppKit pasteboard, reads back every byte, then releases the private pasteboard. It never requests access to the user's display or reads or writes their clipboard. Testing the system picker on a different application's window still requires interactive approval.
+The private Mac smoke build puts a non-interactive orange panel behind your desktop. On disposable GitHub runners, the panel is visible so the virtual display can render it. Both paths use the display's native scale. ScreenCaptureKit queries only this process. The test checks the panel identifier and owner before capturing that one window, writing a PNG and checking pixel values through the hidden WKWebView and the editor. The copy check writes the PNG to a uniquely named AppKit pasteboard, reads back every byte, then releases the private pasteboard. It never requests access to the user's display or reads or writes their clipboard. Testing the system picker on a different application's window still requires interactive approval.
 
 On an Apple silicon Mac with the development tools installed and macOS 15 or newer, run
 

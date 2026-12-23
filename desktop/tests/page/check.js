@@ -56,7 +56,12 @@ try {
     orange.crossOrigin = 'anonymous'
     orange.src = convertFileSrc(own)
     await orange.decode()
-    assert(orange.naturalWidth === 1440 && orange.naturalHeight === 960, 'Real ScreenCaptureKit still')
+    assert(
+      orange.naturalWidth >= 720 &&
+        orange.naturalHeight >= 480 &&
+        orange.naturalWidth * 2 === orange.naturalHeight * 3,
+      'Real ScreenCaptureKit still at the native display scale',
+    )
     ctx.drawImage(orange, 0, 0, 17, 11)
     const [r, g, b, a] = ctx.getImageData(8, 5, 1, 1).data
     assert(r > 199 && g < 155 && b < 90 && a === 255, 'Correct pixels from the private test surface')
