@@ -28,7 +28,8 @@ if [ -f "$archive" ]; then
 fi
 for bundle in "${bundles[@]}"; do
   codesign --verify --deep --strict --verbose=2 "$bundle"
-  lipo -verify_arch "$arch" "$bundle/Contents/MacOS/stillcut-desktop"
+  # Older Apple lipo treats every argument after -verify_arch as a CPU.
+  lipo "$bundle/$exe" -verify_arch "$arch"
   test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "${RELEASE_TAG#v}"
 done
 # The welcome screen only. No UI automation, privacy prompts or device access.

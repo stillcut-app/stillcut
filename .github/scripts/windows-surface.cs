@@ -82,6 +82,12 @@ public sealed class StillcutSurface {
     Form form;
     int w, h;
     bool flip;
+    string phase = "chart";
+
+    void Phase(string step) {
+        phase = step;
+        Console.WriteLine("Private Stillcut fixture: " + phase);
+    }
 
     public static string Run(ProcessStartInfo start, string projects, bool video) {
         if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
@@ -135,13 +141,20 @@ public sealed class StillcutSurface {
                 form.Show();
                 form.Activate();
                 if (!Wait(4000, ChartVisible)) return "the private display cannot render the reference chart";
+                Phase("launch installed application");
                 StartInstalled(start);
                 if (!Wait(45000, WelcomeVisible))
                     throw new Exception("Stillcut setup did not paint the visible blue Get started button.");
-                KeysTo(window, 0x1b); // Escape skips permission onboarding.
-                Pause(1300);
+                Phase("skip onboarding");
+                // Invoke Skip directly. An early Escape may reach the native
+                // window before the WebView has focused a setup control.
+                if (!Wait(10000, SkipSetup) || !Wait(15000, RecorderReady))
+                    throw new Exception("The recorder did not open after setup.");
+                Pause(500);
+                Phase("open area picker");
                 KeysTo(window, 0x11, 0x10, 0x32); // Ctrl+Shift+2
                 if (!Wait(18000, AreaVisible)) throw new Exception("Area selector did not render.");
+                Phase("select central 480x320 region");
                 Pause(400);
                 Move(w/2-240, h/2-160);
                 Mouse(2);
@@ -149,21 +162,29 @@ public sealed class StillcutSurface {
                 Move(w/2+240, h/2+160);
                 Mouse(4);
                 Pause(300);
+                Phase("save screenshot");
                 KeysTo(window, 0x0d); // Enter commits just the selection.
                 CheckPng(Project(projects, "*.png"));
+                Phase("verified four-color PNG");
                 if (video) {
                     // Saving the PNG can finish while the editor is still
                     // loading. Wait for the new window state before sending
                     // a shortcut, especially on cold ARM64 runners.
                     if (!Wait(30000, EditorReady)) throw new Exception("Screenshot editor did not become ready.");
+                    Phase("start recording");
                     KeysTo(window, 0x11, 0x10, 0x36); // Ctrl+Shift+6
                     if (!Wait(15000, ChartVisible)) throw new Exception("Recording did not reveal the chart.");
+                    Phase("animate chart");
                     for (int i = 0; i < 10; i++) {
                         flip = !flip;
                         form.Refresh();
                         Pause(420);
                         if (!ChartVisible()) throw new Exception("Synthetic recording lost its isolated surface.");
                     }
+                    Phase("stop recording");
+                    form.Activate();
+                    if (!Wait(2500, delegate { return GetForegroundWindow() == form.Handle && ChartVisible(); }))
+                        throw new Exception("The synthetic chart did not gain focus.");
                     KeysTo(form.Handle, 0x11, 0x10, 0x36);
                     Project(projects, "*.mp4");
                 }
@@ -213,7 +234,8 @@ public sealed class StillcutSurface {
         var timer = Stopwatch.StartNew();
         do {
             RequirePrivate();
-            if (app != null && app.HasExited) throw new Exception("The isolated application exited early.");
+            if (app != null && app.HasExited) throw new Exception("Stillcut exited during " + phase +
+                " (exit code 0x" + app.ExitCode.ToString("X8") + ").");
             Application.DoEvents();
             if (test()) return true;
             Thread.Sleep(35);
@@ -271,6 +293,29 @@ public sealed class StillcutSurface {
         } catch (ElementNotAvailableException) { return false; }
     }
 
+    bool SkipSetup() {
+        if (GetForegroundWindow() != window || !IsWindowVisible(window)) return false;
+        try {
+            var button = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+                new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                    new PropertyCondition(AutomationElement.NameProperty, "Skip")));
+            object action;
+            if (button == null || button.Current.IsOffscreen || !button.Current.IsEnabled ||
+                !button.TryGetCurrentPattern(InvokePattern.Pattern, out action)) return false;
+            ((InvokePattern)action).Invoke();
+            return true;
+        } catch (ElementNotAvailableException) { return false; }
+    }
+
+    bool RecorderReady() {
+        if (GetForegroundWindow() != window || !IsWindowVisible(window)) return false;
+        try {
+            var options = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.NameProperty, "Screenshot options"));
+            return options != null && !options.Current.IsOffscreen && options.Current.IsEnabled;
+        } catch (ElementNotAvailableException) { return false; }
+    }
+
     bool AreaVisible() {
         if (GetForegroundWindow() != window) return false;
         try {
@@ -313,9 +358,12 @@ public sealed class StillcutSurface {
         uint pid;
         uint thread = GetWindowThreadProcessId(target, out pid);
         if (thread == 0 || ObjectName(GetThreadDesktop(thread)) != name ||
-            pid != (target == window ? app.Id : Process.GetCurrentProcess().Id) ||
-            GetForegroundWindow() != target || SendInput((uint)input.Length, input, 40) != input.Length)
-            throw new Exception("Input refused outside the focused fixture window.");
+            pid != (target == window ? app.Id : Process.GetCurrentProcess().Id))
+            throw new Exception("Unexpected fixture owner during " + phase + ".");
+        if (GetForegroundWindow() != target)
+            throw new Exception("Fixture lost focus during " + phase + ".");
+        if (SendInput((uint)input.Length, input, 40) != input.Length)
+            throw new Exception("Fixture input was refused during " + phase + ".");
     }
 
     void StartInstalled(ProcessStartInfo start) {

@@ -210,7 +210,7 @@ jobs:
           xcodebuild -version
           xcrun swiftc --version
           for archive in libswiftCompatibility56.a libswiftCompatibilityPacks.a; do
-            lipo -verify_arch x86_64 "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/$archive"
+            lipo "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/$archive" -verify_arch x86_64
           done
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           cargo build --manifest-path desktop/Cargo.toml --locked --release --features custom-protocol --target x86_64-apple-darwin

@@ -188,7 +188,7 @@ function diskImage(arch, bundle, local) {
   cmd('ditto', [bundle, local])
   const executable = join(local, 'Contents/MacOS/stillcut-desktop')
   if (arch === 'x64') copyFileSync('desktop/target/x86_64-apple-darwin/release/stillcut-desktop', executable)
-  cmd('lipo', ['-verify_arch', arch === 'x64' ? 'x86_64' : 'arm64', executable])
+  cmd('lipo', [executable, '-verify_arch', arch === 'x64' ? 'x86_64' : 'arm64'])
   // Sign only the release copy. Leave the Tauri output available for notarization.
   cmd('codesign', ['--force', '--sign', '-', '--entitlements', 'desktop/Entitlements.plist', local])
   cmd('codesign', ['--verify', '--deep', '--strict', local])
@@ -248,8 +248,8 @@ try {
       'web/dist/third-party.txt',
     ])
       if (!existsSync(file)) throw new Error('Required build output missing: ' + file)
-    cmd('lipo', ['-verify_arch', 'arm64', bin])
-    cmd('lipo', ['-verify_arch', 'arm64', join(bundle, 'Contents/MacOS/stillcut-desktop')])
+    cmd('lipo', [bin, '-verify_arch', 'arm64'])
+    cmd('lipo', [join(bundle, 'Contents/MacOS/stillcut-desktop'), '-verify_arch', 'arm64'])
     const local = join(staged, app)
     diskImage('arm64', bundle, local)
     if (intel) diskImage('x64', bundle, join(work, 'Stillcut.app'))

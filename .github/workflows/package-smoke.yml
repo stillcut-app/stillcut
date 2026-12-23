@@ -27,7 +27,7 @@ jobs:
         include:
           - os: macos-15-intel
             cpu: x64
-          - os: macos-15
+          - os: macos-26
             cpu: arm64
           - os: ubuntu-24.04
             cpu: x64
