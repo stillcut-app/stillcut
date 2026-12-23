@@ -160,6 +160,16 @@ function Test-StillcutWebViewRuntime {
 }
 
 if (-not (Test-StillcutWebViewRuntime)) {
+    # Check a truly clean profile before provisioning the runtime. Never
+    # remove a preinstalled runtime or alter the machine's Edge registry.
+    $probe = Start-StillcutFixture $setup '/S'
+    if (-not $probe.WaitForExit(30000) -or $probe.ExitCode -ne 3) {
+        throw 'Setup did not stop cleanly when WebView2 was missing.'
+    }
+    if ((Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $install)) {
+        throw 'Setup wrote app files before WebView2 was available.'
+    }
+    Write-Host 'Missing-runtime check passed before WebView2 provisioning.'
     $bootstrap = Join-Path $assets 'MicrosoftEdgeWebview2Setup.exe'
     Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
     $signature = Get-AuthenticodeSignature -LiteralPath $bootstrap
@@ -288,16 +298,34 @@ try { Invoke-StillcutCapture }
 catch { $coverageFailure = $_ }
 Assert-StillcutData
 
-$null = Invoke-StillcutSetup $uninstall '/S'
-# NSIS hands off to a temporary copy so it can remove its own executable.
-$deadline = [DateTime]::UtcNow.AddSeconds(45)
-while ((Test-Path -LiteralPath $registration) -and [DateTime]::UtcNow -lt $deadline) {
-    Start-Sleep -Milliseconds 300
+function Remove-StillcutFixture {
+    $null = Invoke-StillcutSetup $uninstall '/S'
+    # NSIS hands off to a temporary copy so it can remove its own executable.
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    while ((Test-Path -LiteralPath $registration) -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 300
+    }
+    $removed = @($registration, $uninstall) + @($payload | ForEach-Object { Join-Path $install $_ })
+    foreach ($path in $removed) {
+        if (Test-Path -LiteralPath $path) { throw 'Uninstall left a managed file or registration.' }
+    }
+    Assert-StillcutData
 }
-$removed = @($registration, $shortcut, $uninstall) + @($payload | ForEach-Object { Join-Path $install $_ })
-foreach ($path in $removed) {
-    if (Test-Path -LiteralPath $path) { throw 'Uninstall left a managed file or registration.' }
+Remove-StillcutFixture
+if (Test-Path -LiteralPath $shortcut) { throw 'Uninstall left the original Start menu shortcut.' }
+
+# If the shortcut is replaced after installation, preserve it just like the
+# other fixture-owned files. The hosted runner is discarded after the job.
+$null = Invoke-StillcutSetup $setup '/S'
+Assert-StillcutInstall
+$shell = New-Object -ComObject WScript.Shell
+$alternative = $shell.CreateShortcut($shortcut)
+$alternative.TargetPath = $preserve[0]
+$alternative.Save()
+$before = (Get-FileHash -LiteralPath $shortcut).Hash
+Remove-StillcutFixture
+if (-not (Test-Path -LiteralPath $shortcut) -or (Get-FileHash -LiteralPath $shortcut).Hash -ne $before) {
+    throw 'Uninstall changed the user-replaced shortcut.'
 }
-Assert-StillcutData
-Write-Host 'Fresh install, passive reinstall, restart, uninstall and user data retention passed.'
+Write-Host 'Fresh install, passive reinstall, restart, uninstall, data and shortcut retention passed.'
 if ($coverageFailure) { throw $coverageFailure }

@@ -36,6 +36,7 @@ npm run test:recorder
 npm run test:render
 npm run test:compression
 node tests/playhead.mjs
+node tests/find-tool.mjs
 node tests/handoff.mjs
 node tests/encoder.mjs
 node tests/weak-codecs.mjs
@@ -180,9 +181,11 @@ gh workflow run package-smoke.yml --field tag=v1.0.0 --field prerelease=true
 | --- | --- | --- |
 | macOS Intel and Apple silicon | Mount DMG read-only, verify code signatures, compare the app to the updater archive, start and quit the first-launch screen | Gatekeeper on a quarantined download, privacy prompts, real microphone, FaceTime camera, multiple displays |
 | Windows x64 and ARM64 | Verify installer and PE architecture, open WebView2, reinstall and remove while preserving test data. See [Windows smoke tests](windows-smoke.md). | SmartScreen, WASAPI output routing, DirectShow devices, HDR and mixed display scaling |
-| Linux x64 and ARM64 | Install .deb and dependencies, launch in a new Xvfb session, capture a region and record the synthetic desktop. Decode the H.264 file and check that frames change. | Wayland portal, PipeWire audio and physical high-refresh displays |
+| Linux x64 and ARM64 | Install .deb and dependencies, launch in a new Xvfb session, capture a region and record a synthetic desktop. Decode H.264 and check that the WebKitGTK editor paints both reference colors after a seek. | Wayland portal, PipeWire audio and physical high-refresh displays |
 
 The isolated app test maps its Linux window inside a dedicated virtual X11 session. WebKitGTK needs a mapped window to calculate a viewport. Hosted Windows runners use their disposable desktop. Local hidden Mac tests use a unique app identity, simulated permission handlers, and no global shortcuts or real clipboard.
+
+On macOS this test also needs to save while its window is completely hidden. It inherits the same [background scheduling setting](https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindowBuilder.html#method.background_throttling) as the packaged app. Its failure report distinguishes a pending file read or database request from a window resize, without recording file names or media.
 
 ## Before public use
 

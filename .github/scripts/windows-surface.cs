@@ -152,7 +152,10 @@ public sealed class StillcutSurface {
                 KeysTo(window, 0x0d); // Enter commits just the selection.
                 CheckPng(Project(projects, "*.png"));
                 if (video) {
-                    Pause(1300);
+                    // Saving the PNG can finish while the editor is still
+                    // loading. Wait for the new window state before sending
+                    // a shortcut, especially on cold ARM64 runners.
+                    if (!Wait(30000, EditorReady)) throw new Exception("Screenshot editor did not become ready.");
                     KeysTo(window, 0x11, 0x10, 0x36); // Ctrl+Shift+6
                     if (!Wait(15000, ChartVisible)) throw new Exception("Recording did not reveal the chart.");
                     for (int i = 0; i < 10; i++) {
@@ -164,7 +167,7 @@ public sealed class StillcutSurface {
                     KeysTo(form.Handle, 0x11, 0x10, 0x36);
                     Project(projects, "*.mp4");
                 }
-                if (!Wait(15000, delegate { return GetForegroundWindow() == window && IsWindowVisible(window); }))
+                if (!Wait(30000, EditorReady))
                     throw new Exception("Editor did not return after capture.");
                 uint pid;
                 uint ui = GetWindowThreadProcessId(window, out pid);
@@ -273,6 +276,16 @@ public sealed class StillcutSurface {
         try {
             return AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.NameProperty, "Capture area")) != null;
+        } catch (ElementNotAvailableException) { return false; }
+    }
+
+    bool EditorReady() {
+        if (GetForegroundWindow() != window || !IsWindowVisible(window)) return false;
+        try {
+            var button = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+                new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                    new PropertyCondition(AutomationElement.NameProperty, "Done")));
+            return button != null && !button.Current.IsOffscreen && button.Current.IsEnabled;
         } catch (ElementNotAvailableException) { return false; }
     }
 

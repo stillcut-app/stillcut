@@ -166,7 +166,8 @@ function Privacy() {
         Preferences and project data live in browser storage or the desktop app’s local files. The web app can
         cache interface files for repeat visits. Exported files, downloads and clipboard content are
         controlled by your device. The extension stores your chosen server address and can pass your selected
-        screenshot to that site’s editor.
+        screenshot to that site’s editor. On Linux, the desktop editor plays a local recording through a
+        temporary address on this computer. Opening a recording this way does not upload it.
       </p>
       <h2>Private cloud projects</h2>
       <p>

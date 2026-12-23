@@ -5,7 +5,8 @@ import { autoZoom } from '../studio/edit'
 import { originals } from '../studio/savedLooks'
 import { newPointer } from '../engine/pointer'
 import { createProject, type MediaInfo } from '../engine/model'
-import { asUrl, type Source } from '../platform'
+import type { Source } from '../platform'
+import { loadProjectMedia } from '../projectMedia'
 
 type Tracking = Pick<CaptureResult, 'points' | 'clicks' | 'cursorPath' | 'effects'>
 export function trackedProject(source: MediaInfo, tracking: Tracking, style?: CaptureDefaults) {
@@ -45,8 +46,8 @@ export async function renderTracked(
   onProgress: (v: number) => void,
   style?: CaptureDefaults,
 ) {
-  const { loadMedia, exportMedia, outputSize } = await import('../engine')
-  const media = await loadMedia(asUrl(input), tracking.kind === 'video', signal)
+  const { exportMedia, outputSize } = await import('../engine')
+  const media = await loadProjectMedia(input, tracking.kind === 'video', signal)
   try {
     const doc = trackedProject(media, tracking, style)
     if (!media.video)

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
 import {
-  asUrl,
   copyImage,
   desktop,
   forgetFile,
@@ -700,9 +699,9 @@ export default function Workspace({
         }
         offer({ source: work.source, title: work.title, video, instant: true, auto, verifyAuto, compose })
         if (prefs.saveLocal)
-          void import('./engine/media')
-            .then(async ({ loadMedia }) => {
-              const m = await loadMedia(asUrl(work.source), video)
+          void import('./projectMedia')
+            .then(async ({ loadProjectMedia }) => {
+              const m = await loadProjectMedia(work.source, video)
               try {
                 const live = await projectById(work.id)
                 if (!live.thumb && live.revision === work.revision && live.updated === work.updated) {

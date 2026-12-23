@@ -169,7 +169,7 @@ Run the per-user installer or extract the entire portable folder before starting
 Use the Microsoft Edge WebView2 Evergreen Runtime for your device.
 https://developer.microsoft.com/microsoft-edge/webview2/
 
-Video capture requires a current Windows FFmpeg build with libx264, AAC, DirectShow and gdigrab. Use FFmpeg 7.0 or newer for window capture. Place the trusted ffmpeg.exe alongside Stillcut.exe, or install it on PATH.
+To set up screen recording, open Record > Recording options > Screen recorder setup. Choose Download and use for a verified private copy of FFmpeg, or select an existing trusted ffmpeg.exe. Use a current Windows build with libx264, AAC, DirectShow and gdigrab. Window capture needs FFmpeg 7.0 or newer.
 https://ffmpeg.org/download.html
 
 Open Settings > Server to set the address of your Stillcut installation. Automatic upload is off by default. Ctrl+Shift+2 takes an area screenshot. Ctrl+Shift+6 starts or stops recording.

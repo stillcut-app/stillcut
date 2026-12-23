@@ -210,6 +210,10 @@ pub(crate) fn run(context: Context<Wry>) {
             Ok(())
         })
         .invoke_handler(pin::main_only(tauri::generate_handler![
+            #[cfg(target_os = "linux")]
+            crate::playback::open_video,
+            #[cfg(target_os = "linux")]
+            crate::playback::close_video,
             smoke_status,
             smoke_library_action,
             smoke_titlebar,

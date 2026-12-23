@@ -16,7 +16,7 @@ use std::{
     sync::OnceLock,
 };
 use tauri::WebviewWindow;
-use tokio::sync::Semaphore;
+use tokio::sync::{AcquireError, Semaphore, SemaphorePermit};
 
 const PREFIX: &str = "data:image/jpeg;base64,";
 const MAX_URI: usize = 1_400_000;
@@ -343,6 +343,35 @@ pub(crate) async fn system_wallpapers(window: WebviewWindow) -> Cmd<Vec<Wallpape
         .map_err(|_| MISSING.into())
 }
 
+// Tokio semaphores serve requests in FIFO order. Only admit one batch of
+// thumbnails to the decoder queue so a full-size selection can pass the rest.
+// Both kinds still share the same memory and sips process limits.
+struct RenderSlots {
+    previews: Semaphore,
+    decoders: Semaphore,
+}
+
+impl RenderSlots {
+    const fn new(limit: usize) -> Self {
+        Self {
+            previews: Semaphore::const_new(limit),
+            decoders: Semaphore::const_new(limit),
+        }
+    }
+
+    async fn acquire(
+        &self,
+        thumbnail: bool,
+    ) -> Result<(SemaphorePermit<'_>, Option<SemaphorePermit<'_>>), AcquireError> {
+        let preview = if thumbnail {
+            Some(self.previews.acquire().await?)
+        } else {
+            None
+        };
+        Ok((self.decoders.acquire().await?, preview))
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn system_wallpaper(
     window: WebviewWindow,
@@ -350,10 +379,8 @@ pub(crate) async fn system_wallpaper(
     thumbnail: bool,
 ) -> Cmd<String> {
     trusted(&window)?;
-    // Bound concurrent decoder allocations and sips processes, even when the
-    // inspector requests its entire thumbnail grid at once.
-    static SLOTS: Semaphore = Semaphore::const_new(if cfg!(target_os = "macos") { 2 } else { 1 });
-    let slot = SLOTS.acquire().await.map_err(|_| MISSING)?;
+    static SLOTS: RenderSlots = RenderSlots::new(if cfg!(target_os = "macos") { 2 } else { 1 });
+    let slot = SLOTS.acquire(thumbnail).await.map_err(|_| MISSING)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = slot;
         render(&id, thumbnail)
@@ -366,6 +393,27 @@ pub(crate) async fn system_wallpaper(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn selection_precedes_waiting_previews_within_decoder_limit() {
+        use futures_util::FutureExt;
+        use std::pin::pin;
+
+        let slots = RenderSlots::new(1);
+        let running = slots.acquire(true).await.unwrap();
+        let mut queued = pin!(slots.acquire(true));
+        let mut selection = pin!(slots.acquire(false));
+        assert!(queued.as_mut().now_or_never().is_none());
+        assert!(selection.as_mut().now_or_never().is_none());
+
+        drop(running);
+        // Even when the older preview wakes first, the click gets the decoder.
+        assert!(queued.as_mut().now_or_never().is_none());
+        let selected = selection.now_or_never().unwrap().unwrap();
+        assert!(queued.as_mut().now_or_never().is_none());
+        drop(selected);
+        assert!(matches!(queued.now_or_never(), Some(Ok(_))));
+    }
 
     #[test]
     fn only_installed_ids_are_selectable() {

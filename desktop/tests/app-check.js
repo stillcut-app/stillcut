@@ -153,7 +153,12 @@ async function recorder() {
     await step('first launch, isolated screen permission and optional inputs skipped')
   }
   await wait(() => $('.sc-recorder.cr-desktop .cr-launch'), 'desktop recorder')
-  await wait(() => innerWidth >= 300 && innerHeight >= 280, 'mapped recorder content')
+  // On reload the previous library size can outlive the new recorder DOM.
+  // Wait for the native resize and its WebView layout before measuring.
+  await wait(
+    () => innerWidth >= 300 && innerWidth <= 420 && innerHeight >= 280 && innerHeight <= 536,
+    'compact recorder content',
+  )
   assert(localStorage.getItem('stillcut-setup-v1') === 'done', 'Saved setup completion')
   await wait(() => $('.cr-brand img')?.naturalWidth, 'Stillcut logo')
   assert($('.cr-brand').textContent.trim() === 'Stillcut', 'Recorder brand')
@@ -290,11 +295,21 @@ async function motionAndLocalTools() {
     'wallpaper list',
   )
   if ($('.wp-sheet .wp-grid')) {
-    await wait(() => $('.wp-sheet .wp-grid img')?.naturalWidth, 'stock wallpaper thumbnail')
-    await click('.wp-sheet .wp-tile')
-    await wait(() => !$('.wp-sheet'), 'installed wallpaper applied')
+    const tile = await wait(
+      () => all('.wp-sheet .wp-tile').find(el => !el.disabled && el.querySelector('img')?.naturalWidth),
+      'stock wallpaper thumbnail',
+    )
+    const selectedAt = performance.now()
+    tile.click()
+    await wait(() => {
+      const error = $('.wp-sheet [role=alert]')
+      assert(!error, error?.textContent)
+      return !$('.wp-sheet') && $('.fill-label[aria-label="Image"][aria-pressed=true]')
+    }, 'installed wallpaper applied')
+    const elapsed = Math.round(performance.now() - selectedAt)
     await click('.tl-tools [aria-label="Undo"]')
-    await step('stock wallpaper selection and undo')
+    await wait(() => $('button.wp-more'), 'original wallpaper restored')
+    await step('stock wallpaper selection and undo (applied in ' + elapsed + ' ms)')
   } else await click('.wp-sheet [aria-label="Close"]')
   if (/Mac/.test(navigator.platform)) {
     await click('.st-top button, .sc-studio button', 'Static')

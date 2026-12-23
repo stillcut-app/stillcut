@@ -26,7 +26,11 @@ import {
   Share2,
   Check,
   Maximize2,
+  Keyboard,
   Pin,
+  ScanSearch,
+  Scissors,
+  Captions,
   QrCode,
   PanelRight,
   Redo2,
@@ -49,7 +53,6 @@ import {
   type Tool,
 } from '../engine'
 import {
-  asUrl,
   copyImage,
   desktop,
   desktopMac,
@@ -63,6 +66,7 @@ import {
   ServerError,
 } from '../platform'
 import { presentProgress } from '../capture/image-action'
+import { loadProjectMedia } from '../projectMedia'
 import { invoke } from '@tauri-apps/api/core'
 import { syncProject, localAssistant, transcribe, propose } from '../cloud/client'
 import { Eye } from 'lucide-react'
@@ -78,7 +82,8 @@ import {
   type Work,
 } from '../projects'
 import { Confirm, Dialog, ErrorText, IconButton, Options, Spinner, useToast, useConfig } from '../ui'
-import { Inspector, Tools, toolSize, type Ink, tools } from './Inspector'
+import { Inspector, Tools, toolSize, type Ink, sections, tools } from './Inspector'
+import type { Command } from './FindTool'
 import { Crop } from './Crop'
 import ReadText from './ReadText'
 import PixelTool from './PixelTool'
@@ -105,6 +110,7 @@ import './dock.css'
 const CloudSave = lazy(() => import('../cloud/CloudSave'))
 const Clips = lazy(() => import('./Clips'))
 const Scan = lazy(() => import('../codes/Scan'))
+const FindTool = lazy(() => import('./FindTool'))
 
 interface EditorProps {
   work: Work
@@ -132,7 +138,7 @@ export function Studio(props: EditorProps) {
       () => setBackup(props.work.stored ? 'ready' : 'missing'),
       () => setBackup('missing'),
     )
-    loadMedia(asUrl(source), video, abort.signal)
+    loadProjectMedia(source, video, abort.signal)
       .then(result => {
         if (abort.signal.aborted) result.dispose()
         else {
@@ -297,6 +303,7 @@ function Editor({
   )
   const [menu, exportMenu] = useState(false),
     [removePrompt, setRemovePrompt] = useState(false)
+  const [finder, showFinder] = useState(false)
   const [error, setError] = useState(''),
     [leaving, leave] = useState(false)
   const [value, setValue] = useState<{ pos: Point; text: string }>()
@@ -760,9 +767,113 @@ function Editor({
     }
     drag.current(e.clientX, e.clientY)
   }
+  function findTool() {
+    preview.current?.pause()
+    exportMenu(false)
+    openDrawer(false)
+    showFinder(true)
+  }
+  function editorCommands(): Command[] {
+    const aliases: Record<Section, string> = {
+      background: 'looks presets theme color gradient image wallpaper padding grain noise blur',
+      style: 'border corner radius browser mac window shadow',
+      transform: 'rotate tilt skew angle position offset',
+      layout: 'aspect ratio canvas size logo',
+      draw: 'drawing markup shape color',
+      pointer: 'mouse highlights clicks smooth position halo',
+      selection: 'speed audio sound volume mute motion blur effects',
+    }
+    const rows: Command[] = [
+      {
+        label: 'Crop',
+        icon: CropIcon,
+        terms: 'trim image',
+        run: () => {
+          focusState(false)
+          crop(true)
+        },
+      },
+      ...sections
+        .filter(([id]) => motion || id !== 'selection')
+        .map(([id, label, icon]) => ({
+          label: id === 'selection' ? 'Motion and audio' : label,
+          icon,
+          terms: aliases[id],
+          run: () => {
+            select(null)
+            showSection(id)
+          },
+        })),
+    ]
+    if (motion) {
+      rows.splice(
+        1,
+        0,
+        {
+          label: 'Add zoom',
+          icon: ScanSearch,
+          terms: 'zoom in camera focus',
+          keys: 'Z',
+          run: () => addEffect('zooms'),
+        },
+        {
+          label: 'Add caption',
+          icon: Captions,
+          terms: 'text subtitles',
+          keys: 'T',
+          run: () => addEffect('captions'),
+        },
+        { label: 'Split clip', icon: Scissors, terms: 'cut edit trim', keys: 'S', run: onSplit },
+      )
+      if (media.video)
+        rows.push({
+          label: 'Clips and transcript',
+          icon: Clapperboard,
+          terms: 'subtitles transcription ranges',
+          run: () => showClips(true),
+        })
+    }
+    for (const [id, label, icon] of tools) {
+      rows.push({
+        label: label.replace(/ \([A-Z]\)$/, ''),
+        terms:
+          id === 'redact'
+            ? 'redact private cover block'
+            : id === 'pixelate'
+              ? 'obscure mosaic'
+              : id === 'pin'
+                ? 'steps'
+                : '',
+        icon,
+        keys: id === 'text' && !motion ? 'T' : label.match(/\(([A-Z])\)$/)?.[1],
+        run: () => tool(id),
+      })
+    }
+    rows.push(
+      { label: 'Read QR code', icon: QrCode, terms: 'scan', run: () => scan(clock.read().time) },
+      { label: 'View original', icon: Eye, terms: 'source inspect', run: () => showOriginal(true) },
+      {
+        label: motion ? 'Switch to Static' : 'Switch to Motion',
+        icon: motion ? ImageSymbol : Film,
+        terms: 'mode screenshot video',
+        run: () => switchMode(motion ? 'static' : 'motion'),
+      },
+      {
+        label: 'Export',
+        icon: Download,
+        terms: 'download save png mp4 gif webm',
+        keys: mac ? '⌘ ⇧ S' : 'Ctrl ⇧ S',
+        run: () => exportFile('save'),
+      },
+      { label: 'Share', icon: Share2, terms: 'upload link', run: () => exportFile('share') },
+    )
+    return rows
+  }
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (
       e.defaultPrevented ||
+      e.isComposing ||
+      finder ||
       document.querySelector('dialog[open]') ||
       (embedded && !wrapper.current?.contains(document.activeElement))
     )
@@ -782,6 +893,11 @@ function Editor({
       return
     }
     if ((e.target as Element)?.closest('input,textarea,select,[contenteditable=true]')) return
+    if (!embedded && !e.altKey && ((mod && k === 'k') || (!mod && (k === '/' || k === '?')))) {
+      e.preventDefault()
+      if (!e.repeat) findTool()
+      return
+    }
     if (mod && !motion && k === 'c' && !e.shiftKey && !e.altKey && !window.getSelection()?.toString()) {
       e.preventDefault()
       if (!e.repeat) void quickImage('copy')
@@ -1058,6 +1174,19 @@ function Editor({
                   <Eye size={16} />
                   View original
                 </button>
+                {!embedded && (
+                  <button
+                    type="button"
+                    className="st-find"
+                    onClick={findTool}
+                    aria-label="Find a tool"
+                    aria-keyshortcuts="Meta+K Control+K /"
+                    aria-haspopup="dialog"
+                  >
+                    <Keyboard size={16} />
+                    Find a tool <kbd aria-hidden>{mac ? '⌘K' : 'Ctrl K'}</kbd>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1332,6 +1461,15 @@ function Editor({
           </div>
         }
       >
+        {finder && (
+          <FindTool
+            commands={editorCommands()}
+            close={() => {
+              showFinder(false)
+              wrapper.current?.focus({ preventScroll: true })
+            }}
+          />
+        )}
         {cloudSheet && (
           <CloudSave
             work={work}

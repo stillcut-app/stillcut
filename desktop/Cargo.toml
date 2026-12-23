@@ -49,7 +49,7 @@ xcap = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 # Reuse the Windows bindings already used by Tauri. WASAPI is part of Windows.
-windows = { version = "0.62.2", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Performance"] }
+windows = { version = "0.62.2", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Performance", "Win32_UI_WindowsAndMessaging"] }
 # Only Deflate is needed for the opt-in FFmpeg package.
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
@@ -60,6 +60,12 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate-flate
 [target.'cfg(target_os = "linux")'.dependencies]
 # The capture backend already uses xcb 1.7 for the X11 display.
 xcb = "1.7.1"
+# Stream one already-open video to the embedded WebKitGTK player.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+http-range = "0.1.7"
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 screencapturekit = {version = "12",features = ["macos_15_2"] }
@@ -74,6 +80,11 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 # Compile-check the portable capture adapter on macOS too.
 xcap = "0.11"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+http-range = "0.1.7"
+libc = "0.2"
 
 [profile.dev]
 debug = 0

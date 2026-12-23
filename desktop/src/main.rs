@@ -7,6 +7,8 @@ mod encoder;
 mod files;
 mod permissions;
 mod pin;
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+mod playback;
 mod read_text;
 #[cfg(debug_assertions)]
 mod smoke;
@@ -17,6 +19,32 @@ mod wallpapers;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 type Cmd<T> = Result<T, String>;
+
+fn startup_error(error: tauri::Error) -> ! {
+    eprintln!("Stillcut could not start: {error}");
+    // Release executables on Windows have no console. A portable copy can
+    // be opened even if the installer never checked the WebView2 runtime.
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+        use windows::core::w;
+        let message = if tauri::webview_version().is_err() {
+            w!(
+                "Install or repair the Microsoft Edge WebView2 Evergreen Runtime, then reopen Stillcut. See Read me.txt next to Stillcut.exe for the download link."
+            )
+        } else {
+            w!(
+                "Stillcut couldn’t start. Try closing Stillcut from the tray and reopening it. If this keeps happening, reinstall Stillcut or extract the entire portable ZIP."
+            )
+        };
+        // SAFETY: both messages are static, null-terminated UTF-16 strings.
+        unsafe {
+            let _ = MessageBoxW(None, message, w!("Stillcut"), MB_OK | MB_ICONERROR);
+        }
+    }
+    std::process::exit(1)
+}
+
 fn friendly<T>(result: anyhow::Result<T>) -> Cmd<T> {
     result.map_err(|e| format!("{e:#}"))
 }
@@ -41,6 +69,13 @@ fn main() {
     }
 
     pin::install(tauri::Builder::default())
+        .on_page_load(|_window, _page| {
+            #[cfg(target_os = "linux")]
+            if _window.label() == "main" && _page.event() == tauri::webview::PageLoadEvent::Started
+            {
+                playback::close_all();
+            }
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             ui::action(app, "show")
         }))
@@ -77,6 +112,10 @@ fn main() {
             Ok(())
         })
         .invoke_handler(pin::main_only(tauri::generate_handler![
+            #[cfg(target_os = "linux")]
+            playback::open_video,
+            #[cfg(target_os = "linux")]
+            playback::close_video,
             pin::pin_image,
             ui::layout,
             encoder::encoder_status,
@@ -147,7 +186,7 @@ fn main() {
             }
         })
         .build(context)
-        .expect("Stillcut could not start")
+        .unwrap_or_else(|error| startup_error(error))
         .run(|app, event| match event {
             #[cfg(target_os = "macos")]
             RunEvent::Reopen {

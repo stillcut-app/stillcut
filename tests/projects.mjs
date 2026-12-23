@@ -5,6 +5,15 @@ import { session } from './page.mjs'
 import { Resvg } from '@resvg/resvg-js'
 
 await session(async ({ page, context, load, button, click, waitCanvas, shot }) => {
+  await context.addInitScript(() => {
+    const commit = IDBTransaction.prototype.commit
+    if (!commit) return
+    window.testCommits = 0
+    IDBTransaction.prototype.commit = function () {
+      if (this.db.name === 'stillcut-projects' && this.mode === 'readwrite') window.testCommits++
+      return commit.call(this)
+    }
+  })
   const img = new Resvg(
     '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360"><rect fill="#46ef51" width="600" height="360"/></svg>',
     { font: { loadSystemFonts: false } },
@@ -31,16 +40,35 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
             req.onsuccess = () => ok(req.result)
             req.onerror = () => no(req.error)
           })
-        const [list, sources, docs] = await Promise.all(
-          ['list', 'source', 'document'].map(name => read(tx.objectStore(name).getAll())),
-        )
-        return list.map((item, i) => ({
-          title: item.title,
-          id: item.id,
-          revision: item.revision,
-          stored: sources[i]?.size,
-          masked: !!docs[i]?.doc?.annotations?.some(a => a.type === 'redact'),
-        }))
+        // A private WebKit profile can use one or more part keys per source.
+        // Read by project id, and check the actual part sizes as well.
+        const [list, sources, keys, docs, docKeys] = await Promise.all([
+          read(tx.objectStore('list').getAll()),
+          read(tx.objectStore('source').getAll()),
+          read(tx.objectStore('source').getAllKeys()),
+          read(tx.objectStore('document').getAll()),
+          read(tx.objectStore('document').getAllKeys()),
+        ])
+        return list.map(item => {
+          const source = sources[keys.indexOf(item.id)]
+          if (source?.kind === 'chunks') {
+            const parts = keys.flatMap((key, i) =>
+              Array.isArray(key) && key[0] === item.id ? [sources[i]] : [],
+            )
+            if (
+              parts.length !== source.count ||
+              parts.reduce((n, part) => n + part.byteLength, 0) !== source.size
+            )
+              throw new Error('Stored recording parts do not match the project index.')
+          }
+          return {
+            title: item.title,
+            id: item.id,
+            revision: item.revision,
+            stored: source?.size,
+            masked: !!docs[docKeys.indexOf(item.id)]?.doc?.annotations?.some(a => a.type === 'redact'),
+          }
+        })
       } finally {
         db.close()
       }
@@ -66,6 +94,10 @@ await session(async ({ page, context, load, button, click, waitCanvas, shot }) =
   await waitCanvas()
   await done(page)
   const [clean] = await readAll()
+  assert(
+    await page.evaluate(() => window.testCommits === undefined || window.testCommits > 0),
+    'Close queues the entire project revision before requesting a commit',
+  )
   assert(clean.revision > 1, 'A saved project should get its first document revision.')
   const newTab = await context.newPage()
   const errors = []

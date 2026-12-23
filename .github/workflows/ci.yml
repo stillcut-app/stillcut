@@ -76,6 +76,8 @@ jobs:
           STILLCUT_CAPTURE_BROWSER: chrome
         run: |
           npm run test:ui
+          npm run test:projects
+          node tests/find-tool.mjs
           node tests/handoff.mjs
           node tests/qr.mjs
           node tests/guides.mjs

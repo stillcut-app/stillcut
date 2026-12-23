@@ -37,6 +37,8 @@ If the hosted image lacks the [Microsoft WebView2 Runtime](https://learn.microso
 
 ## Synthetic capture coverage
 
+The Windows app must first start and present its onboarding controls through Windows UI Automation. A runner that cannot launch WebView2 fails that check before the separate capture phase. On a clean runner with no runtime, setup must initially stop with exit code 3 and leave the installation path and registry untouched. The test also repeats uninstall after changing the Start menu shortcut to point at a fixture file and checks that the replacement survives byte for byte.
+
 After reinstall, the [capture harness](../.github/scripts/windows-capture.ps1) reports three results per architecture.
 
 | Summary row | A pass verifies |

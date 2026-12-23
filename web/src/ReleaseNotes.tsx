@@ -14,8 +14,9 @@ const release: Note = {
   date: '2026-12-23',
   title: 'Capture, edit and share',
   changes: [
-    'Capture any area and annotate it with arrows, highlights, numbered steps or permanent redactions in exported files.',
-    'Turn a still into a walkthrough or edit a recording with trims, zooms, captions and speed controls.',
+    'Select an area, draw on it and copy, save or upload the finished image from the same toolbar.',
+    'Enable Zoom on click for supported desktop captures. Adjust cursor style, zoom timing, motion blur and volume before or after recording.',
+    'Turn a still into a walkthrough, trim recordings and add timed captions. Press / in the editor to find a tool.',
     'Import Loom and Cap exports with supported caption files and metadata.',
     'Sync original media and edits privately, or share a rendered preview with timestamped feedback.',
     'Connect your own storage and enable optional transcription or suggested cuts.',

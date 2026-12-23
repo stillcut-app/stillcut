@@ -22,10 +22,12 @@ VIAddVersionKey "LegalCopyright" "Copyright 2026 Stillcut contributors"
 !include "FileFunc.nsh"
 !include "x64.nsh"
 !include "WinVer.nsh"
+!include "Win\COM.nsh"
 
 !define APP_ID "app.stillcut.desktop"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Stillcut"
 !define LINK "$SMPROGRAMS\Stillcut.lnk"
+!define WEBVIEW2_CLIENT "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define MUI_ICON "${ICON_FILE}"
 !define MUI_UNICON "${ICON_FILE}"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${WIZARD_BITMAP}"
@@ -57,9 +59,10 @@ Var ShortcutOwned
 Var Stage
 
 !macro Fail message
-  ${If} $Passive != 1
-    MessageBox MB_OK|MB_ICONSTOP "${message}" /SD IDOK
-  ${EndIf}
+  ; Tauri has exited during a passive update. Its installer is the only
+  ; remaining UI that can tell the user an update did not finish. The /SD
+  ; default keeps unattended /S installs noninteractive.
+  MessageBox MB_OK|MB_ICONSTOP "${message}" /SD IDOK
   SetErrorLevel 2
   Quit
 !macroend
@@ -153,12 +156,53 @@ Function .onInit
     ${EndIf}
   !endif
   !insertmacro Init
+  ; Microsoft documents a 32-bit machine key and a per-user key. Either
+  ; installation can supply the Evergreen runtime needed by WebView2Loader.
+  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\${WEBVIEW2_CLIENT}" "pv"
+  ${If} $0 == ""
+  ${OrIf} $0 == "0.0.0.0"
+    ReadRegStr $0 HKCU "Software\${WEBVIEW2_CLIENT}" "pv"
+    ${If} $0 == ""
+    ${OrIf} $0 == "0.0.0.0"
+      MessageBox MB_YESNO|MB_ICONEXCLAMATION "Stillcut needs the Microsoft Edge WebView2 Runtime. Install the Evergreen Runtime, then run Stillcut Setup again.$\r$\n$\r$\nOpen Microsoft's download page?" /SD IDNO IDNO missingRuntime
+      ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/"
+      missingRuntime:
+      SetErrorLevel 3
+      Quit
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
   !insertmacro Init
   ${If} $Managed != 1
     !insertmacro Fail "No managed Stillcut installation was found for this account."
+  ${EndIf}
+  ; A user may have replaced Stillcut.lnk since installation. Read its
+  ; target without resolving or following the link. Retain anything we
+  ; cannot identify as our original, argument-free launcher.
+  ${If} $ShortcutOwned == 1
+    StrCpy $ShortcutOwned 0
+    !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+    ${If} $0 P<> 0
+      ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+      ${If} $1 P<> 0
+        ${IPersistFile::Load} $1 '("${LINK}",0).r2'
+        ${If} $2 == 0
+          ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,0).r2'
+          ${If} $2 == 0
+          ${AndIf} $3 == "$INSTDIR\Stillcut.exe"
+            ${IShellLink::GetArguments} $0 '(.r4,${NSIS_MAX_STRLEN}).r2'
+            ${If} $2 == 0
+            ${AndIf} $4 == ""
+              StrCpy $ShortcutOwned 1
+            ${EndIf}
+          ${EndIf}
+        ${EndIf}
+        ${IUnknown::Release} $1 ""
+      ${EndIf}
+      ${IUnknown::Release} $0 ""
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -213,9 +257,7 @@ FunctionEnd
       Sleep 250
       Goto retry
     ${EndIf}
-    ${If} $Passive != 1
-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Stillcut files are in use. Finish your recording, quit from the tray and try again." /SD IDCANCEL IDRETRY retry
-    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Stillcut files are in use. Finish your recording, quit from the tray and try again." /SD IDCANCEL IDRETRY retry
     SetErrorLevel 2
     Quit
   ready:
@@ -299,7 +341,11 @@ Section "Stillcut"
   !insertmacro AllFiles DiscardOld
   RMDir "$Stage"
   ${If} $Restart == 1
+    ClearErrors
     Exec '"$INSTDIR\Stillcut.exe"'
+    ${If} ${Errors}
+      !insertmacro Fail "Stillcut was installed but could not restart. Open Stillcut from the Start menu."
+    ${EndIf}
   ${EndIf}
   SetErrorLevel 0
   Goto done

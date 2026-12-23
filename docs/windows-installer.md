@@ -15,6 +15,8 @@ For portable use, extract the entire ZIP into its own folder, then open `Stillcu
 
 Both downloads include the Microsoft WebView2 **loader**, its license and notices, and Stillcut's notices. Obtain the [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) from Microsoft if your device lacks it. For screen recording, open [Screen recorder setup](encoder.md#windows). Use **Download and use** to fetch and verify a private copy of FFmpeg, or check an existing installation of version 7 or later. Choose a trusted build with libx264, AAC, DirectShow and gdigrab. [System audio](desktop.md#windows-and-linux-recording) can use the built-in Windows playback mix without a separate driver. The installer works offline and never installs dependencies silently.
 
+Setup checks the [Microsoft runtime registry entries](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#detect-if-a-webview2-runtime-is-already-installed) for the current account and the machine before writing any app files. If the runtime is missing, choose whether to open Microsoft’s website, install the Evergreen Runtime and run Setup again. For an offline device, transfer the matching Evergreen Standalone Installer first. A silent install exits with code 3 when the runtime is missing and opens no browser.
+
 ## Upgrade and remove
 
 Running a newer installer replaces the managed files in place. Setup stages the files before swapping them and attempts to restore the previous files if replacement fails. It never force-quits Stillcut. If files are locked, finish the active capture and exit the app before retrying.
@@ -28,7 +30,7 @@ Use the uppercase switches supported by the [Tauri updater](https://v2.tauri.app
 | Switch | Behavior |
 | --- | --- |
 | No switches | Interactive installer with an option to open Stillcut. |
-| `/P` | Show installation progress and skip the welcome and finish pages. |
+| `/P` | Show progress and skip the welcome and finish pages. Setup still reports failures and can ask you to retry if the running app has files open. |
 | `/S` | Silent install. Also supported by the generated uninstaller. |
 | `/UPDATE` | Wait up to ten seconds for the previous app to exit. Preserve a shortcut the user removed. From a portable copy, install into the standard user folder and leave the portable copy unchanged. |
 | `/R` | Open Stillcut after a successful install. |

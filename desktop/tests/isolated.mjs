@@ -151,11 +151,6 @@ export async function isolated(prepare, timeoutMs = 30000, loopbackService) {
         windows: [
           {
             ...window,
-            // A person editing a project is in the foreground. Give the
-            // permanently hidden test WebView that scheduling policy on macOS.
-            // Keep the installed app's power-saving behavior unchanged.
-            backgroundThrottling:
-              mac && !process.env.STILLCUT_SMOKE_INACTIVE ? 'disabled' : window.backgroundThrottling,
             visible: false,
             focus: false,
             incognito: true,

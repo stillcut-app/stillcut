@@ -57,6 +57,11 @@ function database() {
       reject(req.error)
     }
     req.onsuccess = () => {
+      req.result.onclose = () => {
+        // The browser can close a backing store under memory pressure.
+        // Open a new connection on the next visit or retry.
+        initializing = undefined
+      }
       req.result.onversionchange = () => {
         req.result.close()
         initializing = undefined
@@ -158,6 +163,10 @@ async function change(
         try {
           if (existing ? !row || (row.revision ?? 0) !== expected : !!row) throw new ProjectChanged()
           update(tx, revision)
+          // All requests are queued synchronously in update. Start the commit
+          // now, even when WebKit defers request callbacks in a hidden window.
+          // write() still waits for the complete event or an actual rollback.
+          tx.commit?.()
         } catch (e) {
           failure = e
           tx.abort()

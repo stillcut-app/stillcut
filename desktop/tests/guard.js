@@ -20,6 +20,7 @@
   }
   for (const [object, key] of [
     [IDBFactory.prototype, 'open'],
+    [IDBObjectStore.prototype, 'get'],
     [IDBObjectStore.prototype, 'put'],
     [IDBDatabase.prototype, 'transaction'],
   ]) {
@@ -38,6 +39,15 @@
           }
           request.addEventListener('complete', done)
           request.addEventListener('abort', done)
+        } else if (key === 'put' || key === 'get') {
+          const label = ++serial + ' ' + key + ' ' + this.name
+          pending.push(label)
+          const done = () => {
+            const pos = pending.indexOf(label)
+            if (pos !== -1) pending.splice(pos, 1)
+          }
+          request.addEventListener('success', done)
+          request.addEventListener('error', done)
         }
         request.addEventListener('error', () => report(request.error))
         if (key === 'transaction') request.addEventListener('abort', () => report(request.error))

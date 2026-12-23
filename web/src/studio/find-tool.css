@@ -1,0 +1,100 @@
+.sc-dialog.sc-finder {
+  width: min(458px, calc(100vw - 24px));
+  padding: 0;
+  overflow: hidden;
+  border-radius: 17px;
+  margin: clamp(8px, 16dvh, 180px) auto auto;
+  max-height: 82dvh;
+  font-size: 14px;
+}
+.find-bar,
+.find-keys,
+.find-list [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.find-bar {
+  padding: 10px 12px 10px 18px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.find-bar input {
+  flex: 1;
+  background: none;
+  min-width: 0;
+  color: var(--ink);
+  height: 36px;
+  padding: 2px;
+  font-size: 16px;
+  border: 0;
+  outline: none;
+}
+.find-bar:focus-within {
+  box-shadow: 0 1px 0 var(--primary);
+}
+.find-list:not(:empty) {
+  padding: 7px;
+  max-height: min(342px, calc(82dvh - 106px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 7px;
+}
+.find-list [role='option'] {
+  border-radius: 9px;
+  min-height: 41px;
+  cursor: pointer;
+  gap: 12px;
+  padding: 6px 12px;
+  font-weight: 510;
+}
+.find-list [role='option'] svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.find-list [aria-selected='true'] {
+  background: var(--wash);
+  color: var(--blue);
+}
+.find-list [aria-selected='true'] svg {
+  color: inherit;
+}
+.find-list kbd,
+.find-keys span {
+  margin-left: auto;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.find-keys {
+  padding: 11px 18px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.find-keys svg:nth-of-type(3) {
+  margin-left: 11px;
+}
+.find-empty {
+  color: var(--muted);
+  padding: 24px 18px;
+  text-align: center;
+}
+@media (pointer: coarse), (max-height: 340px) {
+  .find-keys {
+    display: none;
+  }
+  .find-list:not(:empty) {
+    max-height: min(366px, calc(82dvh - 62px));
+  }
+  .sc-dialog.sc-finder {
+    margin-top: 5dvh;
+  }
+  .find-list [role='option'] {
+    min-height: 44px;
+  }
+}

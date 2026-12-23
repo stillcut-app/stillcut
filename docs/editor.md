@@ -21,6 +21,8 @@ Use **Motion** to animate a still or edit a recording. The bottom track contains
 
 ## Shortcuts
 
+Press **/** or **⌘/Ctrl + K** to find a tool anywhere in the full editor. You can also choose **Export options → Find a tool**. Try “volume”, “wallpaper” or “redact”. Use the arrow keys to select a result and press Enter to open it.
+
 Use ⌘ on macOS and Ctrl on Windows or Linux. Single-letter tools apply while the editor has focus outside a text field.
 
 | Keys | Action |

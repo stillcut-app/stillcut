@@ -14,45 +14,68 @@ const gallery = [
 ] as const
 const os = desktop && mac ? 'macOS' : desktop && /win/i.test(navigator.platform) ? 'Windows' : 'Linux'
 const previews = new Map<string, string>()
-function Thumbnail({ item, priority }: { item: Stock; priority: boolean }) {
+// A 208 px tile can still require decoding a 4K file. Keep pending work here,
+// where filtering, changing tabs or choosing a wallpaper can drop it before IPC.
+const queued = new Set<() => Promise<void>>()
+let available = mac ? 2 : 1
+function drainPreviews() {
+  while (available && queued.size) {
+    const next = queued.values().next().value!
+    queued.delete(next)
+    available--
+    void next().finally(() => {
+      available++
+      drainPreviews()
+    })
+  }
+}
+
+function Thumbnail({ item, priority, paused }: { item: Stock; priority: boolean; paused: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [src, set] = useState(previews.get(item.id))
   const [error, missing] = useState(false)
   useEffect(() => {
-    if (src) return
+    if (src || error || paused) return
     let active = true
-    const fetchPreview = () => {
-      void invoke<string>('system_wallpaper', { id: item.id, thumbnail: true })
-        .then(data => {
+    let observer: IntersectionObserver | undefined
+    const fetchPreview = async () => {
+      observer?.disconnect()
+      try {
+        let data = previews.get(item.id)
+        if (!data) {
+          data = await invoke<string>('system_wallpaper', { id: item.id, thumbnail: true })
           if (previews.size >= 72) previews.delete(previews.keys().next().value!)
           previews.set(item.id, data)
-          if (active) set(data)
-        })
-        .catch(() => {
-          if (active) missing(true)
-        })
+        }
+        if (active) set(data)
+      } catch {
+        if (active) missing(true)
+      }
+    }
+    const enqueue = () => {
+      if (!active) return
+      queued.add(fetchPreview)
+      drainPreviews()
     }
     // Native sheets can be shown before the compositor reports any intersections.
     if (priority || typeof IntersectionObserver === 'undefined') {
-      fetchPreview()
-      return () => {
-        active = false
-      }
+      enqueue()
+    } else {
+      observer = new IntersectionObserver(
+        entries => {
+          if (entries.at(-1)?.isIntersecting) enqueue()
+          else queued.delete(fetchPreview)
+        },
+        { rootMargin: '25px' },
+      )
+      observer.observe(ref.current!)
     }
-    const observer = new IntersectionObserver(
-      entries => {
-        if (!entries.some(e => e.isIntersecting)) return
-        observer.disconnect()
-        fetchPreview()
-      },
-      { rootMargin: '25px' },
-    )
-    observer.observe(ref.current!)
     return () => {
       active = false
-      observer.disconnect()
+      observer?.disconnect()
+      queued.delete(fetchPreview)
     }
-  }, [item.id, src, priority])
+  }, [item.id, src, priority, error, paused])
   return (
     <span ref={ref}>
       {src ? <img src={src} alt="" /> : error ? <Monitor size={21} /> : <Spinner size={16} />}
@@ -164,7 +187,7 @@ export default function Wallpapers({
                     )
                   }
                 >
-                  <Thumbnail item={item} priority={i < 3} />
+                  <Thumbnail item={item} priority={i < 3} paused={!!loading} />
                   <b>{item.title}</b>
                 </button>
               ))}

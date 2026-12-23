@@ -84,8 +84,10 @@ For an existing custom setup, `STILLCUT_SYSTEM_AUDIO_DEVICE` explicitly selects 
 
 ## Files, network and performance
 
+- On Linux the editor opens a short-lived reader on `127.0.0.1` for each local video. The [Tauri asset plugin](https://v2.tauri.app/reference/config/#assetprotocolconfig) can read media outside the usual path scope. Stillcut instead opens one file in its own work or projects directory. A random URL lets the preview and export decoder seek independently. No folder listing or upload is available on this port. Closing the project cancels the reader.
 - A new capture or import is saved as a local original before the editor tries to decode it. Use **Done** to keep your edits and return to the library. Using a tray command or shortcut from the editor saves your work before switching. Finish a crop or export first.
 - If another window saved the project first, use **Save a copy** to keep both versions. This protects changes such as a new redaction from being replaced by an older tab.
+- On Mac, the main webview can finish a save when the app is hidden. Background timer throttling had stalled the database check before a tray action could switch to a new capture. Preview playback pauses when the editor is hidden, and the updater skips hidden checks.
 - If a capture ends unexpectedly, Stillcut brings the recovered footage back for review. Automatic upload skips interrupted takes. Discarding a paused session deletes its temporary segments without joining them.
 - Screen frames stay outside the webview during recording. macOS writes H.264 through [SCRecordingOutput](https://developer.apple.com/documentation/screencapturekit/screcordingoutput). Windows and X11 send frames straight to the encoder. Wayland passes frames through a bounded pipe.
 - Pausing closes the active video and audio streams. Resume reopens the selected source. Stop joins the recorded sections using [AVFoundation passthrough](https://developer.apple.com/documentation/avfoundation/avassetexportpresetpassthrough) or FFmpeg stream copy. Keep enough free space for both the sections and the combined file. An uninterrupted recording needs only its original file.
